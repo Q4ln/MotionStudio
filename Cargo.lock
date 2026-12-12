@@ -2239,7 +2239,7 @@ dependencies = [
 
 [[package]]
 name = "motion-core"
-version = "0.20.7"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "motion-engine"
-version = "0.20.7"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "motion-core",
@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "motion-studio"
-version = "0.20.7"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2296,8 +2296,12 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "minisign-verify",
  "motion-core",
  "open",
+ "reqwest",
+ "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -2309,6 +2313,7 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "uuid",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "zip",
 ]

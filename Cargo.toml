@@ -23,12 +23,16 @@ puffin = "0.20"
 
 [profile.dev]
 opt-level = 1
+debug = 1
 
 # Avoid unresolved LLVM symbols from incremental objects on MSVC.
 [profile.dev.package.motion-studio]
 incremental = false
 
 [profile.dev.package.motion-core]
+incremental = false
+
+[profile.dev.package.motion-engine]
 incremental = false
 
 [profile.release]

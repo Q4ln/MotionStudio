@@ -71,8 +71,10 @@ export async function publishRelease({ api, config, files, commit, mirrorUrl, lo
     if (release) throw new Error('Existing release has no matching source tag');
     await api(base + '/git/refs', { method: 'POST', data: { ref: 'refs/tags/' + config.tag, sha: commit } });
   }
-  const body = config.notes + '\n\n- [Windows x64 安装包](' + config.download(config.setup) + ')\n'
-    + (mirrorUrl ? '- [Windows x64 安装包（Sealos）](' + mirrorUrl + ')\n' : '')
+  const body = config.notes + '\n\n- [Windows x64 便携版（推荐）](' + config.download(config.portable) + ')\n'
+    + config.plugins.map(p=>'- ['+p.id+' v'+p.version+'（可选插件）]('+config.download(p.file)+')\n').join('')
+    + '- [Windows x64 安装包](' + config.download(config.setup) + ')\n'
+    + (mirrorUrl ? '- [Windows x64 便携版（Sealos）](' + mirrorUrl + ')\n' : '')
     + '- [SHA-256 校验值](' + config.download('SHA256SUMS.txt') + ')\n\n'
     + 'Source: https://github.com/' + repository + '/commit/' + commit;
   if (!release) {
@@ -87,7 +89,7 @@ export async function publishRelease({ api, config, files, commit, mirrorUrl, lo
       const upload = new URL(release.upload_url.split('{')[0]);
       upload.searchParams.set('name', name);
       const asset = await api(upload, { method: 'POST', bytes: file.bytes,
-        contentType: name.endsWith('.json') ? 'application/json' : name.endsWith('.exe') ? 'application/octet-stream' : 'text/plain',
+        contentType: name.endsWith('.json') ? 'application/json' : name.endsWith('.zip') ? 'application/zip' : /\.(exe|msplugin)$/.test(name) ? 'application/octet-stream' : 'text/plain',
       });
       verifyRemoteAsset(asset, files);
       log('Uploaded and verified: ' + name);

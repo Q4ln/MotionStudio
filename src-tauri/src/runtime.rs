@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 pub fn runtime_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("MOTION_STUDIO_DATA_DIR") {
-        return Ok(path.into());
+    if let Some(path) = &app.state::<crate::distribution::Layout>().data {
+        return Ok(path.clone());
     }
     app.path().app_data_dir().map_err(|e| e.to_string())
 }

@@ -6,7 +6,7 @@ import type {ImuFilter, FilterStatus, Gyro, Profile} from '../types';
 import {useLanguage} from '../i18n';
 import styles from './MotionControls.module.css';
 import {FilterAxisChoice, MotionControlModeChoice, MotionPostureControls, MotionBehavior, AccelerationSettings, StabilitySettings, MotionChoice, MotionOutputChoice, MotionCalibrationSettings} from './AdvancedMotion';
-import {CustomFilters} from './CustomFilters';
+import {FilterSummary} from './FilterSummary';
 import {MotionActionList} from './MotionActionList';
 import {gyroInputs} from '../types';
 import {GyroBindingInput} from './GyroBindingInput';
@@ -21,6 +21,8 @@ export type MotionSettingsInputs = {
   bindingLocked:boolean;
   onOpenDevice:()=>void;
   onPreviewOutput:()=>void;
+  filterLabEnabled:boolean;
+  onFilters:()=>void;
   filtersRunning:boolean;
   filterStatuses?:FilterStatus[];
   onMotionAction:(action:string)=>void;
@@ -33,7 +35,7 @@ const analogActivationInputs = new Set([
 ]);
 
 export const MotionSettings = memo(function MotionSettings({profile,profileId,update,split,missingImu,
-  bindingLocked,onOpenDevice,onPreviewOutput,filtersRunning,filterStatuses,onMotionAction,deviceNoise,
+  bindingLocked,onOpenDevice,onPreviewOutput,filterLabEnabled,onFilters,filtersRunning,filterStatuses,onMotionAction,deviceNoise,
   canMeasure,onOpenCalibration}: MotionSettingsInputs & {
   profile:Profile; profileId:string; update:Update; canMeasure:boolean; onOpenCalibration:()=>void;
 }) {
@@ -214,7 +216,7 @@ export const MotionSettings = memo(function MotionSettings({profile,profileId,up
           help="手柄静止时自动修正残留漂移（默认关闭）。"/>}
         {!passthrough&&!steering&&<FilterAxisChoice profile={profile} update={update} field="script_axis" label="屏幕坐标脚本作用轴"/>}
         <SettingField label="自定义滤波" path="gyro.motion.custom_filters"><SettingLabel label="自定义滤波"/>
-          <CustomFilters key={profileId} profile={profile} update={update} embedded rawGyroOnly={passthrough||steering}
+          <FilterSummary key={profileId} profile={profile} update={update} available={filterLabEnabled} onFilters={onFilters} rawGyroOnly={passthrough||steering}
             running={(!passthrough||!!sensorFilter?.use_custom_filters)&&filtersRunning}
             statuses={filterStatuses}
             onReset={()=>onMotionAction('reset_filters')}/>

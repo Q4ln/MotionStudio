@@ -6,8 +6,8 @@ use std::{
     path::PathBuf,
 };
 
-// v46 adds on-demand, unthinned stick traces outside the normal status stream.
-pub const PROTOCOL_VERSION: u32 = 48;
+// v49 adds the observation-only training session and integrated camera view.
+pub const PROTOCOL_VERSION: u32 = 49;
 pub const MAX_MESSAGE: usize = 512 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -46,6 +46,8 @@ pub struct Request {
 pub enum Command {
     StartStickPrecision { session: u64, expected_revision: u64, right: bool },
     EndStickPrecision { session: u64 },
+    RecordPractice { token:u64, reference:Box<Profile> },
+    Train { token: u64, revision: u64, profile: Option<Box<Profile>> },
     WatchSignals,
     WatchOutput,
     Start {
@@ -331,7 +333,20 @@ pub struct MappingStatus {
     pub reason: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TrainingView {
+    pub token: u64,
+    pub degrees: [f64; 2],
+    pub presses: u64,
+    pub confirmations: std::collections::VecDeque<[f64; 2]>,
+    #[serde(default)]
+    pub layers: Vec<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Status {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub training: Option<TrainingView>,
     pub state: String,
     pub message: String,
     pub profile_id: Option<String>,
@@ -419,6 +434,7 @@ impl Default for Status {
             output_backend: None,
             output_gamepad: None,
             mouse_display_sync: None,
+            training: None,
             output_preview: None,
             feedback: Default::default(),
             signal_preview: None,
@@ -513,6 +529,7 @@ pub enum CalibrationButton {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
     LayerNotice { name: Option<String> },
+    PracticeReplay { token:u64, result:serde_json::Value },
     StickTrace { trace: Box<StickTrace> },
     Hello {
         protocol: u32,

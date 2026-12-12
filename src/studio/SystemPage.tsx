@@ -1,3 +1,4 @@
+import {CopyAI,diagnosis} from './AIHelp';
 import {useId, useState, type ReactNode} from 'react';
 import type { ComponentKind, ComponentRemoval, ComponentStatus, IoRates, Snapshot } from '../types';
 import {t} from '../i18n';
@@ -171,6 +172,9 @@ export function SystemPage(props: Props) {
         </div>
       </div>
       <DriverProgress progress={props.progress}/>
+      <div className={styles.actions}>
+        <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Components',{components,progress:props.progress,visibility})} logs={snapshot?.logs.join('\n')}/>
+      </div>
       {props.outputActive&&<div className={styles.notice}>
         <span>{props.canPauseObservation?'维护组件时会暂停输入观察，结束后自动恢复。':'请先停止映射，再维护驱动。'}</span>
         {!props.canPauseObservation&&<button type="button" className="secondary-btn" disabled={busy} onClick={props.onStop}>停止映射或观察</button>}
@@ -326,6 +330,9 @@ export function SystemPage(props: Props) {
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onDiagnostics}>导出诊断</button>
           <button type="button" className="secondary-btn" onClick={() => props.onOpen('data')}>打开数据目录</button>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRestore}>恢复设置备份</button>
+        </div>
+        <div className={styles.actions}>
+          <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Engine',{engine:snapshot?.engine_ready,restarts:snapshot?.restart_count,state:snapshot?.status.state,message:snapshot?.status.message,stats:snapshot?.status.stats})} logs={snapshot?.logs.join('\n')}/>
         </div>
         <p>自动恢复次数 {snapshot?.restart_count ?? 0}</p>
         <code className={styles.path}>{props.dataDir}</code>

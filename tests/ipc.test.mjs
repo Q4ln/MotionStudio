@@ -65,7 +65,10 @@ test('worker handles discovery, pinned reconnect, valid/invalid reload, switch a
   const write=(name,target)=>writeFileSync(file,'schema_version = 1\nname = "'+name+'"\nvirtual_gamepad = '+target+'\n');
   write('Initial','true');
   const app=host();t.after(async()=>{await app.close();rmSync(directory,{recursive:true,force:true})});
-  assert.equal((await app.wait(e=>e.type==='hello')).protocol,48);
+  assert.equal((await app.wait(e=>e.type==='hello')).protocol,49);
+  const train={token:123,revision:0,profile:{...profile('Preview'),gyro:{enabled:true}}};
+  assert.equal((await app.request('train',train)).ok,false,'preview requires an observing session');
+  assert.equal((await app.request('train',{...train,profile:null})).ok,true,'preview cleanup is idempotent');
   assert.deepEqual((await app.wait(e=>e.type==='devices')).devices,[]);
   const config={profile_id:'integration',profile:{...profile('Initial'),virtual_gamepad:true,input:{lstick_directions:'eight_way',lstick_overlap_degrees:45,rstick_overlap_degrees:60}},profile_file:file,device_path:'test://absent/physical/MI_02',emit:false};
   assert.equal((await app.request('start',{config})).ok,true);

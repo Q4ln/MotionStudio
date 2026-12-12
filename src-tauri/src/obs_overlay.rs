@@ -23,6 +23,7 @@ use tokio::{sync::oneshot, task::JoinSet};
 const PORT: u16 = 39741;
 const VIEW: &str = "/overlay";
 const FRAME: &str = "/overlay/frame";
+const MODULE: &str = "/overlay/module.js";
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'";
 type Reply = Response<Full<Bytes>>;
 
@@ -110,8 +111,17 @@ fn asset_path(path: &str) -> Option<(&str, &'static str)> {
 }
 
 fn content<R: tauri::Runtime>(app: &AppHandle<R>, path: &str) -> Reply {
+    if path == MODULE {
+        return match app.state::<AppState>().overlay_plugin.script() {
+            Some(code) => response(StatusCode::OK, "application/javascript; charset=utf-8", code, false),
+            None => empty(StatusCode::NOT_FOUND),
+        };
+    }
     if path == FRAME {
         let state = app.state::<AppState>();
+        let Some(digest) = state.overlay_plugin.digest() else {
+            return empty(StatusCode::NO_CONTENT);
+        };
         let (overlay, language) = {
             let Ok(settings) = state.settings.lock() else {
                 return empty(StatusCode::SERVICE_UNAVAILABLE);
@@ -124,8 +134,9 @@ fn content<R: tauri::Runtime>(app: &AppHandle<R>, path: &str) -> Reply {
         let Ok(snapshot) = state.client.snapshot.lock() else {
             return empty(StatusCode::SERVICE_UNAVAILABLE);
         };
-        let view = frame(&overlay, language, &snapshot);
+        let mut view = frame(&overlay, language, &snapshot);
         drop(snapshot);
+        view["module"] = Value::String(digest);
         return response(
             StatusCode::OK,
             "application/json",
@@ -292,7 +303,7 @@ pub fn obs_source_info(
     source: State<'_, RecordingSource>,
     copy: bool,
 ) -> Result<SourceInfo, String> {
-    if window.label() != "main" {
+    if window.label() != "main" || !state.overlay_plugin.active() {
         return Err("请在 Studio 查看录制地址".into());
     }
     let size =

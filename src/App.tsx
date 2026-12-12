@@ -1,3 +1,6 @@
+import {DraftHistory} from './studio/DraftHistory';
+import {FeelPage} from './studio/FeelPage';
+import {applyFeel,allGroups,type Preset} from './feel';
 import type {PatchLayer} from './studio/LayerChanges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
@@ -22,7 +25,6 @@ import { SystemPage, type ComponentAction } from './studio/SystemPage';
 import {ComponentSetup,ComponentSetupNotice} from './studio/ComponentSetup';
 import {useComponentStatus} from './studio/component-status';
 import {componentNames,componentPlan,installedAppNames,outputDrivers,type ComponentResult,type ComponentProgress,type InstallableComponent,type InstallGroup} from './component-setup';
-import {ControllerOverlaySettings} from './studio/ControllerOverlaySettings';
 import { SoftwareUpdate } from './studio/SoftwareUpdate';
 import { useStudioUpdate } from './studio/software-update';
 import { ScopedSwitchSettings } from './studio/SwitchSettings';
@@ -47,6 +49,8 @@ import { chordParts,inputLabel,outputLabel,replaceKeyMouseOutput, type Action, t
 import { outerRingNeutral, padBindingCandidates, padInputNeutral, heldPadInputs, recordedSticks, type GamepadBindingRecording } from './pad-capture';
 import dialogStyles from './studio/CreateProfileDialog.module.css';
 
+import {useUserPlugins} from './studio/user/api';
+const PluginView=lazy(()=>import('./studio/user/PluginView').then(m=>({default:m.PluginView})));
 const DevicePage = lazy(() => import('./studio/DevicePage'));
 
 const templates = [
@@ -62,6 +66,10 @@ type UnsavedGuard =
   | {kind: 'importToml'}
   | {kind: 'importJsm'; gameId: string};
 type Editor = { index: number | null; action: Action; previousPad?:number };
+import {PluginsPage} from './studio/PluginsPage';
+import {PluginRuntime} from './studio/PluginRuntime';
+import {isPlugin,usePluginManager} from './studio/plugin-manager';
+import {SystemIntegration} from './studio/SystemIntegration';
 type SaveResult = { entry: Entry; applied: boolean; warning: string | null };
 type DriverResult = {cancelled:boolean; rebootRequired:boolean};
 type PadCaptureSession = {kind:'pad'; index:null; deviceId:number; restartCount:number};
@@ -229,6 +237,13 @@ export default function App() {
     }
   },[componentResult,components]);
   const studioUpdate = useStudioUpdate(native, workspace?.settings);
+  const pluginManager=usePluginManager(native,studioUpdate.source);
+  const plugin=pluginManager.items.find(item=>item.id===page&&item.enabled)?.current;
+  const users=useUserPlugins(native);
+  const [userId,selectUser]=useState('');
+  const currentUser=page==='plugins'?users.items.find(i=>i.enabled&&i.manifest.id===userId):undefined;
+  const filterLabEnabled=pluginManager.items.some(item=>item.id==='filters'&&item.enabled);
+  const labEnabled=pluginManager.items.some(item=>item.id==='lab'&&item.enabled);
   const entries = workspace?.profiles ?? [];
   const games = workspace?.settings.games ?? noGames;
   const editingGameId = gameOf(games,draft?.id)?.id ?? '';
@@ -634,6 +649,7 @@ export default function App() {
       notify('请先结束或取消当前转角测量', true);
       return;
     }
+    selectUser('');
     cancelCapture();
     setSettingRequest(undefined);
     if (!isSimpleStudioPage(target) || (target === 'games' && !measuringRef.current && !isSimpleGameTab(tab))) {
@@ -646,6 +662,7 @@ export default function App() {
     setRevealDeviceCalibration(showCalibration);
     setPage(target);
   }, [cancelCapture, notify]);
+  const openUser=(id:string)=>{navigate('plugins');if(!measuringRef.current)selectUser(id)};
   const openDeviceCalibration = useCallback(() => navigate('controllerStatus','actions',true), [navigate]);
   const openOutputPreview = useCallback(() => navigate('controllerStatus'), [navigate]);
   function enableGamepad() {
@@ -1195,11 +1212,16 @@ export default function App() {
     }
     importTomlDirect();
   }
-  async function importSharedProfile(source: SharedSource, game:string, gameName:string) {
+  async function importSharedProfile(source: SharedSource, game:string, gameName:string, preset?:Preset) {
     const entry = await invoke<Entry>('import_shared_profile', {source,...importDestination(game,gameName)});
-    await refresh(!dirtyRef.current && !measuringRef.current ? entry.id : undefined);
+    const selected=!dirtyRef.current && !measuringRef.current;
+    await refresh(selected ? entry.id : undefined);
     setLibraryView('local');
-    notify('已添加到本地配置');
+    if(selected && preset){
+      setDraft({...entry,profile:applyFeel(entry.profile,preset.feel,allGroups)});
+      navigate('feel');
+      notify('已导入，个人手感已复制到草稿，请确认后保存。');
+    } else notify('已添加到本地配置');
   }
 
   async function importSharedGame(code: string, name: string) {
@@ -1425,7 +1447,7 @@ export default function App() {
   function stop() {
     startupHandled.current=true;
     void run(async () => {
-      const offerSupport = document.visibilityState==='visible' && !['settings','components','output','overlay'].includes(page) && !dirty && !measuring && !captureActive &&
+      const offerSupport = document.visibilityState==='visible' && !isPlugin(page) && !['settings','components','integration','plugins','output'].includes(page) && !dirty && !measuring && !captureActive &&
         !document.querySelector('dialog[open]') && support.eligibleAfterSession();
       await invoke('engine_action', { action: 'stop' });
       const stopped = await syncEngineSnapshot();
@@ -1441,6 +1463,20 @@ export default function App() {
   }
 
   const locked = busy || calibrating;
+  const quickBlocked=dirty||locked||captureActive||measuring||!!editor||!!batch;
+  useEffect(()=>{
+    if(native)void invoke('editing_draft',{blocked:quickBlocked}).catch(()=>{});
+  },[native,quickBlocked]);
+  useEffect(()=>{
+    if(!native)return;
+    const subscription=listen<string>('studio-quick-saved',({payload})=>{
+      void refresh().then(data=>{
+        const latest=data.profiles.find(e=>e.id===payload);
+        if(latest)setDraft(current=>current?.id===payload&&!dirtyRef.current?structuredClone(latest):current);
+      }).catch(e=>notify(String(e),true));
+    });
+    return ()=>{void subscription.then(remove=>remove())};
+  },[native,refresh,notify]);
   const updateBlocked = dirty ? '请先保存或撤销当前配置的修改。'
     : captureActive || calibrating || measuring || batch || bindingWindowId ? '请先结束录入或校准，再安装更新。'
     : busy || status?.state === 'preparing_output' ? '请等待当前操作完成。' : null;
@@ -1581,8 +1617,9 @@ export default function App() {
   const filterStatus = status?.profile_id === profileId ? status?.motion?.filters : undefined;
 
   return <PadInputCaptureContext.Provider value={padCapture}>
-    <StudioShell studioKeys={studioKeys} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
+    <StudioShell userPins={users.items.filter(i=>i.pinned&&i.enabled).map(i=>i.manifest)} activeUser={currentUser?.manifest.id} openUser={openUser} pinned={pluginManager.pinned} studioKeys={studioKeys} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
       faulted={faulted}
+      layerControls={draft&&<DraftHistory key={draft.id} entry={draft} saved={saved} blocked={locked||captureActive||measuring||!!batch||!!editor||!!bindingWindowId} edit={setDraft}/>}
       errorNotice={<>
         {runtimeError && <StudioAlert key={runtimeTitle + runtimeError} title={runtimeTitle} message={runtimeError} onNavigate={navigate}/>}
         {actionError && actionError!==runtimeError && <StudioAlert key={actionError} title="操作失败" message={actionError}
@@ -1645,6 +1682,33 @@ export default function App() {
       {!native && <p className="studio-note">请在 Motion Studio 桌面应用中连接引擎和设备。</p>}
       {native && !workspace && <p className="studio-note">正在打开工作区… <button type="button" className="secondary-btn" onClick={() => void run(() => refresh())}>重试</button></p>}
 
+      {page==='feel'&&!draft&&<p>请先选择配置</p>}
+      {page==='feel'&&draft&&<FeelPage key={draft.id} games={games} draft={draft} entries={entries} busy={locked||captureActive||measuring}
+        dirty={dirty} edit={setDraft} train={()=>navigate('training')} notify={notify} run={task=>void run(task)}
+        save={async(entry,expected)=>{
+          const result=await invoke<SaveResult>('save_profile',{entry,expected});
+          recordSave(result);
+          setDraft(current=>current===draft&&current.id===entry.id?structuredClone(result.entry):current);
+          if(result.warning)throw Error(result.warning);
+          return result.entry;
+        }}/>}
+      {page==='integration'&&<SystemIntegration blocked={updateBlocked} update={studioUpdate} />}
+      {!currentUser&&(page==='plugins'||(isPlugin(page)&&!plugin))&&<PluginsPage manager={pluginManager} open={navigate} users={users} openUser={openUser}/>}
+      {currentUser&&<Suspense fallback={null}><PluginView key={currentUser.manifest.id} item={currentUser} manager={users}/></Suspense>}
+      {page==='filters'&&plugin&&<PluginRuntime key={plugin.sha256} id="filters" hash={plugin.sha256} manage={()=>navigate('plugins')}>
+        {FilterLab=>draft&&profile?<FilterLab key={draft.id+':'+editingLayer} profile={profile} update={update} statuses={filterStatus}
+          running={status?.profile_id===draft.id&&['running','observing'].includes(status.state)}
+          onReset={()=>motionAction('reset_filters')} layer={draft.profile.layers?.find(l=>l.id===editingLayer)?.name}
+          back={()=>navigate('games','motion')}/>:<p>请先选择配置</p>}
+      </PluginRuntime>}
+      {page==='lab'&&plugin&&<PluginRuntime key={plugin.sha256} id="lab" hash={plugin.sha256} manage={()=>navigate('plugins')}>
+        {ControllerLab=><ControllerLab snapshot={snapshot} device={device} active={active} busy={busy} canObserve={canObserve}
+          onDevices={()=>navigate('controllerStatus')} onObserve={()=>void run(()=>startMapping(false,false))} onStop={stop}/>}
+      </PluginRuntime>}
+      {page==='training'&&plugin&&<PluginRuntime key={plugin.sha256} id="training" hash={plugin.sha256} manage={()=>navigate('plugins')}>{Training=>draft&&saved?<Training key={draft.id} game={gameOf(games,draft.id)?.id??draft.id} draft={draft} saved={saved}
+        status={status} ready={canPauseObservation&&!navigationOn} busy={locked||captureActive||measuring}
+        change={profile=>setDraft({...draft,profile})}
+        observe={()=>void run(()=>startMapping(false,false))} stop={stop} library={()=>navigate('feel')}/>:<p>请先选择配置</p>}</PluginRuntime>}
       {page === 'games' && workspace && (profile && draft
         ? <GameProfilesPage profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
             layerBlocked={locked||!!capture&&!controlRecording||!!editor||!!batch||measuring}
@@ -1668,6 +1732,7 @@ export default function App() {
               bindingLocked:captureLocked,
               onOpenDevice:openDeviceCalibration, onPreviewOutput:openOutputPreview,
               filtersRunning:status?.profile_id===draft.id&&['running','observing'].includes(status.state),
+              filterLabEnabled,onFilters:()=>navigate(filterLabEnabled?'filters':'plugins'),
               filterStatuses:filterStatus?.length ? filterStatus : undefined, onMotionAction:motionAction,
             }} />
         : <section className="app-card"><h2>创建你的第一份游戏配置</h2>
@@ -1678,6 +1743,7 @@ export default function App() {
           </section>)}
       {page === 'controllerStatus' && <Suspense fallback={<p className="studio-muted">正在载入设备状态…</p>}>
         <DevicePage snapshot={snapshot} devicePath={devicePath} device={device} active={active} revealCalibration={revealDeviceCalibration}
+        labEnabled={labEnabled} onLab={()=>navigate(labEnabled?'lab':'plugins')}
         busy={busy} canObserve={canObserve} canSelect={canSelectDevice} canScan={canScanDevices}
         onSelect={selectDevice} onObserve={() => void run(() => startMapping(false))}
         calibration={device?.gyro && workspace && <DeviceCalibration key={device.path} device={device} status={status}
@@ -1716,8 +1782,10 @@ export default function App() {
           snapshotEpoch.current++;
           const current=await invoke<Snapshot>('snapshot');setSnapshot(current);return current.status;
         }} />}
-      {page==='overlay' && workspace && <ControllerOverlaySettings value={workspace.settings.controller_overlay} busy={busy}
-        onChange={controller_overlay=>void run(()=>changeSettings({controller_overlay}))}/>}
+      {page==='overlay'&&plugin&&workspace&&<PluginRuntime key={plugin.sha256} id="overlay" hash={plugin.sha256} manage={()=>navigate('plugins')}>
+        {Overlay=><Overlay view="settings" settings={{controller_overlay:workspace.settings.controller_overlay,quick_panels:workspace.settings.quick_panels}}
+          busy={busy} change={patch=>void run(()=>changeSettings(patch))}/>}
+      </PluginRuntime>}
       {(page==='settings'||page==='components'||page==='output') && workspace && <SystemPage key={page} page={page} components={components} snapshot={snapshot} dataDir={workspace.data_dir}
         softwareUpdate={<SoftwareUpdate key={studioUpdate.source} update={studioUpdate} blocked={updateBlocked}
           onShowNotes={()=>setReleaseNotesOpen(true)}
@@ -1771,7 +1839,7 @@ export default function App() {
       navigate('games');
       notify('已导入为新配置，先检查一下转换后的按键和灵敏度，没问题再启动映射。');
     }}/>}
-    {sharedImport && <ProfileShareDialog games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
+    {sharedImport && <ProfileShareDialog canUseFeel={!dirty&&!measuring} games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
       onImport={importSharedProfile} onImportGame={importSharedGame}/>}
     {hidePicker&&<Dialog title="选择要隐藏的实体手柄" onClose={()=>{if(!busy)setHidePicker(null);}}
       actions={<>

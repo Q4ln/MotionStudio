@@ -1,3 +1,4 @@
+import {pluginIds} from './plugin-manager';
 import {flickOutput} from '../motion-presets';
 import {isSensorOutput} from '../sensor-passthrough';
 import {hasGameCurveCorrection} from '../stick-response';
@@ -10,10 +11,14 @@ export const UI_MODE_STORAGE_KEY = 'motion-studio-ui-mode';
 
 export const simpleStudioPages = [
   'games',
+  'feel',
+  ...pluginIds,
   'controllerStatus',
   'profiles',
   'switching',
   'components',
+  'integration',
+  'plugins',
   'settings',
 ] as const;
 

@@ -227,8 +227,8 @@ export function StickPrecision({status,busy}:{status?:Status;busy:boolean}){
     }catch(reason){setError(String(reason));}
   }
   const percent=trace?Math.min(100,trace.elapsed_us/(10*trace.duration_ms)):0;
-  return <details className={panel.details} onToggle={e=>{if(!e.currentTarget.open)end();}}>
-    <summary className={panel.foldHeading}><strong>摇杆精度诊断</strong><span>轨迹点密度 · 步进 · Xbox 回读</span></summary>
+  return <section className={panel.panel}>
+    <div className={panel.deviceHeader}><h3>摇杆精度诊断</h3><span>轨迹点密度 · 步进 · Xbox 回读</span></div>
     <div className={styles.body}>
       <div className={styles.row}>
         <div className={panel.viewModes}>
@@ -294,5 +294,5 @@ export function StickPrecision({status,busy}:{status?:Status;busy:boolean}){
         </details>
       </>}
     </div>
-  </details>;
+  </section>;
 }

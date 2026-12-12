@@ -1,3 +1,5 @@
+import type {Preset} from '../feel';
+import {openLibrary} from '../personal-store';
 import {useEffect, useState} from 'react';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
 import {invoke} from '@tauri-apps/api/core';
@@ -68,10 +70,11 @@ function ProfilePreview({profile}: {profile: Profile}) {
   </>;
 }
 
-export function ProfileShareDialog({community, onClose, onImport, onImportGame, games, initialGame}: {
+export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onImportGame, games, initialGame}: {
   community?: CommunityProfile;
   onClose: () => void;
-  onImport: (source: SharedSource, game:string, gameName:string) => Promise<void>;
+  canUseFeel?:boolean;
+  onImport: (source: SharedSource, game:string, gameName:string, preset?:Preset) => Promise<void>;
   onImportGame: (code: string, name: string) => Promise<void>;
   games:LibraryGame[]; initialGame:string;
 }) {
@@ -85,6 +88,9 @@ export function ProfileShareDialog({community, onClose, onImport, onImportGame, 
   const [operation, setOperation] = useState<'paste' | 'copy' | 'save' | null>(null);
   const [copied, setCopied] = useState(false);
   const processing = loading || !!operation;
+  const [personal,setPersonal]=useState<Preset[]>([]);
+  useEffect(()=>{if(canUseFeel)void openLibrary().then(file=>setPersonal(file.data.presets)).catch(()=>setPersonal([]))},[canUseFeel]);
+  const [personalId,setPersonalId]=useState('');
   const suggestedName = result?.kind === 'profile' ? result.preview.game_name ?? result.entry?.game ?? '' : '';
   const suggestedGame = games.find(game=>game.name.toLowerCase() === suggestedName.toLowerCase());
   const game = target ?? (initialGame || suggestedGame?.id || '');
@@ -147,7 +153,7 @@ export function ProfileShareDialog({community, onClose, onImport, onImportGame, 
     setError('');
     try {
       if (result.kind === 'game') await onImportGame(result.code, gameName);
-      else await onImport(result.source, game, gameName);
+      else await onImport(result.source, game, gameName,canUseFeel?personal.find(p=>p.id===personalId):undefined);
       onClose();
     } catch (error) {
       setError(String(error));
@@ -214,6 +220,12 @@ export function ProfileShareDialog({community, onClose, onImport, onImportGame, 
         </button>
         {copied && <p role="status">配置码已复制</p>}
       </div>}
+      {canUseFeel&&!!personal.length&&<label className={gameStyles.destination}>导入后将个人手感复制到草稿
+        <select disabled={processing} value={personalId} onChange={e=>setPersonalId(e.target.value)}>
+          <option value="">保留分享者的手感</option>
+          {personal.map(p=><option value={p.id} key={p.id} translate="no">{p.name}</option>)}
+        </select>
+      </label>}
       <ProfilePreview profile={result.preview.profile}/>
     </>}
     {result && result.preview.custom_filters > 0 && <p className="studio-note">

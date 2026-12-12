@@ -1,0 +1,8 @@
+{
+  "悬浮显示与 OBS": "Overlay & OBS",
+  "离开此页后悬浮窗和 OBS 源可继续运行。停用插件会关闭显示和快捷面板，重新启用后恢复原设置。": "The overlay and OBS source keep running when you leave this page. Disabling the plugin closes the displays and quick panels. Re-enabling it restores your settings.",
+  "在桌面悬浮窗或 OBS 浏览器源中显示三维手柄和键鼠输出，映射时可打开动作图与快捷调参面板。": "Show the 3D controller and keyboard and mouse output on your desktop or in an OBS browser source. Open the action map and quick tuning panels while mapping.",
+  "打开悬浮显示": "Open overlay settings",
+  "卸载将关闭桌面悬浮窗、OBS 源和游戏内快捷面板。显示设置会保留。": "Uninstalling closes the desktop overlay, OBS source and in-game panels. Your display settings are kept.",
+  "支持桌面悬浮窗、OBS 浏览器源、动作图和快捷调参面板。": "Includes a desktop overlay, OBS browser source, action map and quick tuning panel."
+}

@@ -46,7 +46,7 @@ async function verifyPublic(path, file, request) {
 }
 
 function put(client, path, file, condition, cacheControl) {
-  const type = path.endsWith('.json') ? 'application/json' : path.endsWith('.exe') ? 'application/octet-stream' : 'text/plain';
+  const type = path.endsWith('.json') ? 'application/json' : path.endsWith('.zip') ? 'application/zip' : /\.(exe|msplugin)$/.test(path) ? 'application/octet-stream' : 'text/plain';
   return client.send(new PutObjectCommand({
     Bucket: bucket, Key: key(path), Body: file.bytes, ContentType: type, CacheControl: cacheControl, ...condition,
   }));
@@ -54,6 +54,7 @@ function put(client, path, file, condition, cacheControl) {
 
 export async function stageSealosRelease(client, config, files, request = fetch) {
   const manifest = JSON.parse(files.get('latest.json').bytes.toString('utf8'));
+  manifest.platforms['windows-x86_64-portable'].url = sealosDownload(config, config.portable);
   manifest.platforms['windows-x86_64-nsis'].url = sealosDownload(config, config.setup);
   const bytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
   const mirrorManifest = { bytes, digest: sha256(bytes) };

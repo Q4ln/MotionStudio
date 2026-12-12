@@ -1,8 +1,10 @@
+import {CopyAI,diagnosis} from './AIHelp';
 import {isSensorOutput} from '../sensor-passthrough';
 import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {CustomFilter,FilterPreview,FilterStage,FilterStatus,Profile} from '../types';
 import {Dialog} from './Controls';
+import type {FilterPackage} from './filter-package';
 import {filterTemplates} from './filter-templates';
 import styles from './CustomFilters.module.css';
 import {t} from '../i18n';
@@ -11,8 +13,9 @@ const stages:[FilterStage,string][]=[['raw_gyro','原始角速度'],['before_bui
 type Draft={filter:CustomFilter;parameters:{key:string;value:string}[]};
 const draftOf=(filter:CustomFilter):Draft=>({filter:structuredClone(filter),parameters:Object.entries(filter.params).map(([key,value])=>({key,value:String(value)}))});
 
-export function CustomFilters({profile,update,statuses=[],running=false,onReset,embedded=false,rawGyroOnly=false}:{
+export function CustomFilters({profile,update,library=[],store,statuses=[],running=false,onReset,embedded=false,rawGyroOnly=false}:{
   profile:Profile; update:(change:(profile:Profile)=>void)=>void; statuses?:FilterStatus[];
+  library?:FilterPackage[];store?:(id:string)=>void;
   running?:boolean; onReset:()=>void; embedded?:boolean; rawGyroOnly?:boolean;
 }) {
   const filters=profile.gyro.motion.custom_filters??[];
@@ -35,7 +38,7 @@ export function CustomFilters({profile,update,statuses=[],running=false,onReset,
     if(!editing)throw Error('请先选择滤波器。');
     if(!editing.filter.name.trim())throw Error('请填写滤波器名称。');
     if(new TextEncoder().encode(editing.filter.source).length>32768)throw Error('脚本最多为 32 KiB。');
-    const params:Record<string,number>={};
+    const params:Record<string,number>=Object.create(null);
     for(const item of editing.parameters){
       const key=item.key.trim(),value=Number(item.value);
       if(!/^[A-Za-z0-9_]{1,48}$/.test(key)||Object.hasOwn(params,key)||!item.value.trim()||!Number.isFinite(value)||Math.abs(value)>1000000)throw Error('参数名需为不重复的字母、数字或下划线，参数值需为有效数值。');
@@ -52,6 +55,7 @@ export function CustomFilters({profile,update,statuses=[],running=false,onReset,
     finally{if(request.current===id)setPreviewing(false);}
   }
   const reorder=(id:string,direction:number)=>mutate(filters=>{const index=filters.findIndex(filter=>filter.id===id),stage=filters[index]?.stage;const same=filters.map((filter,index)=>({filter,index})).filter(item=>item.filter.stage===stage);const next=same[same.findIndex(item=>item.index===index)+direction]?.index;if(next!==undefined)[filters[index],filters[next]]=[filters[next],filters[index]];});
+  const ranges=library.find(f=>f.source===editing?.filter.source&&f.name===editing.filter.name&&f.stage===editing.filter.stage)?.ranges;
   const shown=preview?.points??[],peak=Math.max(0.1,...shown.flatMap(point=>[Math.abs(point.input[axis]),Math.abs(point.output[axis])]));
   const line=(output:boolean)=>shown.map((point,index)=>`${20+index/Math.max(1,shown.length-1)*860},${90-(output?point.output[axis]:point.input[axis])/peak*70}`).join(' ');
   const Container=embedded?'div':'details';
@@ -77,6 +81,7 @@ export function CustomFilters({profile,update,statuses=[],running=false,onReset,
             <button type="button" className="ghost-btn" aria-label={'上移滤波器 '+filter.name} disabled={index===0} onClick={()=>reorder(filter.id,-1)}>↑</button>
             <button type="button" className="ghost-btn" aria-label={'下移滤波器 '+filter.name} disabled={index===items.length-1} onClick={()=>reorder(filter.id,1)}>↓</button>
             <button type="button" className="secondary-btn" aria-label={'编辑滤波器 '+filter.name} onClick={()=>open(filter)}>编辑</button>
+            <button type="button" className="ghost-btn" disabled={!store} onClick={()=>store?.(filter.id)}>存入库</button>
             {removing===filter.id?<><button type="button" className="ghost-btn" onClick={()=>{mutate(filters=>{const index=filters.findIndex(item=>item.id===filter.id);if(index>=0)filters.splice(index,1);});setRemoving(null);}}>确认删除</button><button type="button" className="ghost-btn" onClick={()=>setRemoving(null)}>取消</button></>:<button type="button" className="ghost-btn" aria-label={'删除滤波器 '+filter.name} onClick={()=>setRemoving(filter.id)}>删除</button>}
           </div>
           {live?.error&&<p className={styles.error} role="status" translate="no">{live.error}</p>}
@@ -86,6 +91,7 @@ export function CustomFilters({profile,update,statuses=[],running=false,onReset,
     {!!statuses.length&&running&&<p>耗时显示最近一次与峰值（来自当前生效的配置）。脚本报错或超时会自动跳过，重置状态或重新应用即可恢复。</p>}
     {editing&&<Dialog title="编辑自定义滤波器" className={styles.editor} onClose={close} onSubmit={submit} error={error??undefined}
       actions={<><button type="button" className="secondary-btn" onClick={close}>取消</button><button type="submit" className="primary-btn" disabled={previewing}>完成</button></>}>
+      {(error||preview?.status.error)&&<div className={styles.actions}><CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Rhai',{signal,editing})} logs={error||preview?.status.error||undefined}/></div>}
       <div className={styles.fields}><label>滤波器名称<input aria-label="滤波器名称" autoFocus value={editing.filter.name} maxLength={100} onChange={event=>patch({name:event.target.value})}/></label>
         {!rawGyroOnly&&<label>接入阶段<select aria-label="滤波器接入阶段" value={editing.filter.stage} onChange={event=>patch({stage:event.target.value as FilterStage})}>{stages.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}</div>
       <label className="studio-toggle-row"><input aria-label="滤波器需要加速度计" type="checkbox" checked={editing.filter.requires_accel??false} onChange={event=>patch({requires_accel:event.target.checked})}/><span>需要加速度计</span></label>
@@ -99,6 +105,8 @@ export function CustomFilters({profile,update,statuses=[],running=false,onReset,
       <details><summary>脚本接口与执行规则</summary><p>角速度单位为 °/s，sample.dt 为秒；host_ns 与 sensor_ns 保留原始时间戳。原始阶段处理三轴，其余阶段的 z 为 0。</p><p>脚本无文件、网络或输入输出设备接口。单次调用限制运算量和执行时间，异常、无效数值或过大的状态会让该滤波器旁路。</p></details>
       <div className={styles.parameters}><h4>数值参数</h4>{editing.parameters.map((item,index)=><div className={styles.parameter} key={index}>
         <input aria-label={`参数名 ${index+1}`} placeholder="parameter_name" value={item.key} onChange={event=>{setEditing(current=>current&&{...current,parameters:current.parameters.map((item,i)=>i===index?{...item,key:event.target.value}:item)});setPreview(null);}}/>
+        {ranges&&Object.hasOwn(ranges,item.key)&&<input aria-label={item.key} type="range" {...ranges[item.key]} value={item.value}
+          onChange={event=>{const value=event.target.value;setEditing(current=>current&&{...current,parameters:current.parameters.map((p,i)=>i===index?{...p,value}:p)});setPreview(null)}}/>}
         <input aria-label={`参数值 ${index+1}`} type="number" step="any" value={item.value} onChange={event=>{setEditing(current=>current&&{...current,parameters:current.parameters.map((item,i)=>i===index?{...item,value:event.target.value}:item)});setPreview(null);}}/>
         <button type="button" className="ghost-btn" aria-label={`删除参数 ${index+1}`} onClick={()=>{setEditing(current=>current&&{...current,parameters:current.parameters.filter((_,i)=>i!==index)});setPreview(null);}}>移除</button>
       </div>)}<button type="button" className="secondary-btn" disabled={editing.parameters.length>=32} onClick={()=>setEditing(current=>current&&{...current,parameters:[...current.parameters,{key:'',value:'0'}]})}>添加参数</button></div>

@@ -1,0 +1,17 @@
+{
+  "摇杆精度": "Stick precision",
+  "映射中": "Mapping active",
+  "观察中": "Observing",
+  "未开始观察": "Observation inactive",
+  "手柄实验室": "Controller Lab",
+  "请先在设备输入中选择手柄。": "Select a controller in Device Input first.",
+  "诊断工具": "Diagnostic tools",
+  "当前手柄接口没有陀螺仪，可在设备输入中切换接口。": "This controller interface has no gyro. Switch interfaces in Device Input.",
+  "手柄体检 · 摇杆精度 · 陀螺仪采样 · 震动反馈": "Controller check · Stick precision · Gyro sampling · Vibration feedback",
+  "进入实验室": "Open Controller Lab",
+  "查看手柄实验室插件": "View Controller Lab plugin",
+  "可在手柄实验室插件中查看震动反馈波形。": "View vibration feedback waveforms in the Controller Lab plugin.",
+  "通过手柄体检检查按键和行程，诊断摇杆精度，分析陀螺仪采样和震动反馈波形。": "Check buttons and travel, diagnose stick precision, and analyze gyro samples and vibration feedback waveforms.",
+  "卸载后会移除侧栏入口，已导出的采样文件会保留。": "Uninstalling removes the sidebar shortcut. Exported sample files are kept.",
+  "支持手柄体检、摇杆精度诊断、陀螺仪采样和震动反馈分析。": "Includes a controller check, stick precision diagnostics, gyro sampling and vibration feedback analysis."
+}

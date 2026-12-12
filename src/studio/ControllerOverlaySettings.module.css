@@ -11,5 +11,5 @@
 .choiceRow > span { color: var(--text-mid); font-size: 13px; }
 .recording { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px 10px; margin: 15px 0; }
 .recording label { margin: 0; }
-.recording input { width: 100%; font-family: ui-monospace,Consolas,monospace; }
+.recording input { width: 100%; min-width: 0; min-height: 34px; padding: 7px 10px; border: 1px solid var(--panel-border); border-radius: var(--control-radius); background: var(--bg-1); color: var(--text-strong); font: 13px ui-monospace,Consolas,monospace; }
 .recording p { grid-column: 1 / -1; margin: 0; }

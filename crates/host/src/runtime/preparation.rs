@@ -50,7 +50,7 @@ impl Control {
                 ..
             }) => Some(&config.profile),
             Control::Request(Request {
-                command: Command::Apply { profile, .. } | Command::ApplyCursor { profile, .. },
+                command: Command::Train { profile: Some(profile), .. } | Command::Apply { profile, .. } | Command::ApplyCursor { profile, .. },
                 ..
             }) => Some(profile.as_ref()),
             Control::Reload { result, .. } => result.as_ref().as_ref().ok(),

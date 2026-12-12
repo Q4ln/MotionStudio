@@ -2,7 +2,6 @@ import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {Device,HapticFilter,HapticStatus,HapticTuning,Status} from '../types';
 import {Range,Toggle} from './Controls';
-import {VibrationMonitor} from './SignalMonitor';
 import styles from './HapticLab.module.css';
 
 type Props={
@@ -149,7 +148,7 @@ export function HapticLab({canProbe,apex,native,rumble,status,device,profileId,v
           </fieldset>
         </details>
       </div>
-      {status?.emitting&&profileId===status.profile_id&&<div className={styles.panel}><VibrationMonitor status={status}/></div>}
+      {status?.emitting&&profileId===status.profile_id&&<p className="studio-muted">可在手柄实验室插件中查看震动反馈波形。</p>}
     </section>
     {(apex||native)&&<>
     <details className={styles.box}>

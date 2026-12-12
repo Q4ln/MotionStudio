@@ -13,6 +13,53 @@ use tauri::{
 
 pub const LABEL: &str = "controller-overlay";
 
+/// A verified, immutable module for auxiliary windows and the loopback source.
+/// No disk access or signature work on the hotkey and frame polling paths.
+#[derive(Clone, Default)]
+pub struct PluginRuntime(std::sync::Arc<std::sync::RwLock<Option<Module>>>);
+struct Module {
+    digest: String,
+    code: Vec<u8>,
+}
+impl PluginRuntime {
+    pub fn active(&self) -> bool {
+        self.0.read().is_ok_and(|current| current.is_some())
+    }
+    pub fn script(&self) -> Option<Vec<u8>> {
+        self.0.read().ok()?.as_ref().map(|m| m.code.clone())
+    }
+    pub fn digest(&self) -> Option<String> {
+        self.0.read().ok()?.as_ref().map(|m| m.digest.clone())
+    }
+    fn replace(&self, package: Option<(String, Vec<u8>)>) {
+        *self.0.write().unwrap() = package.map(|(digest, code)| Module { digest, code });
+    }
+}
+
+// Called under AppState.operations at startup and after committed plugin changes.
+// Clear access first, then retire all users of the old version before reloading.
+pub fn refresh_plugin(app: &AppHandle, state: &AppState) {
+    let next = crate::plugins::overlay_module(&state.store.root);
+    if state.overlay_plugin.digest().as_ref() == next.as_ref().map(|m| &m.0) {
+        return;
+    }
+    state.overlay_plugin.replace(None);
+    app.state::<crate::obs_overlay::RecordingSource>().stop();
+    crate::quick::close_all(app);
+    if let Some(window) = app.get_webview_window(LABEL) {
+        if let Err(error) = window.destroy() {
+            state.client.log(text(error));
+        }
+    }
+    if next.is_some() {
+        state.overlay_plugin.replace(next);
+        let settings = state.settings.lock().unwrap().controller_overlay.clone();
+        if let Err(error) = configure(app, &settings) {
+            state.client.log(error);
+        }
+    }
+}
+
 pub(super) fn logical_size(settings: &ControllerOverlaySettings) -> [f64; 2] {
     let width = f64::from(settings.width);
     let model = width * 0.75;
@@ -57,6 +104,10 @@ fn placement(
 }
 
 pub fn configure(app: &AppHandle, settings: &ControllerOverlaySettings) -> Result<(), String> {
+    // Retain saved preferences even when a settings backup contains enabled outputs.
+    if !app.state::<AppState>().overlay_plugin.active() {
+        return Ok(());
+    }
     settings.validate().map_err(text)?;
     // Restore the desktop display even if the recording port is occupied at startup.
     let recording = app.state::<crate::obs_overlay::RecordingSource>().configure(app, settings.obs_enabled);
@@ -179,6 +230,9 @@ pub fn controller_overlay_state(
     state: State<'_, AppState>,
 ) -> Result<OverlayView, String> {
     require_window(window.label())?;
+    if !state.overlay_plugin.active() {
+        return Err("Overlay plugin unavailable".into());
+    }
     let settings = state.settings.lock().map_err(text)?.clone();
     let snapshot = state.client.snapshot.lock().map_err(text)?.clone();
     let device = snapshot.status.device.clone().or_else(|| {
@@ -214,6 +268,9 @@ pub struct Display {
 #[tauri::command]
 pub fn controller_overlay_displays(window: WebviewWindow) -> Result<Vec<Display>, String> {
     require_window(window.label())?;
+    if !window.state::<AppState>().overlay_plugin.active() {
+        return Err("Overlay plugin unavailable".into());
+    }
     Ok(window
         .available_monitors()
         .map_err(text)?
@@ -233,7 +290,7 @@ pub fn controller_overlay_ready(
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    if window.label() != LABEL {
+    if window.label() != LABEL || !state.overlay_plugin.active() {
         return Err("请在 Studio 查看悬浮手柄".into());
     }
     if state
@@ -314,6 +371,21 @@ mod tests {
             assert!(!live(&status, false, true));
             assert!(!live(&status, true, false));
         }
+    }
+
+    #[test]
+    fn closing_the_plugin_revokes_all_shared_window_handles() {
+        let runtime = PluginRuntime::default();
+        let window = runtime.clone();
+        assert!(!window.active());
+        runtime.replace(Some(("alpha".into(), vec![1])));
+        assert_eq!(window.script(), Some(vec![1]));
+        runtime.replace(None);
+        assert!(!window.active());
+        assert!(window.script().is_none());
+        runtime.replace(Some(("beta".into(), vec![2])));
+        assert_eq!(window.digest().as_deref(), Some("beta"));
+        assert_eq!(window.script(), Some(vec![2]));
     }
 
     #[test]

@@ -56,6 +56,8 @@ pub struct Settings {
     pub auto_hide: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hide_targets: BTreeMap<String, String>,
+    #[serde(default,skip_serializing_if="std::ops::Not::not")]
+    pub quick_panels: bool,
     pub overlay_enabled: bool,
     pub overlay_duration_ms: u32,
     // Retained for compatibility with settings saved by older versions.
@@ -92,6 +94,7 @@ impl Default for Settings {
             io_rates: Default::default(),
             auto_hide: true,
             hide_targets: BTreeMap::new(),
+            quick_panels: false,
             overlay_enabled: true,
             overlay_duration_ms: 2500,
             overlay_position: OverlayPosition::default(),
@@ -453,7 +456,8 @@ impl Settings {
         let global = self.effective_shortcut_rules();
         for rule in global.iter().chain(self.games.iter().filter_map(|game| game.switching.as_ref()).flat_map(|policy| &policy.shortcut_rules)) {
             let conflict = match &rule.trigger {
-                crate::shortcut::ShortcutTrigger::Keyboard { key } => key.key == stop || key.key == start,
+                crate::shortcut::ShortcutTrigger::Keyboard { key } => key.key == stop || key.key == start ||
+                    (self.quick_panels && key.ctrl && key.alt && !key.shift && matches!(key.key.as_str(),"M"|"P")),
                 crate::shortcut::ShortcutTrigger::Gamepad { input } => gesture.iter().all(|id| input.split('+').any(|part| part.trim() == *id)),
             };
             anyhow::ensure!(!conflict, "快捷键已被占用");

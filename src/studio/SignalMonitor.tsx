@@ -220,7 +220,7 @@ function VibrationPanel({status}:{status?:Status}) {
   </section>;
 }
 
-function useSignalWatch(open:boolean,status?:Status) {
+export function useSignalWatch(open:boolean,status?:Status) {
   const [error,setError] = useState(false);
   const available = !!status && (status.emitting || status.state==='observing');
   useEffect(()=>{
@@ -243,35 +243,12 @@ function useSignalWatch(open:boolean,status?:Status) {
   return {available,error};
 }
 
-export function VibrationMonitor({status}:{status?:Status}) {
-  const {available,error} = useSignalWatch(!!status?.emitting,status);
-  if (!available || !status?.emitting) return null;
-  return <div className={styles.wrapper}>
-    {error && <p className={styles.notice}>暂时无法读取波形，正在重新连接。</p>}
-    <VibrationPanel key={status.revision+'/'+status.reconnects} status={status}/>
-  </div>;
-}
-
 export function SignalMonitor({gyro,status}:Props) {
-  const [open,setOpen] = useState(false);
-  const {available,error} = useSignalWatch(open,status);
-  const q = status?.stats.gyro_quality;
-  return <details className={deviceStyles.details} onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary className={deviceStyles.foldHeading}>
-      <strong>信号分析</strong>
-      {gyro && <span>陀螺仪采样 {available && q && <b translate="no">{hz(q.received,q)}</b>}</span>}
-      {gyro && available && q && q.received>0 && <span>去重后 <b translate="no">{hz(changed(q),q)}</b></span>}
-      <span>震动反馈</span>
-    </summary>
-    {open && <>
-      {!available && <p className={styles.hint}>开始观察输入或启动映射后显示实时信号。</p>}
-      {error && available && <p className={styles.notice}>暂时无法读取波形，正在重新连接。</p>}
-      <div className={styles.wrapper}>
-        <div key={String(status?.revision)+'/'+status?.reconnects+'/'+available} className={styles.layout}>
-          {gyro && <GyroPanel status={available?status:undefined}/>}
-          <VibrationPanel status={available?status:undefined}/>
-        </div>
-      </div>
-    </>}
-  </details>;
+  const {available,error}=useSignalWatch(gyro||!!status?.emitting,status);
+  return <div className={styles.wrapper}>
+    {error&&available&&<p className={styles.notice}>暂时无法读取波形，正在重新连接。</p>}
+    <div key={String(status?.revision)+'/'+status?.reconnects+'/'+available}>
+      {gyro?<GyroPanel status={available?status:undefined}/>:<VibrationPanel status={available?status:undefined}/>}
+    </div>
+  </div>;
 }

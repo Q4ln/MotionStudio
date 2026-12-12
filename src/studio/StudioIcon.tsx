@@ -1,6 +1,7 @@
-export type StudioIconName = 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
+export type StudioIconName = 'pin' | 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
 
 const paths: Record<StudioIconName, string> = {
+  pin: 'M8 3h8l-1 8 4 3v1H5v-1l4-3z M12 15v7',
   alert: 'M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3z M12 9v5 M12 17h.01',
   feedback: 'M3 10v4 M7.5 6v12 M12 3v18 M16.5 7v10 M21 10v4',
   flick: 'M3 15a9 9 0 1 1 17-1 M16 10l4 4 3-5 M12 18l-4 3 4-14 4 14z',

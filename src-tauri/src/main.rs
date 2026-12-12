@@ -13,8 +13,16 @@ mod installers;
 mod obs_overlay;
 mod overlay;
 mod policy;
+mod quick;
+mod personal;
+mod practice;
 mod profile_share;
 mod runtime;
+mod distribution;
+mod integration;
+mod plugins;
+mod user_plugins;
+mod backups;
 mod stick_precision;
 mod tray;
 mod updates;
@@ -45,6 +53,7 @@ pub struct AppState {
     pub switch_input_revision: Arc<std::sync::atomic::AtomicU64>,
     pub startup_warnings: Vec<String>,
     pub overlay: overlay::Overlay,
+    pub overlay_plugin: controller_overlay::PluginRuntime,
     pub game_calibration: game_calibration::CalibrationWindow,
 }
 fn text(error: impl std::fmt::Display) -> String {
@@ -173,10 +182,17 @@ struct SaveResult {
 async fn save_profile(
     state: State<'_, AppState>,
     entry: ProfileEntry,
+    expected: Option<ProfileEntry>,
 ) -> Result<SaveResult, String> {
     let state = state.inner().clone();
     background(move || {
         let _lock = state.operations.lock().map_err(text)?;
+        if let Some(expected) = expected {
+            let current = state.store.load(&entry.id).map_err(text)?;
+            if serde_json::to_value(current).map_err(text)? != serde_json::to_value(expected).map_err(text)? {
+                return Err("Profile changed. Refresh before syncing.".into());
+            }
+        }
         save_profile_locked(&state, entry)
     })
     .await
@@ -192,6 +208,7 @@ fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResu
         }
     }
     state.store.save(&entry).map_err(text)?;
+    let archive_error = personal::archive(&state.store, &entry.id).err();
     let entry = state.store.load(&entry.id).map_err(text)?;
     let should_apply = active(state)
         && state
@@ -211,7 +228,7 @@ fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResu
     Ok(SaveResult {
         applied: should_apply && warning.is_none(),
         entry,
-        warning,
+        warning: warning.or_else(||archive_error.map(|e|format!("History unavailable: {e}"))),
     })
 }
 #[tauri::command]
@@ -645,6 +662,61 @@ async fn haptic_probe(
     .await
 }
 #[tauri::command]
+fn training_frame(state: State<'_, AppState>) -> Option<motion_core::protocol::TrainingView> {
+    state.client.snapshot.lock().ok()?.status.training.clone()
+}
+#[tauri::command]
+async fn record_practice(
+    state: State<'_, AppState>,
+    token: u64,
+    gyro: motion_core::profile::Gyro,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    background(move || {
+        let reference = practice::reference(gyro)?;
+        state.client.practice.lock().map_err(text)?.take();
+        state
+            .client
+            .request(Command::RecordPractice { token, reference })
+    })
+    .await
+}
+#[tauri::command]
+fn practice_result(state: State<'_, AppState>, token: u64) -> Option<serde_json::Value> {
+    let mut slot = state.client.practice.lock().ok()?;
+    if slot.as_ref()?.0 != token {
+        return None;
+    }
+    slot.take().map(|(_, result)| result)
+}
+#[tauri::command]
+async fn training_view(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    token: u64,
+    revision: u64,
+    configuration: Option<Box<Profile>>,
+    route: Option<practice::Route>,
+) -> Result<(), String> {
+    if window.label() != "main" || (configuration.is_some() && !plugins::enabled(&state.store.root, "training")) {
+        return Err("Training plugin unavailable".into());
+    }
+    let state = state.inner().clone();
+    background(move || {
+        let profile = match (configuration, route) {
+            (Some(source), Some(route)) => Some(route.prepare(source)?),
+            (configuration, None) => configuration,
+            (None, Some(_)) => return Err("Missing practice profile".into()),
+        };
+        state.client.request(Command::Train {
+            token,
+            revision,
+            profile,
+        })
+    })
+    .await
+}
+#[tauri::command]
 async fn engine_action(state: State<'_, AppState>, action: String) -> Result<(), String> {
     let state = state.inner().clone();
     background(move || {
@@ -660,7 +732,12 @@ async fn engine_action(state: State<'_, AppState>, action: String) -> Result<(),
                 drop(snapshot);
                 state.client.request(Command::Stop)
             }
-            "watch_signals" => state.client.request(Command::WatchSignals),
+            "watch_signals" => {
+                if !plugins::enabled(&state.store.root, "lab") {
+                    return Err("Controller Lab plugin unavailable".into());
+                }
+                state.client.request(Command::WatchSignals)
+            }
             "watch_output" => state.client.request(Command::WatchOutput),
             "scan" => state.client.request(Command::Scan),
             "calibrate" => state.client.request(Command::Calibrate),
@@ -711,9 +788,14 @@ async fn motion_action(
 }
 #[tauri::command]
 async fn preview_motion_filter(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
     filter: motion_core::custom_filters::FilterConfig,
     signal: motion_core::custom_filters::PreviewSignal,
 ) -> Result<motion_core::custom_filters::PreviewReport, String> {
+    if window.label() != "main" || !plugins::enabled(&state.store.root, "filters") {
+        return Err("Filter Lab plugin unavailable".into());
+    }
     background(move || motion_core::custom_filters::preview(filter, signal).map_err(text)).await
 }
 #[tauri::command]
@@ -1007,13 +1089,45 @@ fn main() {
         }
         return;
     }
+    let startup = || -> anyhow::Result<_> {
+        let layout = distribution::Layout::detect()?;
+        let next = layout.redirect(&std::env::current_exe()?)?;
+        if next.is_none() {
+            backups::finish_restore(&layout)?;
+            layout.initialize()?;
+        }
+        Ok((layout, next))
+    };
+    let (layout,next) = match startup() {
+        Ok(result) => result,
+        Err(e) => { distribution::show_error(&e); return; }
+    };
+    if let Some(next) = next {
+        unsafe { CloseHandle(instance); }
+        if let Err(e) = std::process::Command::new(next).args(std::env::args_os().skip(1)).spawn() {
+            let _ = layout.rollback();
+            distribution::show_error(&e.into());
+        }
+        return;
+    }
+    let mut context = tauri::generate_context!();
+    let tray_start = std::env::args_os().skip(1).any(|arg| arg == "--tray");
+    if tray_start {
+        if let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label=="main") {
+            main.visible = false;
+        }
+    }
     let portable_restart = updates::PortableRestart::default();
     let app = tauri::Builder::default()
+        .manage(layout)
+        .manage(plugins::PluginManager::default())
+        .manage(user_plugins::UserPlugins::default())
+        .register_uri_scheme_protocol("ms-plugin", plugins::serve)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::new(portable_restart.clone()))
         .manage(obs_overlay::RecordingSource::default())
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let root = runtime::runtime_dir(&handle).map_err(anyhow::Error::msg)?;
             let store = Store::open(root)?;
@@ -1030,6 +1144,9 @@ fn main() {
             };
             if let Err(error) = tray::install(&handle, settings.language) {
                 warnings.push(format!("Motion Studio tray: {error}"));
+                if tray_start {
+                    if let Some(main) = handle.get_webview_window("main") { let _ = main.show(); }
+                }
             }
             if let Err(error) = tray::listen_for_launch(handle.clone()) {
                 warnings.push(format!("Motion Studio reopen: {error}"));
@@ -1040,6 +1157,7 @@ fn main() {
                 store,
                 settings: Arc::new(Mutex::new(settings)),
                 overlay: overlay::Overlay::start(),
+                overlay_plugin: Default::default(),
                 game_calibration: game_calibration::CalibrationWindow::default(),
                 history: Arc::new(Mutex::new(SwitchHistory::default())),
                 operations: Arc::new(Mutex::new(())),
@@ -1049,6 +1167,7 @@ fn main() {
             };
             app.manage(state.clone());
             app.manage(binding_window::BindingWindows::default());
+            app.manage(quick::Editing::default());
             if let Err(error) = client.spawn() {
                 client.log(error.clone());
                 client.snapshot.lock().unwrap().status.message = error;
@@ -1059,10 +1178,7 @@ fn main() {
             tauri::async_runtime::spawn_blocking(move || {
                 // Serialize startup with a user immediately changing the option.
                 let _operation = overlay_state.operations.lock().unwrap();
-                let settings = overlay_state.settings.lock().unwrap().controller_overlay.clone();
-                if let Err(error) = controller_overlay::configure(&overlay_app, &settings) {
-                    overlay_state.client.log(error);
-                }
+                controller_overlay::refresh_plugin(&overlay_app, &overlay_state);
             });
             policy::start(state, app.handle().clone());
             Ok(())
@@ -1087,7 +1203,7 @@ fn main() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                for label in [binding_window::LABEL, game_calibration::LABEL, controller_overlay::LABEL] {
+                for label in [binding_window::LABEL, game_calibration::LABEL, controller_overlay::LABEL,quick::MAP,quick::TUNE] {
                     if let Some(floating) = window.get_window(label) {
                         let _ = floating.destroy();
                     }
@@ -1095,6 +1211,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            quick::editing_draft,
+            quick::quick_view,
+            quick::quick_save,
+            quick::close_quick,
             tray::sync_tray,
             tray::restore_main,
             set_binding_capture,
@@ -1104,6 +1224,12 @@ fn main() {
             binding_window::show_binding_window,
             binding_window::batch_capture,
             game_calibration::open_calibration_window,
+            integration::system_integration,
+            plugins::plugin_manager,
+            user_plugins::user_plugin,
+            user_plugins::user_plugin_sample,
+            user_plugins::ai_text,
+            user_plugins::filter_library,
             updates::check_studio_update,
             updates::download_studio_update,
             updates::install_studio_update,
@@ -1141,6 +1267,16 @@ fn main() {
             start_mapping,
             activate_profile,
             haptic_probe,
+            personal::personal_read,
+            personal::personal_write,
+            personal::copy_feel_code,
+            personal::unpack_feel_code,
+            personal::validate_feel,
+            personal::profile_history,
+            record_practice,
+            practice_result,
+            training_frame,
+            training_view,
             engine_action,
             stick_precision::set_stick_precision,
             stick_precision::read_stick_precision,
@@ -1166,7 +1302,7 @@ fn main() {
             open_location,
             export_diagnostics
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Motion Studio startup failed");
     let exit_code = app.run_return(|app, event| {
         if let tauri::RunEvent::Exit = event {

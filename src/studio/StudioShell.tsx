@@ -11,27 +11,31 @@ import {gameTabs, type GameTab} from './game-tabs';
 import styles from './StudioShell.module.css';
 import themeStyles from './ThemeToggle.module.css';
 import {settingsCatalog,type SettingTarget} from './settings-catalog';
+import {isPlugin,pluginIds,pluginLabels,type PluginId} from './plugin-manager';
+import {SystemTabs, systemSections, systemTabFor, type SystemTab} from './SystemTabs';
 import {UiModeSwitch} from './UiModeSwitch';
 import {isSimpleStudioPage, type UiMode} from './ui-mode';
 import wechatPay from '../assets/support/wechat-pay.png';
 import alipay from '../assets/support/alipay.jpg';
 
 const pages = {
+  feel: { label: '我的手感', description: '保存个人体感和摇杆参数，跨游戏同步。', icon: 'curve' },
+  ...pluginLabels,
   games: { label: '配置编辑', description: '集中调整按键、摇杆、扳机、触摸板和体感手感。', icon: 'games' },
   controllerStatus: { label: '设备输入', description: '测试手柄按键、摇杆，校准陀螺仪和漂移。', icon: 'controllerStatus' },
   profiles: { label: '配置列表', description: '管理不同游戏的配置，支持导入导出和恢复。', icon: 'profiles' },
   switching: { label: '自动切换', description: '切进游戏自动换配置，也支持快捷键手动切换。', icon: 'refresh' },
-  overlay: { label: '悬浮显示', description: '桌面悬浮窗与 OBS 浏览器源', icon: 'overview' },
   output: { label: '全局输出', description: '轮询频率、输出频率与显示同步', icon: 'keybinds' },
-  components: { label: '组件管理', description: '驱动安装、卸载与手柄隐藏', icon: 'settings' },
-  settings: { label: '更新诊断', description: '软件更新、诊断日志与恢复', icon: 'code' },
+  ...systemSections,
 } as const;
 
 export type StudioPage = keyof typeof pages;
-const navGroups: {heading?:string; pages:StudioPage[]}[] = [
-  {pages:['games','controllerStatus','overlay']},
+const sidebar = {...pages, system: {label:'系统设置',icon:'settings'}} as const;
+type SidebarPage = Exclude<StudioPage, SystemTab | PluginId> | 'system';
+const navGroups: {heading?:string; pages:SidebarPage[]}[] = [
+  {pages:['games','feel','controllerStatus']},
   {heading:'配置管理', pages:['profiles','switching']},
-  {heading:'系统设置', pages:['output','components','settings']},
+  {pages:['output','system']},
 ];
 
 type Command = { label: string; icon: StudioIconName; run: () => void; disabled?: boolean; keywords?: string; context?: string };
@@ -41,6 +45,10 @@ type Props = {
   studioKeys: StudioKeys;
   support: { isOpen: boolean; show: () => void; close: () => void };
   page: StudioPage;
+  pinned?: PluginId[];
+  userPins?:{id:string;name:string}[];
+  activeUser?:string;
+  openUser?:(id:string)=>void;
   gameTab: GameTab;
   onNavigate: (page: StudioPage) => void;
   onGameTab: (tab: GameTab) => void;
@@ -104,6 +112,12 @@ type Props = {
 };
 
 export function StudioShell(props: Props) {
+  const pinned=props.pinned??[];
+  const pinnedActive=isPlugin(props.page)&&pinned.includes(props.page)||!!props.userPins?.some(i=>i.id===props.activeUser);
+  const systemTab = systemTabFor(props.page);
+  const lastSystemTab = useRef<SystemTab>('components');
+  useLayoutEffect(()=>{if(systemTab)lastSystemTab.current=systemTab},[systemTab]);
+  const openSystem = () => props.onNavigate(lastSystemTab.current);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -165,10 +179,17 @@ export function StudioShell(props: Props) {
   ];
   const allCommands: Command[] = searchOpen ? [
     ...navGroups.flatMap(group=>group.pages.map(page=>{
-      const alias=({games:'游戏配置',output:'输出设置',controllerStatus:'设备与输入',profiles:'配置库',overlay:'悬浮显示与录制',settings:'更新与诊断',components:'',switching:''})[page];
+      if(page==='system')return {...sidebar.system,run:openSystem};
+      const alias=({feel:'',games:'游戏配置',output:'输出设置',controllerStatus:'设备与输入',profiles:'配置库',switching:''})[page];
       const description=pages[page].description;
       return {...pages[page],keywords:[description,t(description),alias,t(alias),group.heading,t(group.heading??'')].join(' '),run:()=>props.onNavigate(page)};
     })),
+    ...(Object.keys(systemSections) as SystemTab[]).map(page=>{
+      const item=systemSections[page];
+      return {...item,context:sidebar.system.label,keywords:[item.description,t(item.description),page==='settings'?t('更新与诊断'):''].join(' '),
+        run:()=>props.onNavigate(page)};
+    }),
+    ...pluginIds.map(id=>({...pages[id],keywords:pages[id].description,context:pages.plugins.label,run:()=>props.onNavigate(pinned.includes(id)?id:'plugins')})),
     ...gameTabs.map(tab => ({ label: tab.shortcut, icon: tab.icon, run: () => props.onGameTab(tab.id) })),
     ...tools,
     ...(query.trim()?settingsCatalog.map(target=>({label:target.label,icon:'settings' as const,
@@ -198,15 +219,25 @@ export function StudioShell(props: Props) {
       <aside className={styles.sidebar} data-pad-zone="sidebar">
         {props.currentController}
         <nav className={styles.nav}>{navGroups.map(group=>{
-          const shownPages = props.uiMode === 'pro' ? group.pages : group.pages.filter(isSimpleStudioPage);
+          const shownPages = props.uiMode === 'pro' ? group.pages : group.pages.filter(page=>page==='system'||isSimpleStudioPage(page));
           if (!shownPages.length) return null;
           return <div className={styles.navGroup} key={group.pages[0]} role="group" aria-label={t(group.heading??'工作区')}>
           {group.heading&&<span className={styles.navHeading} aria-hidden="true">{group.heading}</span>}
           {shownPages.map(page=>
           <button type="button" key={page} data-workbench-home={page==='games'?true:undefined}
-            aria-current={props.page===page?'page':undefined} aria-label={t(pages[page].label)} title={t(pages[page].label)}
-            onClick={()=>props.onNavigate(page)}><StudioIcon name={pages[page].icon} size={18}/><span>{pages[page].label}</span></button>)}
+            aria-current={(page==='system'?!!systemTab&&!pinnedActive:props.page===page)?'page':undefined} aria-label={t(sidebar[page].label)} title={t(sidebar[page].label)}
+            onClick={()=>page==='system'?openSystem():props.onNavigate(page)}><StudioIcon name={sidebar[page].icon} size={18}/><span>{sidebar[page].label}</span></button>)}
         </div>;})}
+        {(pinned.length>0||!!props.userPins?.length)&&<div className={styles.navGroup} role="group" aria-label="固定的插件">
+          <span className={styles.navHeading} aria-hidden="true">插件</span>
+          {pinned.map(id=><button key={id} type="button" aria-current={props.page===id?'page':undefined}
+            aria-label={pluginLabels[id].label} title={pluginLabels[id].label} onClick={()=>props.onNavigate(id)}>
+            <StudioIcon name={pluginLabels[id].icon} size={18}/><span>{pluginLabels[id].shortLabel??pluginLabels[id].label}</span>
+          </button>)}
+          {props.userPins?.map(item=><button key={"user-"+item.id} type="button" aria-current={props.activeUser===item.id?'page':undefined} title={item.name} onClick={()=>props.openUser?.(item.id)}>
+            <StudioIcon name="games" size={18}/><span translate="no">{item.name}</span>
+          </button>)}
+        </div>}
         </nav>
         <div className={styles.sidebarBottom}>
           <div className={styles.utilityActions}>
@@ -298,7 +329,9 @@ export function StudioShell(props: Props) {
         {props.controllerNavigation}
         <div className={styles.scrollArea} ref={scrollArea} data-pad-scroll>
           <main className={styles.main} id="studio-workspace" data-pad-zone="content">
-            {props.children}
+            {systemTab ? <SystemTabs active={systemTab} inPlugin={isPlugin(props.page)||!!props.activeUser} navigate={props.onNavigate}>
+              {props.children}
+            </SystemTabs> : props.children}
           </main>
         </div>
         <footer className={[styles.footer, props.pending ? styles.footerPending : ''].join(' ')} data-pad-zone="footer">

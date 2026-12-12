@@ -43,13 +43,14 @@ export async function main(args = process.argv.slice(2)) {
     console.log('npm run release:both                   Build once and publish to GitHub and Sealos\n'
       + 'npm run release:local                  Build, sign, verify, and publish to GitHub\n'
       + 'npm run release:local -- --check        Check local tools, signing key, and GitHub access only\n'
+      + 'npm run release:local -- --build-only   Build, sign and verify a clean local commit before pushing\n'
       + 'npm run release:local -- --skip-tests   Publish without running regression tests (explicit maintainer choice)\n'
       + 'npm run release:local -- --publish-only Resume uploading the verified build from this commit');
     return;
   }
   const mirrorRequested = args.includes('--sealos');
   const modes = args.filter(arg => arg !== '--sealos');
-  if (modes.length > 1 || new Set(args).size !== args.length || modes.some(arg => !['--check', '--publish-only', '--skip-tests'].includes(arg))) throw new Error('Unknown option; use --help');
+  if (modes.length > 1 || new Set(args).size !== args.length || modes.some(arg => !['--check', '--publish-only', '--build-only', '--skip-tests'].includes(arg))) throw new Error('Unknown option; use --help');
   const credentials = { accessKeyId: process.env.SEALOS_ACCESS_KEY_ID, secretAccessKey: process.env.SEALOS_SECRET_ACCESS_KEY };
   delete process.env.SEALOS_ACCESS_KEY_ID;
   delete process.env.SEALOS_SECRET_ACCESS_KEY;
@@ -89,7 +90,12 @@ export async function main(args = process.argv.slice(2)) {
     return;
   }
   const commit = cleanCommit();
-  assertReleaseSource(remote, commit);
+  const buildOnly = args.includes('--build-only');
+  if (buildOnly) {
+    if (remote.tagRef || remote.release) throw new Error('This release tag is already in use');
+  } else {
+    assertReleaseSource(remote, commit);
+  }
   if (!publishOnly) {
     if (remote.release) throw new Error('This version already has a release; use a new version or --publish-only for an interrupted local upload');
     if (existsSync(config.directory) || existsSync(config.sourceFile)) {
@@ -102,7 +108,7 @@ export async function main(args = process.argv.slice(2)) {
     runNode([tauri, 'build', '--ci', '--bundles', 'nsis', '--config', 'src-tauri/tauri.release.conf.json',
       '--', '--locked'], buildEnv);
     if (cleanCommit() !== commit) throw new Error('Source changed during the build');
-    runNode(['scripts/package-update.mjs']);
+    runNode(['scripts/package-update.mjs'],buildEnv);
     const files = readReleaseAssets(config);
     writeFileSync(config.sourceFile, JSON.stringify({ version: config.version, commit, node: process.version,
       cargo: cargo.stdout.trim(), sha256: Object.fromEntries([...files].map(([name, file]) => [name, file.digest])),
@@ -111,6 +117,10 @@ export async function main(args = process.argv.slice(2)) {
   const files = readReleaseAssets(config);
   verifyBuildSource(config, files, commit);
   if (cleanCommit() !== commit) throw new Error('Source changed before publication');
+  if (buildOnly) {
+    console.log('Verified local build for ' + config.tag + ' from ' + commit + '. No files uploaded.');
+    return;
+  }
   if (!mirrorRequested) {
     await publishRelease({ api, config, files, commit });
     return;
@@ -119,7 +129,7 @@ export async function main(args = process.argv.slice(2)) {
   const client = createSealosClient(credentials);
   try {
     const manifest = await stageSealosRelease(client, config, files);
-    await publishRelease({ api, config, files, commit, mirrorUrl: sealosDownload(config, config.setup) });
+    await publishRelease({ api, config, files, commit, mirrorUrl: sealosDownload(config, config.portable) });
     await publishSealosManifest(client, config, manifest);
   } finally {
     client.destroy();

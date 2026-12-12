@@ -1,8 +1,12 @@
 # 软件更新与发布
 
-「设置与组件 → 软件更新」显示当前版本、版本说明与下载进度。桌面版启动时检查一次，也可手动检查。检测到新版本后，主窗口顶部常驻显示版本号和「查看更新」按钮，滚动或切换页面时仍然可见；点击直接进入软件更新。只有点确认才会退出并切换版本。安装前会要求保存或撤销草稿、结束录入和校准，并停止映射。配置和本机设置仍使用原来的应用数据目录。
+「系统设置 → 更新诊断 → 软件更新」显示当前版本、版本说明与下载进度。桌面版启动时检查一次，也可手动检查。检测到新版本后，主窗口顶部常驻显示版本号和「查看更新」按钮，滚动或切换页面时仍然可见；点击直接进入软件更新。只有点确认才会退出并切换版本。安装前会要求保存或撤销草稿、结束录入和校准，并停止映射。配置和本机设置仍使用原来的应用数据目录。
 
-安装版使用 Tauri 的 NSIS 更新流程。从 0.17.0 起，正式发布只提供安装包。0.16.0 和 0.16.1 的免安装版需要退出后手动运行新版安装包，再从安装版启动。原免安装目录可以保留，已有配置和本机设置仍从同一个应用数据目录读取。
+默认下载便携版。将 ZIP 解压到可写目录后，始终运行根目录的 `Motion Studio.exe`。保留 `portable.flag`、`Versions` 和 `portable-versions.json`。更新器先校验签名和版本，再将全新程序解压到 Versions，切换启动目标，重启时继续使用原来的 Data。通过「系统设置 → 系统集成」可切回上一个程序版本。请勿直接覆盖旧目录或单独运行 Versions 中的程序。
+
+便携版配置在 `Data/Studio`，浏览器数据在 `Data/WebView2`。保存的配置、历史、手感和设置可以备份至 `Data/Backups`。更新前自动备份，回退程序不会自动恢复数据。安装版沿用原数据目录和 NSIS 更新流程。可在便携版内主动导入安装版配置，恢复与导入会在重启时替换已保存的配置，保留原配置备份。移动便携目录前应退出程序，移动后在「系统集成」修复快捷方式。删除目录前先移除快捷方式并关闭登录启动。驱动在系统范围内共享。
+
+「系统设置 → 插件」提供安装、停用、固定、卸载和独立更新。正式插件使用签名清单和独立版本号，既可随主程序发布，也可以单独发布兼容更新。详见[插件管理与发布](plugins.md)。开发版默认使用 `target/studio-dev-data/Studio`，显式指定的 `MOTION_STUDIO_DATA_DIR` 优先。
 
 0.15.2 及更早的包没有更新器，需先从 [GitHub Releases](https://github.com/hotuns/MotionStudio/releases) 手动换到支持在线更新的版本。JSM Studio 使用自己的更新通道。
 
@@ -10,7 +14,9 @@
 
 从 0.19.3 起，「更新来源」默认跟随界面语言，中文选 Sealos，英文选 GitHub。手动选择的来源保存在本机，切换语言后仍然生效。更换来源会重新检查更新，下载和安装均使用所选来源的签名包。旧安装版可以先从原来的 GitHub 通道升级。
 
-两个来源各有一份 `latest.json`，其 `windows-x86_64-nsis` 条目指向同一来源的安装包。两个安装包及版本签名逐字节相同。签名使用 Motion Studio 原有的密钥并包含版本号。
+两份 `latest.json` 分别为各自的下载源提供 `windows-x86_64-portable` 和 `windows-x86_64-nsis`。同一文件在两个来源的内容一致。签名使用 Motion Studio 原有的密钥并包含版本号。
+
+如需先在本机编译并验签，在干净的本地提交上运行 `npm run release:local -- --build-only`。确认产物后将同一提交推送到 origin/main，再运行 `npm run release:both -- --publish-only`。上传阶段会再次校验提交和产物摘要。
 
 本机双源发布使用 `npm run release:both`。它编译、签名一次，复用本地 Cargo 构建缓存。`npm run release:local` 保留单独发布到 GitHub 的入口。
 
@@ -19,7 +25,7 @@
 1. 本机需有 Windows、Rust/MSVC 和 Node/npm；正式构建时脚本会执行 `npm ci`，按锁文件准备前端依赖，保留 Cargo 编译缓存。默认使用 `~/.tauri/motion-studio-release/updater.key`，并核对旁边 `.pub` 与应用公钥一致。也可以在当前终端设置 `TAURI_SIGNING_PRIVATE_KEY`（私钥路径或内容）及需要的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。后续版本沿用现有密钥，私钥保存在仓库之外。
 2. 同步 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 和 `src-tauri`、`crates/engine`、`crates/host` 的 Cargo 版本及 `Cargo.lock`，写好 `docs/releases/vX.Y.Z.md`。
 3. 完成本次改动必要的检查，提交并推送到 `origin/main`，保持工作区干净。已通过且未受修改影响的检查不再重复。
-4. 通过终端环境或凭据管理器注入 `SEALOS_ACCESS_KEY_ID` 和 `SEALOS_SECRET_ACCESS_KEY`，运行 `npm run release:both`。Sealos 的公开发布目录由 `src-tauri/sealos-release-url.txt` 指定。脚本通过 S3 写入 `releases/vX.Y.Z/` 下的安装包、签名、校验文件和该来源的清单，匿名下载并逐个核对 SHA-256。GitHub 发布为 Latest 后才更新 Sealos 的 `releases/latest.json`。
+4. 通过终端环境或凭据管理器注入 `SEALOS_ACCESS_KEY_ID` 和 `SEALOS_SECRET_ACCESS_KEY`，运行 `npm run release:both`。Sealos 的公开发布目录由 `src-tauri/sealos-release-url.txt` 指定。脚本通过 S3 写入 `releases/vX.Y.Z/` 下的便携包、安装包、四个可选官方插件、签名、校验文件和该来源的清单，匿名下载并逐个核对 SHA-256。GitHub 发布为 Latest 后才更新 Sealos 的 `releases/latest.json`。
 
 GitHub 身份优先使用 `GH_TOKEN` / `GITHUB_TOKEN`，否则读取已有 Git 凭据；需要仓库 Contents 写权限，不需要安装 `gh`。签名密钥和凭据不会写入发布文件。
 
@@ -34,7 +40,7 @@ npm run release:both
 
 若双源发布途中断网，在同一干净提交上运行 `npm run release:both -- --publish-only`。它重新验证签名及源码记录，复用已上传并通过哈希核对的文件。Sealos 的版本目录只写入缺少的对象，稳定清单使用 ETag 条件更新，并校验版本顺序。源码记录存于 `artifacts/release-vX.Y.Z.source.json`。
 
-完整发布资产在 `artifacts/release-vX.Y.Z/`：安装包、`.sig`、`latest.json`、`SHA256SUMS.txt`。`package:update` 使用正式公钥验证安装包的 BLAKE2b-512 / Ed25519 签名、可信注释签名和其中的版本号；任何一项不匹配都会中止打包。发布流程不安装软件，不运行游戏或物理手柄测试。
+完整发布资产在 `artifacts/release-vX.Y.Z/`：便携 ZIP、安装包、插件及各自的 `.sig`、`latest.json`、`SHA256SUMS.txt`。`package:update` 使用正式公钥验证以上三个包的 BLAKE2b-512 / Ed25519 签名、可信注释签名和其中的版本号；任何一项不匹配都会中止打包。发布流程不安装软件，不运行游戏或物理手柄测试。
 
 ## 云端备用构建
 
@@ -43,7 +49,7 @@ npm run release:both
 本地开发不需要私钥，常规 `npm run build` 可照常使用。只准备签名产物、不上传时，设置上述签名环境变量后也可继续分别执行：
 
 ```powershell
-npm run build -- --ci --bundles nsis --config src-tauri/tauri.release.conf.json -- --locked
+npm run build:installer -- --ci --bundles nsis --config src-tauri/tauri.release.conf.json -- --locked
 npm run package:update
 ```
 

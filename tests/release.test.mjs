@@ -32,19 +32,41 @@ function fixture(t) {
   for (const [path, name] of crates) write(path + '/Cargo.toml', '[package]\nname = "' + name + '"\nversion = "1.2.3"\n');
   write('Cargo.lock', crates.map(([, name]) => '[[package]]\nname = "' + name + '"\nversion = "1.2.3"\n').join('\n'));
   write('docs/releases/v1.2.3.md', 'Test release\r\n\r\nNotes.\r\n');
+  const trainingMeta = {version:'2.3.4',api:1,minHost:'1.0.0',maxHost:'2.0.0',notes:'Practice'};
+  write('src/plugins.json', JSON.stringify({training:trainingMeta,lab:{...trainingMeta,version:'1.0.0',notes:'Diagnostics'},
+    overlay:{...trainingMeta,version:'1.1.0',notes:'Overlay and OBS'},filters:{...trainingMeta,version:'1.0.0',notes:'Filter Lab'}}));
   const config = readReleaseConfig(root);
   const bytes = Buffer.from('MZsigned installer test fixture');
+  function signed(bytes,version='1.2.3'){
   const rawSignature = sign(null, createHash('blake2b512').update(bytes).digest(), privateKey);
-  const comment = 'timestamp:1\tversion:1.2.3';
+  const comment = 'timestamp:1\tversion:'+version;
   const signature = Buffer.from('untrusted comment: test signature\n'
     + Buffer.concat([Buffer.from('ED'), id, rawSignature]).toString('base64') + '\ntrusted comment: ' + comment + '\n'
     + sign(null, Buffer.concat([rawSignature, Buffer.from(comment)]), privateKey).toString('base64') + '\n').toString('base64');
+  return signature;
+  }
+  const signature=signed(bytes);
+  const portable=Buffer.from('PKtest');
   const artifact = (name, value) => write('artifacts/release-v1.2.3/' + name, value);
   artifact(config.setup, bytes);
   artifact(config.setup + '.sig', signature);
-  artifact('SHA256SUMS.txt', sha256(bytes) + '  ' + config.setup + '\n');
+  artifact(config.portable,portable);
+  artifact(config.portable+'.sig',signed(portable));
+  const packages=[[config.portable,portable],[config.setup,bytes]];
+  const plugins=config.plugins.map(({file,...meta})=>{
+    const code='mock '+meta.id;
+    const manifest=JSON.stringify({format:'msplugin-v1',...meta,size:code.length,sha256:sha256(code)});
+    const descriptor={manifest,signature:signed(Buffer.from(manifest),meta.version)};
+    const payload=Buffer.from(JSON.stringify({...descriptor,code}));
+    artifact(file,payload);
+    artifact(file+'.sig',signed(payload,meta.version));
+    packages.push([file,payload]);
+    return descriptor;
+  });
+  artifact('SHA256SUMS.txt', packages.map(([k,v])=>sha256(v)+'  '+k).join('\n')+'\n');
   artifact('latest.json', JSON.stringify({ version: config.version, notes: config.notes, pub_date: '2026-11-16T00:00:00Z',
-    platforms: { 'windows-x86_64-nsis': { url: config.download(config.setup), signature } },
+    plugins,
+    platforms: { 'windows-x86_64-portable': {url:config.download(config.portable),signature:signed(portable)},'windows-x86_64-nsis': { url: config.download(config.setup), signature } },
   }));
   const files = readReleaseAssets(config);
   writeFileSync(config.sourceFile, JSON.stringify({ version: config.version, commit,
@@ -129,6 +151,7 @@ test('mirror keeps signed bytes, verifies public downloads, resumes safely and p
   const manifest = await stageSealosRelease(client, config, files, request);
   assert.equal(objects.has('releases/latest.json'), false);
   const platform = JSON.parse(manifest.bytes).platforms['windows-x86_64-nsis'];
+  assert.equal(JSON.parse(manifest.bytes).platforms['windows-x86_64-portable'].url,sealosDownload(config,config.portable));
   assert.equal(platform.url, sealosDownload(config, config.setup));
   assert.equal(platform.signature, files.get(config.setup + '.sig').bytes.toString().trim());
   assert.deepEqual(objects.get('releases/' + config.tag + '/' + config.setup).bytes, files.get(config.setup).bytes);
@@ -148,6 +171,19 @@ test('installer bytes, signature comments, and signed version cannot be substitu
   assert.throws(() => verifyInstaller(f.bytes, f.signature, { ...f.config, version: '1.2.4' }), /signed version/);
   const changed = Buffer.from(Buffer.from(f.signature, 'base64').toString().replace('timestamp:1', 'timestamp:2')).toString('base64');
   assert.throws(() => verifyInstaller(f.bytes, changed, f.config), /signature verification/);
+});
+
+test('portable, installer and optional plugin bytes are independently verified', t => {
+  const f = fixture(t);
+  for (const name of [f.config.portable, ...f.config.plugins.map(plugin=>plugin.file)]) {
+    f.artifact(name, Buffer.from('changed'));
+    assert.throws(() => readReleaseAssets(f.config), /signature verification/);
+    f.artifact(name, f.files.get(name).bytes);
+  }
+  const manifest = JSON.parse(f.files.get('latest.json').bytes);
+  manifest.platforms['windows-x86_64-portable'].url=f.config.download(f.config.setup);
+  f.artifact('latest.json',JSON.stringify(manifest));
+  assert.throws(()=>readReleaseAssets(f.config), /manifest differs/);
 });
 
 test('the updater URL, checksum, and Cargo lockfile versions are checked', t => {
@@ -176,7 +212,7 @@ test('local key discovery validates the public key without reading the private k
   assert.throws(() => signingEnvironment(f.config, {}, f.root), /public key differs/);
 });
 
-test('publishing uploads only the four verified assets before making the release latest', async t => {
+test('publishing uploads only the eight verified assets before making the release latest', async t => {
   const f = fixture(t);
   const mock = mockGitHub(f.config);
   await publishRelease({ ...f, api: mock.api, commit, log: () => {} });
@@ -196,7 +232,7 @@ test('an interrupted upload resumes without replacing existing assets', async t 
   await assert.rejects(publishRelease({ ...f, api: mock.api, commit, log: () => {} }), /disconnect/);
   assert.equal(mock.release.draft, true);
   await publishRelease({ ...f, api: mock.api, commit, log: () => {} });
-  assert.equal(mock.release.assets.length, 4);
+  assert.equal(mock.release.assets.length, 14);
   assert.equal(mock.calls.filter(call => call.method === 'POST' && call.name === f.config.setup).length, 1);
 });
 
@@ -217,4 +253,16 @@ test('GitHub credentials cannot be sent to another origin or repository', async 
   const api = createGitHubClient('.', { GH_TOKEN: 'test-token-never-sent' });
   await assert.rejects(api('https://example.com/repos/hotuns/MotionStudio/releases'), /destination/);
   await assert.rejects(api('https://uploads.github.com/repos/other/repository/releases'), /destination/);
+});
+
+test('plugin metadata and signatures cannot be swapped between packages',t=>{
+  const f=fixture(t);
+  const data=JSON.parse(f.files.get('latest.json').bytes);
+  assert.equal(f.config.plugins[0].file,'MotionStudio-training-2.3.4.msplugin');
+  assert.equal(f.config.plugins[1].file,'MotionStudio-lab-1.0.0.msplugin');
+  assert.equal(f.config.plugins[3].file,'MotionStudio-filters-1.0.0.msplugin');
+  assert.equal(f.config.plugins[2].file,'MotionStudio-overlay-1.1.0.msplugin');
+  [data.plugins[0].signature,data.plugins[2].signature]=[data.plugins[2].signature,data.plugins[0].signature];
+  f.artifact('latest.json',JSON.stringify(data));
+  assert.throws(()=>readReleaseAssets(f.config),/Plugin descriptor differs/);
 });

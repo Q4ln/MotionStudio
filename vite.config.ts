@@ -4,8 +4,12 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({mode})=>({
   plugins:[react()],
   resolve:{alias:{'@motion-i18n':new URL('./src/i18n-runtime',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')}},
+  worker:{rollupOptions:{output:{inlineDynamicImports:true}}},
   clearScreen:false,
-  server:{host:'127.0.0.1',port:1435,strictPort:true,watch:{ignored:['**/target/**','**/vendor/**','**/src-tauri/**']}},
+  server:{host:'127.0.0.1',port:1435,strictPort:true,watch:{ignored:[
+    '**/target/**','**/vendor/**','**/src-tauri/**',
+    '**/.test-data/**','**/artifacts/**','**/test-results/**',
+  ]}},
   // The OBS browser runs outside Tauri. Its local server uses the same built
   // assets in development and in the packaged app, without a Vite dependency.
   build:{target:'es2022',emptyOutDir:mode!=='obs-dev',

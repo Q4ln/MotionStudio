@@ -14,6 +14,7 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
         let mut shortcut_edges = Vec::new();
         let mut input_revision = 0;
         let mut last_rules = Vec::new();
+        let mut panels = crate::quick::Hotkeys::default();
         let mut previous_start = None;
         let mut applied_ui = None;
         let mut last_scope = None;
@@ -99,6 +100,12 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
                 .lock()
                 .unwrap()
                 .is_some_and(|until| Instant::now() < until);
+            let panel_enabled = running && !capture && snapshot.engine_ready
+                && snapshot.status.emitting && state.overlay_plugin.active()
+                && state.settings.lock().unwrap().quick_panels;
+            if let Err(e) = panels.poll(&app, panel_enabled, down) {
+                state.client.log(e)
+            }
             let current_input_revision = state.switch_input_revision.load(Ordering::Acquire);
             if rebase_after_capture(
                 &mut shortcut_edges,

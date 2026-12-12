@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.20.7';
+export const RELEASE_NOTES_VERSION = '0.21.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,10 +37,15 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>游戏动作支持按触发方式编辑命令，并可为动作和切层分别设置触觉反馈。</li>
-            <li>动作列表可分享 Xbox 或 PlayStation 风格的分布图，支持复制或另存为 PNG。</li>
-            <li>在「快捷键」中调整映射启停、搜索、保存和应用按键，支持恢复默认。</li>
+            <li>「我的手感」可以保存体感和摇杆参数，跨游戏复用，并查看配置历史。</li>
+            <li>体感训练场、手柄实验室、滤波实验室和「悬浮显示与 OBS」可在「系统设置 → 插件」按需安装并固定到侧栏。</li>
+            <li>在「插件 → 开发者」创建示例项目，复制开发提示词后，可用自己的 AI 工具编写和调试插件。</li>
+            <li>便携版支持自动更新，数据保存在程序目录。可在「系统集成」导入安装版配置、创建快捷方式和备份。</li>
           </ul>
+        </section>
+        <section className={styles.breaking}>
+          <h3>升级后如何继续使用原有功能</h3>
+          <p>使用桌面悬浮窗或 OBS 的用户，请安装「悬浮显示与 OBS」。原有显示设置会保留。已保存的滤波脚本会继续运行，编辑或预览时再安装滤波实验室。</p>
         </section>
       </div>
     </Dialog>

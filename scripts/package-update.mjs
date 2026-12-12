@@ -1,3 +1,4 @@
+import { signArtifact,signPlugins } from './package-plugins.mjs';
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -28,7 +29,7 @@ const downloadBase = 'https://github.com/hotuns/MotionStudio/releases/download/'
 function releaseAsset(dir, file) {
   const signature = readFileSync(join(dir, file + '.sig'), 'utf8').trim();
   verifyInstaller(readFileSync(join(dir, file)), signature, config);
-  console.log('Verified installer and signed version: ' + file);
+  console.log('Verified package and signed version: ' + file);
   return { url: downloadBase + file, signature };
 }
 
@@ -44,15 +45,25 @@ function removeReleaseDirectory(path) {
 try {
   copyFileSync(setupBuild, join(stage, setupName));
   copyFileSync(setupBuild + '.sig', join(stage, setupName + '.sig'));
+  const {stagePortable,zipPortable,previewPlugins}=await import('./package-portable.mjs');
+  const staging=mkdtempSync(join(artifactsRoot,'.portable-'));
+  try {
+    stagePortable(version,staging);
+    zipPortable(staging,join(stage,config.portable));
+    previewPlugins(); // Ensure each staged module matches this host.
+  } finally {removeReleaseDirectory(staging);}
+  signArtifact(config,join(stage,config.portable));
+  const plugins=signPlugins(config,stage);
   const manifest = {
-    version, notes, pub_date: new Date().toISOString(),
+    version, notes, plugins, pub_date: new Date().toISOString(),
     platforms: {
+      'windows-x86_64-portable': releaseAsset(stage,config.portable),
       'windows-x86_64-nsis': releaseAsset(stage, setupName),
     },
   };
-  const checksum = createHash('sha256').update(readFileSync(join(stage, setupName))).digest('hex');
+  const checksum = [config.portable,setupName,...config.plugins.map(p=>p.file)].map(file=>createHash('sha256').update(readFileSync(join(stage,file))).digest('hex')+'  '+file).join('\n');
   writeFileSync(join(stage, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  writeFileSync(join(stage, 'SHA256SUMS.txt'), `${checksum}  ${setupName}\n`);
+  writeFileSync(join(stage, 'SHA256SUMS.txt'), `${checksum}\n`);
   try {
     renameSync(stage, output);
   } catch (error) {

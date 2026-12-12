@@ -11,6 +11,13 @@ type Activity = 'checking' | 'downloading' | 'ready' | 'installing';
 type Transfer = { received: number; total: number | null };
 
 export function useStudioUpdate(native: boolean, settings?: Pick<Settings, 'language' | 'update_source'>) {
+  const [auto,changeAuto]=useState(()=>{try{return localStorage.getItem('ms-check-updates')!=='off'}catch{return true}});
+  const automatic=useRef(auto);
+  function setAuto(enabled:boolean){
+    try{localStorage.setItem('ms-check-updates',enabled?'on':'off')}catch{return}
+    automatic.current=enabled;
+    changeAuto(enabled);
+  }
   const languageSource: UpdateSource = settings?.language === 'en' ? 'github' : 'sealos';
   const source = settings ? settings.update_source ?? languageSource : null;
   const [result, setResult] = useState<Check | null>(null);
@@ -54,7 +61,7 @@ export function useStudioUpdate(native: boolean, settings?: Pick<Settings, 'lang
     if (!native || !source) return;
     const delay = previousSource.current && previousSource.current !== source ? 0 : 2500;
     previousSource.current = source;
-    const timer = window.setTimeout(() => { if (!attempted.current) void check(); }, delay);
+    const timer = window.setTimeout(() => { if ((delay===0||automatic.current)&&!attempted.current) void check(); }, delay);
     return () => { window.clearTimeout(timer); generation.current++; };
   }, [native, source, check]);
 
@@ -95,7 +102,7 @@ export function useStudioUpdate(native: boolean, settings?: Pick<Settings, 'lang
     }
   }
 
-  return { source, languageSource, result, release, activity, transfer, error, check, download, install };
+  return { auto,setAuto,source, languageSource, result, release, activity, transfer, error, check, download, install };
 }
 
 export type StudioUpdate = ReturnType<typeof useStudioUpdate>;

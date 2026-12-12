@@ -566,6 +566,19 @@ impl JsmAim {
             .map(|stick| stick.x)
     }
 
+    /// Practice projects the final virtual report through the game's forward
+    /// curve, even when inverse compensation is turned off for an input.
+    pub fn camera_rate(&self, stick: Vec2) -> Vec2 {
+        let length = stick.length();
+        if length == 0. { return Vec2::ZERO; }
+        let speed = match &self.settings.right_stick_curve {
+            Some(curve) => curve.speed_at(length.min(1.)),
+            None => StickCarrier::native(&self.settings.pad)
+                .map_or(0., |c| c.speed_at(length.min(1.))),
+        };
+        Vec2::new(stick.x, -stick.y) * (speed * self.settings.pad.calibration / length)
+    }
+
     pub fn mapped_right(&self, stick: Vec2) -> Vec2 {
         let Some(curve) = self.settings.right_stick_curve.as_ref().filter(|c| c.linearize_stick) else {
             return stick;

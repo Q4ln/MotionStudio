@@ -7,6 +7,7 @@ use preparation::{Candidate, Prepared, Ready};
 use output_worker::Output;
 mod curve_probe;
 mod signals;
+mod training;
 mod stick_precision;
 use capture::Capture;
 use curve_probe::CurveProbe;
@@ -189,6 +190,7 @@ pub struct Runtime {
     sdl: Option<Capture>,
     config: Option<RunConfig>,
     engine: Option<Engine>,
+    training: Option<training::Session>,
     output: Option<Output>,
     calibration: Option<Calibration>,
     pending_reload: Option<Ready>,
@@ -289,6 +291,7 @@ impl Runtime {
 
     fn status_snapshot(&self) -> Status {
         let mut status = self.status.clone();
+        status.training = self.training.as_ref().map(|s| s.view.clone());
         status.stats.recovery = Some(self.health.clone());
         if !status.emitting && status.stats.output.hid_ack.is_none() {
             status.stats.output.hid_ack = self.last_ack.clone();
@@ -343,6 +346,7 @@ impl Runtime {
             sdl: None,
             config: None,
             engine: None,
+            training: None,
             output: None,
             calibration: None,
             pending_reload: None,
@@ -757,6 +761,7 @@ impl Runtime {
             .filter(|_| self.sdl.as_ref().is_some_and(Capture::is_connected))
     }
     fn close_input(&mut self) {
+        self.training = None;
         self.input_watermark = None;
         self.deferred_event = None;
         self.sdl.take();
@@ -788,6 +793,7 @@ impl Runtime {
         result
     }
     fn finish_session(&mut self, message: &str, keep_input: bool) -> Result<()> {
+        self.training = None;
         self.input_watermark = None;
         self.deferred_event = None;
         self.update_timing_stats();
@@ -1027,6 +1033,7 @@ impl Runtime {
                 .as_ref()
                 .map_or(0, |device| device.touchpads),
         );
+        self.training = None;
         self.engine = Some(engine);
         self.last_samples = 0;
         self.input_watermark = None;
@@ -1583,6 +1590,8 @@ impl Runtime {
                             }
                             Ok(())
                         }
+                        Command::RecordPractice { token, reference } => self.record_practice(token, reference),
+                        Command::Train { token, revision, profile } => self.train(token, revision, profile, candidate),
                         Command::WatchOutput => {
                             self.output_watch = Some(Instant::now() + Duration::from_secs(4));
                             if let Some(output) = self.output.as_mut() { output.set_pad_trace(true); }
@@ -2201,6 +2210,9 @@ impl Runtime {
         }
         if first_axis {
             if let (Some(engine), InputEvent::Axis { index, value, time }) = (&mut self.engine, &event) {
+                if let Some(session) = &mut self.training {
+                    session.stage(*index, *value, time.host_ns);
+                }
                 engine.stage_stick_axis(*index, *value, time.host_ns);
                 self.status.stats.capture.stick_pairs += 1;
                 return Ok(());
@@ -2238,6 +2250,11 @@ impl Runtime {
                 self.curve_axis(time.host_ns, from_snapshot)?;
             }
             return Ok(());
+        }
+        if !from_snapshot && self.status.state == "observing" && !self.status.ui_navigation {
+            if let Some(session) = &mut self.training {
+                session.sample(&event);
+            }
         }
         let probing = self.grip_playback.is_some();
         if let Some(engine) = &mut self.engine {
@@ -2683,6 +2700,9 @@ impl Runtime {
         };
         let now_ns = self.sdl.as_ref().map_or(0, Capture::now_ns);
         engine.advance_output(dt, now_ns);
+        if let Some(session) = &mut self.training {
+            session.output(dt, now_ns);
+        }
         self.dispatch_current(false)?;
         self.interval_work.output_prepare_us = ready.elapsed().as_micros() as u64;
         self.io_clock.begin_flush(pass);
@@ -2707,6 +2727,8 @@ impl Runtime {
         Ok(())
     }
     fn begin_input_resync(&mut self) -> Result<()> {
+        // A preview cannot preserve the original FIFO or a recording across lost input.
+        self.training = None;
         self.interrupt_curve_probe();
         self.resync_input = true;
         self.input_watermark = None;
@@ -2943,6 +2965,9 @@ impl Runtime {
         if drained && self.config.is_some() && !self.output_paused() && !self.seeding {
             if let Some(engine) = &mut self.engine {
                 let before = engine.base_trigger_inputs();
+                if let Some(session) = &mut self.training {
+                    session.advance_input(watermark);
+                }
                 let changed = engine.advance_input(watermark);
                 let trigger_changed = before != engine.base_trigger_inputs();
                 self.track_pad_shortcut(false);
@@ -3183,7 +3208,7 @@ impl Runtime {
             }
         }
         if self.last_status.elapsed()
-            >= Duration::from_millis(if self.status.ui_navigation { 33 } else { 66 })
+            >= Duration::from_millis(if self.training.is_some() { 16 } else if self.status.ui_navigation { 33 } else { 66 })
         {
             let start = Instant::now();
             if self.precision.is_some() {

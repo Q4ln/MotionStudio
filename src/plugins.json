@@ -1,0 +1,46 @@
+{
+  "training": {
+    "version": "1.0.0",
+    "api": 1,
+    "minHost": "0.20.7",
+    "maxHost": "1.0.0",
+    "entry": "src/studio/Training.tsx",
+    "global": "MSTraining",
+    "component": "Training",
+    "notes": "支持体感、右摇杆或混合输入，以及鼠标和右摇杆输出。",
+    "legacy": {
+      "a586f5eab9293365450e621315a251a12a54f45e5c77b0ed23dde0114a126a2c": "0.0.1",
+      "5bf1765aaf78b3af4933a949d82415cfbc9774d26c80651b866f511dfa715044": "0.0.2"
+    }
+  },
+  "lab": {
+    "version": "1.0.0",
+    "api": 1,
+    "minHost": "0.20.7",
+    "maxHost": "1.0.0",
+    "entry": "src/studio/ControllerLab.tsx",
+    "global": "MSControllerLab",
+    "component": "ControllerLab",
+    "notes": "支持手柄体检、摇杆精度诊断、陀螺仪采样和震动反馈分析。"
+  },
+  "filters": {
+    "version": "1.0.0",
+    "api": 1,
+    "minHost": "0.20.7",
+    "maxHost": "1.0.0",
+    "entry": "src/studio/FilterLab.tsx",
+    "global": "MSFilterLab",
+    "component": "FilterLab",
+    "notes": "支持 Rhai 脚本编辑、模拟预览、滤波器库和 AI 开发提示词。"
+  },
+  "overlay": {
+    "version": "1.0.0",
+    "api": 1,
+    "minHost": "0.20.7",
+    "maxHost": "1.0.0",
+    "entry": "src/studio/OverlayPlugin.tsx",
+    "global": "MSOverlay",
+    "component": "OverlayPlugin",
+    "notes": "支持桌面悬浮窗、OBS 浏览器源、动作图和快捷调参面板。"
+  }
+}

@@ -51,6 +51,7 @@ pub struct Client {
     generation: AtomicU64,
     pub stopping: AtomicBool,
     pub snapshot: Mutex<Snapshot>,
+    pub practice: Mutex<Option<(u64,serde_json::Value)>>,
     pub stick_trace: Mutex<crate::stick_precision::Cache>,
     previous_engine: Mutex<Option<Arc<serde_json::Value>>>,
     last_seen: Mutex<Instant>,
@@ -67,6 +68,7 @@ impl Client {
             generation: AtomicU64::new(0),
             stopping: AtomicBool::new(false),
             snapshot: Mutex::new(Snapshot::default()),
+            practice: Mutex::default(),
             stick_trace: Mutex::default(),
             previous_engine: Mutex::default(),
             last_seen: Mutex::new(Instant::now()),
@@ -168,6 +170,9 @@ impl Client {
                         }
                     }
                 });
+            }
+            Event::PracticeReplay { token,result } => {
+                *self.practice.lock().unwrap()=Some((token,result));
             }
             Event::StickTrace { trace } => {
                 if let Ok(mut cache) = self.stick_trace.lock() {

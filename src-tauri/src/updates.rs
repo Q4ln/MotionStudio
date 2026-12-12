@@ -27,7 +27,7 @@ struct Session {
 
 pub struct Updates {
     session: async_runtime::Mutex<Session>,
-    restart: PortableRestart,
+    pub(crate) restart: PortableRestart,
 }
 
 impl Updates {
@@ -49,13 +49,10 @@ enum Mode {
 
 impl Mode {
     fn current() -> Self {
-        use tauri::utils::{config::BundleType, platform::bundle_type};
-        if cfg!(debug_assertions) {
-            Self::Development
-        } else if bundle_type() == Some(BundleType::Nsis) {
-            Self::Installed
-        } else {
-            Self::Portable
+        match crate::distribution::Layout::detect() {
+            Ok(layout) if layout.portable => Self::Portable,
+            Ok(layout) if !layout.development => Self::Installed,
+            _ => Self::Development,
         }
     }
 
@@ -109,7 +106,7 @@ fn only_main(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-fn manifest_url(source: UpdateSource) -> String {
+pub(crate) fn manifest_url(source: UpdateSource) -> String {
     match source {
         UpdateSource::GitHub => format!("{RELEASES}/latest/download/latest.json"),
         UpdateSource::Sealos => format!("{}/latest.json", SEALOS_RELEASES.trim()),
@@ -242,7 +239,7 @@ pub async fn download_studio_update(
     Ok(())
 }
 
-fn stop_mapping_for_update(state: &AppState) -> Result<(), String> {
+pub(crate) fn stop_mapping_for_update(state: &AppState) -> Result<(), String> {
     let needs_stop = {
         let snapshot = state.client.snapshot.lock().map_err(text)?;
         let status = &snapshot.status;
@@ -298,7 +295,9 @@ pub async fn install_studio_update(
                 })
             }
             Mode::Portable => {
-                let stage = portable::stage_next_to_app(&bytes).map_err(|error| {
+                let layout = app.state::<crate::distribution::Layout>();
+                std::fs::create_dir_all(layout.versions()).map_err(text)?;
+                let stage = portable::stage(&bytes, &layout.versions()).map_err(|error| {
                     failure(
                         &state,
                         "无法解压免安装更新，请确认磁盘空间和目录写入权限。",
@@ -306,7 +305,8 @@ pub async fn install_studio_update(
                     )
                 })?;
                 stop_mapping_for_update(&state)?;
-                let next = portable::publish(stage, &candidate.version).map_err(|error| {
+                if layout.managed() { crate::backups::save(&layout).map_err(text)?; }
+                let next = portable::publish(stage).and_then(|dir| layout.activate(&dir, &candidate.version, &std::env::current_exe()?)).map_err(|error| {
                     failure(
                         &state,
                         "无法解压免安装更新，请确认磁盘空间和目录写入权限。",
@@ -365,7 +365,7 @@ mod tests {
             serde_json::from_slice(&fs::read(release.join("latest.json")).unwrap()).unwrap();
         assert_eq!(manifest["version"], version);
         let platforms = manifest["platforms"].as_object().unwrap();
-        assert_eq!(platforms.len(), 1);
+        assert_eq!(platforms.len(), 2);
         let config: tauri::Config =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
@@ -375,7 +375,7 @@ mod tests {
             .plugin(tauri_plugin_updater::Builder::new().build())
             .build(context)
             .unwrap();
-        let mode = Mode::Installed;
+        for mode in [Mode::Installed, Mode::Portable] {
         let updater = app.updater_builder().target(mode.target()).build().unwrap();
         let candidate = updater.restore_update(manifest.clone()).unwrap().unwrap();
         assert_eq!(candidate.download_url.as_str(), mode.asset_url(UpdateSource::GitHub, version));
@@ -395,11 +395,12 @@ mod tests {
             wrong_version.verify(&bytes),
             Err(tauri_plugin_updater::Error::SignedVersionMismatch { .. })
         ));
-        let mut older = manifest;
+        let mut older = manifest.clone();
         older["version"] = json!("0.15.1");
         assert!(updater.restore_update(older).unwrap().is_none());
 
         bytes[0] ^= 1;
         assert!(candidate.verify(&bytes).is_err());
+        }
     }
 }

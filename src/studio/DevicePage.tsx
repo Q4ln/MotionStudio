@@ -1,15 +1,14 @@
+import {CopyAI,diagnosis} from './AIHelp';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { listen } from '@tauri-apps/api/event';
+import { useDeviceStatus } from './use-device-status';
 import { controllerConnectionHint } from '../controller-discovery';
 import { buttonNames, labels, type Device, type Snapshot, type Status } from '../types';
 import { DeviceMonitor } from './DeviceMonitor';
-import { SignalMonitor } from './SignalMonitor';
-import { StickPrecision } from './StickPrecision';
 import { StudioIcon } from './StudioIcon';
 import styles from './DevicePage.module.css';
 import motionStyles from './MotionControls.module.css';
 
-export default function DevicePage({ snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings }: {
+export default function DevicePage({ snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings, labEnabled, onLab }: {
   snapshot: Snapshot | null;
   devicePath: string;
   device?: Device | null;
@@ -25,24 +24,12 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
   onStop: () => void;
   onScan: () => void;
   onSettings: () => void;
+  labEnabled: boolean;
+  onLab: () => void;
 }) {
-  const [sample, setSample] = useState<{ status: Status; received: number; restartCount?: number }>();
-  const restartCount = snapshot?.restart_count;
+  const { latest, status, restartCount, mapping, stopLabel } = useDeviceStatus(snapshot, device);
   const calibrationDetails = useRef<HTMLDetailsElement>(null);
   const hasCalibration = !!calibration;
-  useEffect(() => {
-    if (!('__TAURI_INTERNALS__' in window)) return;
-    let disposed = false;
-    const subscription = listen<Status>('engine-status', ({ payload }) => {
-      if (!disposed && !document.hidden) setSample({ status: payload, received: performance.now(), restartCount });
-    });
-    // Snapshot polling also covers engines that stop publishing or a missing event bridge.
-    void subscription.catch(() => {});
-    return () => {
-      disposed = true;
-      void subscription.then(unlisten => unlisten()).catch(() => {});
-    };
-  }, [restartCount]);
   useEffect(() => {
     const details = calibrationDetails.current;
     if (!revealCalibration || !details) return;
@@ -52,17 +39,10 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
   }, [revealCalibration, hasCalibration]);
 
   const devices = snapshot?.devices ?? [];
-  const latest = snapshot?.engine_ready && sample && sample.restartCount === restartCount
-    && performance.now() - sample.received < 400
-    ? sample.status : snapshot?.status;
-  const status = latest?.device?.path === device?.path && latest?.state !== 'faulted' && latest?.state !== 'waiting' ? latest : undefined;
   const pressed = buttonNames.filter((_, index) => status?.buttons[index]);
   const extended = buttonNames.slice(15).filter(button => device?.buttons.includes(button));
   const stats = status?.stats;
   const processed = status?.processed_axes;
-  const mapping = !!latest?.emitting || !!latest?.output_backend;
-  const stopLabel = latest?.state === 'preparing_output' ? '取消启动' : latest?.state === 'waiting' ? '取消等待'
-    : mapping ? '停止映射' : '停止观察';
   const physical = devices.filter(entry => entry.origin !== 'virtual' && entry.gamepad);
   const inaccessible = physical.filter(entry => entry.open_error);
 
@@ -104,9 +84,12 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
         <p className={latest.state === 'faulted' ? styles.connectionError : styles.connectionHint} role={latest.state === 'faulted' ? 'alert' : 'status'}>{latest.message}</p>}
     </section>
     {device && <DeviceMonitor key={device.path + ':' + restartCount} device={device} status={status} />}
-    {device && <StickPrecision key={'precision:' + device.path + ':' + restartCount} status={status} busy={busy} />}
-    {device && <SignalMonitor key={'signals:' + device.path + ':' + restartCount}
-      gyro={device.gyro} status={status} />}
+    <div className={styles.deviceHeader}>
+      <span className="studio-muted">手柄体检 · 摇杆精度 · 陀螺仪采样 · 震动反馈</span>
+      <button type="button" className="secondary-btn" onClick={onLab}>
+        {labEnabled?'进入实验室':'查看手柄实验室插件'}<StudioIcon name="arrow" size={14}/>
+      </button>
+    </div>
     {calibration && <details className={styles.details} ref={calibrationDetails}>
       <summary className={styles.foldHeading}><strong>设备校准</strong><span>静止校准 · 六面校准 · 设备方向与噪声</span></summary>
       {calibration}
@@ -189,6 +172,9 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
         </table>
       </details>}
       <h3 className={styles.diagnosticHeading}>全部设备接口与诊断信息</h3>
+      <div className={styles.deviceHeader}>
+        <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Devices',{devices,devicePath,stats,state:status?.state,message:status?.message})} logs={snapshot?.logs.join('\n')}/>
+      </div>
       {!devices.length && <p className="studio-muted">等待设备连接。</p>}
       {devices.map(entry => <div className="studio-data-row" key={entry.id}>
         <strong>{entry.name}</strong>

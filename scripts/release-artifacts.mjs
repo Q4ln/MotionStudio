@@ -5,6 +5,29 @@ import { join } from 'node:path';
 export const repository = 'hotuns/MotionStudio';
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+export function pluginPackages(root){
+  const registry=JSON.parse(readFileSync(join(root,'src/plugins.json'),'utf8'));
+  return Object.entries(registry).map(([id,{version,api,minHost,maxHost,notes}])=>{
+    if(!/^[a-z][a-z0-9-]{0,39}$/.test(id)||!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid plugin registration');
+    return {id,version,api,minHost,maxHost,notes,file:'MotionStudio-'+id+'-'+version+'.msplugin'};
+  });
+}
+
+function checkPlugin({manifest,code},plugin){
+  const data=JSON.parse(manifest);
+  if(data.format!=='msplugin-v1'||['id','version','api','minHost','maxHost','notes'].some(key=>data[key]!==plugin[key])
+    ||typeof code!=='string'||!code.length||data.sha256!==sha256(code)||data.size!==Buffer.byteLength(code)
+    ||Buffer.byteLength(manifest)>16384||Buffer.byteLength(JSON.stringify({manifest,code}))>11*1024*1024){
+    throw Error('Invalid or stale plugin: '+plugin.id);
+  }
+}
+
+export function readPluginBuild(root,plugin){
+  const payload=JSON.parse(readFileSync(join(root,'target/ms-plugins',plugin.id+'.msplugin'),'utf8'));
+  checkPlugin(payload,plugin);
+  return payload;
+}
+
 export function readReleaseConfig(root) {
   const read = path => readFileSync(join(root, path), 'utf8');
   const { version } = JSON.parse(read('package.json'));
@@ -28,13 +51,15 @@ export function readReleaseConfig(root) {
   }
   const tag = 'v' + version;
   const setup = 'MotionStudio-' + version + '-x64-setup.exe';
+  const portable = 'MotionStudio-' + version + '-windows-x64.zip';
+  const plugins = pluginPackages(root);
   const notesPath = join(root, 'docs/releases', tag + '.md');
   const notes = existsSync(notesPath) ? readFileSync(notesPath, 'utf8').replace(/\r\n/g, '\n').trim() : '';
   return {
-    root, version, tag, setup, notes, publicKey: tauri.plugins.updater.pubkey,
+    root, version, tag, setup, portable, plugins, notes, publicKey: tauri.plugins.updater.pubkey,
     directory: join(root, 'artifacts', 'release-' + tag),
     sourceFile: join(root, 'artifacts', 'release-' + tag + '.source.json'),
-    names: [setup, setup + '.sig', 'latest.json', 'SHA256SUMS.txt'],
+    names: [portable, portable + '.sig', setup, setup + '.sig', ...plugins.flatMap(({file})=>[file,file+'.sig']), 'latest.json', 'SHA256SUMS.txt'],
     download: name => 'https://github.com/' + repository + '/releases/download/' + tag + '/' + name,
   };
 }
@@ -72,7 +97,7 @@ export function verifyInstaller(bytes, signature, config) {
 export function readReleaseAssets(config) {
   const names = readdirSync(config.directory);
   if (names.length !== config.names.length || names.some(name => !config.names.includes(name))) {
-    throw new Error('Expected exactly the four installer/update release files');
+    throw new Error('Expected exactly the signed portable, installer, plugin and update files');
   }
   const files = new Map(config.names.map(name => {
     const bytes = readFileSync(join(config.directory, name));
@@ -80,18 +105,35 @@ export function readReleaseAssets(config) {
     return [name, { bytes, digest: sha256(bytes) }];
   }));
   const manifest = JSON.parse(files.get('latest.json').bytes.toString('utf8'));
-  const signature = files.get(config.setup + '.sig').bytes.toString('utf8').trim();
-  const platform = manifest.platforms?.['windows-x86_64-nsis'];
   if (manifest.version !== config.version || manifest.notes !== config.notes
-    || !Number.isFinite(Date.parse(manifest.pub_date)) || Object.keys(manifest.platforms ?? {}).length !== 1
-    || platform?.url !== config.download(config.setup) || platform.signature !== signature) {
+    || !Number.isFinite(Date.parse(manifest.pub_date)) || Object.keys(manifest.platforms ?? {}).length !== 2) {
     throw new Error('Updater manifest differs from the release');
   }
-  if (files.get('SHA256SUMS.txt').bytes.toString('utf8').trim() !== files.get(config.setup).digest + '  ' + config.setup) {
-    throw new Error('Installer checksum mismatch');
+  if(!Array.isArray(manifest.plugins)||manifest.plugins.length!==config.plugins.length)throw Error('Plugin catalog differs from release');
+  const packages = [config.portable, config.setup, ...config.plugins.map(p=>p.file)];
+  for(const name of packages){
+    const signature=files.get(name+'.sig').bytes.toString('utf8').trim();
+    const plugin=config.plugins.find(p=>p.file===name);
+    if(plugin){
+      const bytes=files.get(name).bytes;
+      verifyInstaller(bytes,signature,{...config,version:plugin.version});
+      const payload=JSON.parse(bytes);
+      checkPlugin(payload,plugin);
+      const descriptor=manifest.plugins.find(d=>d.manifest===payload.manifest&&d.signature===payload.signature);
+      if(!descriptor)throw Error('Plugin descriptor differs from release');
+      verifyInstaller(Buffer.from(descriptor.manifest),descriptor.signature,{...config,version:plugin.version});
+      continue;
+    }else{
+      const platform=manifest.platforms['windows-x86_64-'+(name===config.setup?'nsis':'portable')];
+      if(platform?.url!==config.download(name)||platform.signature!==signature) throw Error('Updater manifest differs from the release');
+    }
+    verifyInstaller(files.get(name).bytes,signature,config);
+  }
+  if(files.get('SHA256SUMS.txt').bytes.toString('utf8').trim()!==packages.map(name=>files.get(name).digest+'  '+name).join('\n')){
+    throw Error('Package checksum mismatch');
   }
   if (files.get(config.setup).bytes.subarray(0, 2).toString() !== 'MZ') throw new Error('Installer is not a PE executable');
-  verifyInstaller(files.get(config.setup).bytes, signature, config);
+  if (files.get(config.portable).bytes.subarray(0, 2).toString() !== 'PK') throw new Error('Invalid portable ZIP');
   return files;
 }
 

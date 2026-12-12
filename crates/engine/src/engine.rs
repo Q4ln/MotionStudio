@@ -2558,6 +2558,12 @@ impl Engine {
     pub fn is_measuring(&self) -> bool {
         self.measuring.is_some()
     }
+    pub fn practice_camera_rate(&self) -> [f32; 2] {
+        self.frame.pad.map_or([0.; 2], |pad| self.jsm.camera_rate(Vec2::new(
+            axis_from_i16(pad.right_x), axis_from_i16(pad.right_y),
+        )).to_array())
+    }
+
     pub fn compensated_right_travel(&self, fraction: f32) -> Option<f32> {
         self.jsm.probe_right_travel(fraction)
     }

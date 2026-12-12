@@ -86,7 +86,7 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
         <button type="button" className="secondary-btn" autoFocus onClick={() => setConfirm(false)}>取消</button>
         <button type="submit" className="primary-btn" disabled={!!blocked}>{installLabel}</button>
       </>}>
-      {portable && <p>新版会解压到旁边的新文件夹并自动打开，旧版文件夹会保留。</p>}
+      {portable && <p>新版会自动重启，启动入口和数据目录保持不变。可在系统集成中回退版本。</p>}
     </Dialog>}
   </section>;
 }

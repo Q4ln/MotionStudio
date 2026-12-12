@@ -1,3 +1,6 @@
+import {pluginPackages,readPluginBuild} from './release-artifacts.mjs';
+import {verifySdlLinkage} from './verify-sdl-linkage.mjs';
+import {zipSync} from 'fflate';
 import { mkdirSync, readFileSync, readdirSync, cpSync, copyFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -8,10 +11,14 @@ const sha=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const directories=['resources','drivers','licenses'];
 const retiredDriver=/^(?:ViGEmBus.*|USBip-.*)\.exe$/i;
 const documents=['LICENSE','README.md','THIRD_PARTY_NOTICES.md'];
-export const portableEntries=['Motion Studio.exe',...directories,...documents,'docs','examples'];
+export const portableEntries=['Motion Studio.exe','portable.flag',...directories,...documents,'docs','examples'];
 
 export function stagePortable(version,output){
   const runtime=resolve(build,'resources');
+  verifySdlLinkage(resolve(runtime,'motion-engine.exe'));
+  verifySdlLinkage(resolve(build,'motion-studio.exe'),{required:false});
+  const host=readFileSync(resolve(build,'motion-studio.exe'));
+  if(!host.includes(readFileSync(resolve(runtime,'runtime-manifest.json'))))throw Error('Engine manifest does not match host');
   const manifest=JSON.parse(readFileSync(resolve(runtime,'runtime-manifest.json'),'utf8'));
   if(manifest.version!==version)throw new Error('Rebuild the runtime for '+version);
   for(const name of ['motion-engine.exe','SDL3.dll']){
@@ -20,34 +27,70 @@ export function stagePortable(version,output){
     }
   }
   mkdirSync(output,{recursive:true});
+  if(readdirSync(output).length)throw Error('Portable staging must be empty');
+  writeFileSync(resolve(output,'portable.flag'),'Motion Studio Portable\n');
   copyFileSync(resolve(build,'motion-studio.exe'),resolve(output,'Motion Studio.exe'));
   for(const dir of directories){
     // Package the current verified resource set, never stale files in target/release/drivers.
-    const source=dir==='drivers'?resolve(root,'src-tauri/drivers'):resolve(build,dir);
+    const source=dir==='drivers'?resolve(root,'src-tauri/drivers'):dir==='licenses'?resolve(root,'licenses'):runtime;
+    if(dir==='resources'){
+      mkdirSync(resolve(output,dir));
+      for(const name of ['motion-engine.exe','SDL3.dll','runtime-manifest.json'])copyFileSync(resolve(source,name),resolve(output,dir,name));
+      continue;
+    }
     cpSync(source,resolve(output,dir),{recursive:true});
   }
   if(readdirSync(resolve(output,'drivers')).some(name=>retiredDriver.test(name))){
     throw new Error('Old driver installers in portable staging directory. Use a clean staging directory.');
   }
   for(const file of documents)copyFileSync(resolve(root,file),resolve(output,file));
-  for(const dir of ['docs','examples'])cpSync(resolve(root,dir),resolve(output,dir),{recursive:true});
+  cpSync(resolve(root,'examples'),resolve(output,'examples'),{recursive:true});
+  mkdirSync(resolve(output,'docs'));
+  for(const name of ['controller-shortcuts','jsm-import','peripheral-feedback-and-touch','software-updates','plugins','custom-motion-filters','configuration-overlay','lab-preview']){
+    copyFileSync(resolve(root,'docs',name+'.md'),resolve(output,'docs',name+'.md'));
+  }
+}
+
+export function zipPortable(dir,file){
+  const files=Object.create(null);
+  function collect(path,prefix=''){
+    for(const item of readdirSync(path,{withFileTypes:true})){
+      const name=prefix+item.name;
+      if(!/^[a-z0-9._ -]+$/i.test(item.name)||item.isSymbolicLink()||
+        (!prefix&&!portableEntries.includes(item.name)))throw Error('Unexpected release path: '+name);
+      if(item.isDirectory())collect(resolve(path,item.name),name+'/');
+      else if(item.isFile())files[name]=readFileSync(resolve(path,item.name));
+      else throw Error('Invalid file: '+name);
+    }
+  }
+  collect(dir);
+  writeFileSync(file,zipSync(files,{level:6}),{flag:'wx'});
+}
+
+export function previewPlugins(){
+  const host=readFileSync(resolve(build,'motion-studio.exe'));
+  return pluginPackages(root).map(plugin=>{
+    const {manifest,code}=readPluginBuild(root,plugin);
+    if(!host.includes(Buffer.from(JSON.parse(manifest).sha256)))throw Error('Plugin does not match host: '+plugin.id);
+    return {...plugin,bytes:JSON.stringify({manifest,code})};
+  });
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const {version}=JSON.parse(readFileSync(resolve(root,'package.json'),'utf8'));
   if(!/^\d+\.\d+\.\d+$/.test(version))throw new Error('Invalid package version');
-  const portable='MotionStudio-'+version+'-windows-x64';
-  const output=resolve(root,'artifacts',portable);
-  const installer=resolve(build,'bundle/nsis','Motion Studio_'+version+'_x64-setup.exe');
-  if(!existsSync(installer))throw new Error('Run npm run build first');
+  const base=resolve(root,'artifacts','MotionStudio-'+version+'-windows-x64');
+  const plugins=previewPlugins();
+  const packagePath=(plugin,suffix)=>resolve(root,'artifacts',plugin.file.replace('.msplugin',suffix+'.msplugin'));
+  let suffix='';
+  for(let i=2;existsSync(base+suffix)||existsSync(base+suffix+'.zip')||plugins.some(p=>existsSync(packagePath(p,suffix)));i++)suffix='-'+i;
+  const output=base+suffix;
   stagePortable(version,output);
-  const setupName='MotionStudio-'+version+'-x64-setup.exe';
-  copyFileSync(installer,resolve(root,'artifacts',setupName));
-  const files=['Motion Studio.exe','resources/motion-engine.exe','resources/SDL3.dll'].map(name=>({
-    file:portable+'/'+name,sha256:sha(resolve(output,name)),
-  }));
-  writeFileSync(resolve(root,'artifacts','checksums.json'),JSON.stringify({
-    version,files:[{file:setupName,sha256:sha(installer)},...files],
-  },null,2)+'\n');
-  console.log('Portable folder: '+output);
+  zipPortable(output,output+'.zip');
+  console.log('Portable: '+output+'.zip');
+  for(const plugin of plugins){
+    const path=packagePath(plugin,suffix);
+    writeFileSync(path,plugin.bytes,{flag:'wx'});
+    console.log('Optional plugin: '+path);
+  }
 }

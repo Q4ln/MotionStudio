@@ -4,9 +4,9 @@ import {listen} from '@tauri-apps/api/event';
 import {setLanguage,useLanguage} from '../i18n';
 import type {Device,Status} from '../types';
 import {liveControllerStatus,type ControllerOverlayView} from '../controller-overlay';
-import {OverlaySurface} from './OverlaySurface';
+import {OverlaySurface,type OverlayModel} from './OverlaySurface';
 
-export function FloatingController() {
+export function FloatingController({Model}:{Model:OverlayModel}) {
   useLanguage();
   const [view,setView]=useState<ControllerOverlayView>();
   const [sample,setSample]=useState<{status:Status|null;received:number}>();
@@ -60,6 +60,6 @@ export function FloatingController() {
   const device=live?.device??view?.device??lastDevice.current;
   if(device)lastDevice.current=device;
   if(!view?.settings.enabled)return null;
-  return <OverlaySurface settings={view.settings} device={device} live={live} ageMs={ageMs}
+  return <OverlaySurface Model={Model} settings={view.settings} device={device} live={live} ageMs={ageMs}
     restarts={view.restart_count} offline={offline} width={window.innerWidth}/>;
 }

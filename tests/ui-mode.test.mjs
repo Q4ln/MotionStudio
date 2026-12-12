@@ -47,7 +47,7 @@ test('simple mode shows 6 core game tabs and pro mode shows all 9 tabs', () => {
   assert.equal(isSimpleGameTab('gameActions'), true);
   assert.equal(isSimpleGameTab('flick'), false);
   assert.equal(isSimpleStudioPage('games'), true);
-  assert.equal(isSimpleStudioPage('overlay'), false);
+  assert.equal(isSimpleStudioPage('overlay'), true);
   assert.equal(isSimpleStudioPage('output'), false);
   assert.equal(isSimpleSettingSection('motion-sensitivity'), true);
   assert.equal(isSimpleSettingSection('motion-filters'), false);

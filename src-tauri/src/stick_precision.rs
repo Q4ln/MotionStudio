@@ -128,6 +128,9 @@ pub async fn set_stick_precision(
     background(move || {
         let _guard = state.operations.lock().map_err(text)?;
         if active {
+            if !crate::plugins::enabled(&state.store.root, "lab") {
+                return Err("Controller Lab plugin unavailable".into());
+            }
             *state.client.stick_trace.lock().map_err(text)? = Cache {
                 session,
                 ..Cache::default()

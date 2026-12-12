@@ -1,0 +1,7 @@
+.header {gap:14px}
+.header > div {min-width:0;overflow-wrap:anywhere}
+.header p {font-size:13px}
+.tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
+.tools button {display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 8px;background:var(--bg-2);border:1px solid var(--panel-border);border-radius:var(--section-radius)}
+.tools button[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--bg-2))}
+.tools button:hover {border-color:var(--accent)}

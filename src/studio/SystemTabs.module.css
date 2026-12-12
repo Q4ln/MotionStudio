@@ -1,0 +1,36 @@
+.tabs {
+  display: flex;
+  gap: 6px;
+  max-width: var(--page-max-width);
+  margin: 0 auto var(--section-gap);
+  border-bottom: 1px solid var(--panel-border);
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--control-radius) var(--control-radius) 0 0;
+  background: transparent;
+  color: var(--text-mid);
+  font: inherit;
+  font-weight: 500;
+}
+.tabs button:hover { background: var(--bg-btn-hover); color: var(--text-strong); }
+.tabs button[aria-selected=true] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.back svg { transform: rotate(180deg); }
+@media (max-width: 1080px) {
+  .tabs { gap: 2px; }
+  .tabs button { padding-inline: 10px; gap: 6px; }
+}

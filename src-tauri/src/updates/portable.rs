@@ -11,18 +11,13 @@ use zip::ZipArchive;
 const EXE: &str = "Motion Studio.exe";
 const REQUIRED: &[&str] = &[
     EXE,
+    "portable.flag",
     "resources/motion-engine.exe",
     "resources/SDL3.dll",
     "resources/runtime-manifest.json",
     "drivers/manifest.json",
 ];
 const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
-
-pub fn stage_next_to_app(bytes: &[u8]) -> Result<TempDir> {
-    let executable = std::env::current_exe()?;
-    let current = executable.parent().context("Missing app directory")?;
-    stage(bytes, current.parent().unwrap_or(current))
-}
 
 pub(super) fn stage(bytes: &[u8], parent: &Path) -> Result<TempDir> {
     // The updater has already verified the full ZIP and its signed version.
@@ -37,6 +32,14 @@ pub(super) fn stage(bytes: &[u8], parent: &Path) -> Result<TempDir> {
         ensure!(
             item.enclosed_name().is_some()
                 && !item.is_symlink()
+                && !matches!(
+                    path.split('/')
+                        .next()
+                        .unwrap()
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "data" | "versions" | "portable-versions.json"
+                )
                 && path.split('/').all(safe_segment)
                 && seen.insert(path.to_ascii_lowercase()),
             "Unsafe or repeated path in portable archive: {path}"
@@ -82,29 +85,14 @@ fn safe_segment(segment: &str) -> bool {
             && stem.as_bytes()[3].is_ascii_digit()))
 }
 
-pub fn publish(staging: TempDir, version: &str) -> Result<PathBuf> {
-    let parent = staging
+pub fn publish(staging: TempDir) -> Result<PathBuf> {
+    let dir = staging
         .path()
         .parent()
-        .context("Missing destination directory")?;
-    let base = format!("MotionStudio-{version}-windows-x64");
-    for attempt in 1..=100 {
-        let folder = if attempt == 1 {
-            base.clone()
-        } else {
-            format!("{base} ({attempt})")
-        };
-        let destination = parent.join(folder);
-        match fs::symlink_metadata(&destination) {
-            Ok(_) => continue,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        // On Windows this fails if another process creates the destination first.
-        fs::rename(staging.path(), &destination)?;
-        return Ok(destination.join(EXE));
-    }
-    anyhow::bail!("No free directory name for the portable update")
+        .context("Missing destination directory")?
+        .join(uuid::Uuid::new_v4().simple().to_string());
+    fs::rename(staging.path(), &dir)?;
+    Ok(dir)
 }
 
 #[cfg(test)]
@@ -130,12 +118,9 @@ mod tests {
         fs::create_dir(&existing).unwrap();
         fs::write(existing.join(EXE), "previous").unwrap();
         let staged = stage(&zip(None, false), parent.path()).unwrap();
-        let executable = publish(staged, "0.16.1").unwrap();
+        let executable = publish(staged).unwrap().join(EXE);
         assert_eq!(fs::read_to_string(existing.join(EXE)).unwrap(), "previous");
-        assert!(executable
-            .parent()
-            .unwrap()
-            .ends_with("MotionStudio-0.16.1-windows-x64 (2)"));
+        assert_ne!(executable, existing.join(EXE));
         assert_eq!(fs::read_to_string(&executable).unwrap(), EXE);
         assert!(executable.parent().unwrap().join(REQUIRED[1]).is_file());
         assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 2);
@@ -146,6 +131,8 @@ mod tests {
         let parent = tempfile::tempdir().unwrap();
         for path in [
             "../escape.exe",
+            "Data/settings.json",
+            "Versions/test",
             "resources/../../escape.exe",
             "resources/data:stream",
             "resources/NUL.txt",
