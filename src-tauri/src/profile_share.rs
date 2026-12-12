@@ -11,7 +11,10 @@ use motion_core::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::io::Write;
+use std::{
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
 use tauri::State;
 
 const GAME_COMMENT: &str = "# Motion Studio game: ";
@@ -36,6 +39,7 @@ pub(crate) const GAME_CODE: CodeFormat = CodeFormat {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum SharedSource {
     Code { code: String },
+    Legacy { content: String },
     Community { content: String, sha256: String },
 }
 
@@ -65,12 +69,49 @@ fn game_hint(content: &str) -> Option<String> {
     (!name.trim().is_empty() && name.chars().count() <= 100).then_some(name)
 }
 
+// A .msconfig file carries the same versioned payload as an offline share code.
+fn check_config_path(path: &Path) -> Result<(), String> {
+    if !path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("msconfig"))
+    {
+        return Err("请选择 .msconfig 配置文件".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn deliver_code(code: &str, path: Option<PathBuf>) -> Result<(), String> {
+    if let Some(path) = path {
+        check_config_path(&path)?;
+        motion_core::storage::atomic_write(&path, code.as_bytes()).map_err(text)
+    } else {
+        set_clipboard_string(code).map_err(|_| "无法写入剪贴板".into())
+    }
+}
+
 #[tauri::command]
-pub(crate) async fn preview_profile_import(content: String) -> Result<serde_json::Value, String> {
+pub(crate) async fn read_config_file(path: PathBuf) -> Result<String, String> {
     background(move || {
-        let profile = motion_core::storage::parse_profile(&content).map_err(text)?;
-        Ok(serde_json::json!({"name": profile.name, "game_name": game_hint(&content)}))
-    }).await
+        check_config_path(&path)?;
+        let limit = GAME_CODE.code_limit();
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .map_err(text)?
+            .take(limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(text)?;
+        if bytes.len() > limit {
+            return Err("配置文件过大".into());
+        }
+        const INVALID: &str = "无法识别配置文件，请检查文件是否完整或更新 Motion Studio。";
+        let code = String::from_utf8(bytes).map_err(|_| INVALID.to_owned())?;
+        if !code.starts_with(PROFILE_CODE.prefix) && !code.starts_with(GAME_CODE.prefix) {
+            return Err(INVALID.into());
+        }
+        Ok(code)
+    })
+    .await
 }
 
 fn short_code(code: &str) -> bool {
@@ -157,6 +198,10 @@ pub(crate) fn prepare(mut profile: Profile) -> Result<(SharedPreview, String)> {
 fn preview(source: SharedSource) -> Result<SharedPreview> {
     let content = match source {
         SharedSource::Code { code } => PROFILE_CODE.unpack(&code)?,
+        SharedSource::Legacy { content } => {
+            ensure!(content.len() <= MAX_PROFILE_BYTES, "配置文件超过 512 KB");
+            content
+        }
         SharedSource::Community { content, sha256 } => {
             ensure!(content.len() <= MAX_PROFILE_BYTES, "配置文件超过 512 KB");
             ensure!(
@@ -172,12 +217,16 @@ fn preview(source: SharedSource) -> Result<SharedPreview> {
 }
 
 #[tauri::command]
-pub(crate) async fn copy_profile_code(profile: Profile, game_name: Option<String>) -> Result<(), String> {
+pub(crate) async fn copy_profile_code(
+    profile: Profile,
+    game_name: Option<String>,
+    path: Option<PathBuf>,
+) -> Result<(), String> {
     background(move || {
         let (_, content) = prepare(profile).map_err(text)?;
         let content = with_game_name(content, game_name.as_deref()).map_err(text)?;
         let code = PROFILE_CODE.pack(&content).map_err(text)?;
-        set_clipboard_string(&code).map_err(|_| "无法写入剪贴板".into())
+        deliver_code(&code, path)
     })
     .await
 }

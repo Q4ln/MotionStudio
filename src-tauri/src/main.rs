@@ -9,6 +9,7 @@ mod game_library;
 mod game_share;
 mod hid_inventory;
 mod import_files;
+mod config_open;
 mod installers;
 mod obs_overlay;
 mod overlay;
@@ -273,21 +274,6 @@ async fn create_profile(
     .await
 }
 #[tauri::command]
-async fn import_profile(
-    state: State<'_, AppState>,
-    content: String,
-    game_id: Option<String>,
-    new_game_name: Option<String>,
-) -> Result<ProfileEntry, String> {
-    let state = state.inner().clone();
-    background(move || {
-        let _lock = state.operations.lock().map_err(text)?;
-        let profile = motion_core::storage::parse_profile(&content).map_err(text)?;
-        game_library::insert_profile(&state, profile, game_id, new_game_name)
-    })
-    .await
-}
-#[tauri::command]
 async fn preview_jsm(files: Vec<JsmFile>) -> Result<JsmImport, String> {
     background(move || jsm_import::import_files(&files).map_err(text)).await
 }
@@ -379,26 +365,6 @@ async fn save_action_map_png(window: tauri::WebviewWindow, filename: String, png
         motion_core::storage::atomic_write(&path, &png).map_err(text)?;
         Ok(true)
     }).await
-}
-#[tauri::command]
-async fn export_profile(
-    state: State<'_, AppState>,
-    id: String,
-    path: PathBuf,
-) -> Result<(), String> {
-    let state = state.inner().clone();
-    background(move || {
-        let entry = state.store.load(&id).map_err(text)?;
-        if path.extension().and_then(|x| x.to_str()) != Some("toml") {
-            return Err("请保存为 .toml 文件".into());
-        }
-        let content = toml::to_string_pretty(&entry.profile).map_err(text)?;
-        let settings = state.settings.lock().map_err(text)?;
-        let game = settings.games.iter().find(|game| game.contains(&id));
-        let portable = profile_share::with_game_name(content, game.map(|game| game.name.as_str())).map_err(text)?;
-        motion_core::storage::atomic_write(&path, portable.as_bytes()).map_err(text)
-    })
-    .await
 }
 #[tauri::command]
 async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), String> {
@@ -1084,6 +1050,9 @@ fn main() {
     }
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         tray::notify_running_instance();
+        if let Some(path) = config_open::launch_file() {
+            config_open::forward(&path);
+        }
         unsafe {
             CloseHandle(instance);
         }
@@ -1111,7 +1080,8 @@ fn main() {
         return;
     }
     let mut context = tauri::generate_context!();
-    let tray_start = std::env::args_os().skip(1).any(|arg| arg == "--tray");
+    let launch_file = config_open::launch_file();
+    let tray_start = launch_file.is_none() && std::env::args_os().skip(1).any(|arg| arg == "--tray");
     if tray_start {
         if let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label=="main") {
             main.visible = false;
@@ -1120,6 +1090,7 @@ fn main() {
     let portable_restart = updates::PortableRestart::default();
     let app = tauri::Builder::default()
         .manage(layout)
+        .manage(config_open::Pending::new(launch_file))
         .manage(plugins::PluginManager::default())
         .manage(user_plugins::UserPlugins::default())
         .register_uri_scheme_protocol("ms-plugin", plugins::serve)
@@ -1151,6 +1122,7 @@ fn main() {
             if let Err(error) = tray::listen_for_launch(handle.clone()) {
                 warnings.push(format!("Motion Studio reopen: {error}"));
             }
+            config_open::listen(handle.clone());
             let client = Client::new(handle);
             let state = AppState {
                 client: client.clone(),
@@ -1242,7 +1214,6 @@ fn main() {
             snapshot,
             save_profile,
             create_profile,
-            import_profile,
             profile_share::copy_profile_code,
             profile_share::copy_community_code,
             profile_share::read_profile_code,
@@ -1251,14 +1222,14 @@ fn main() {
             game_share::copy_game_code,
             game_share::preview_shared_game,
             game_share::import_shared_game,
-            profile_share::preview_profile_import,
+            profile_share::read_config_file,
+            config_open::take_config_files,
             game_library::edit_game_library,
             game_library::duplicate_profile,
             preview_jsm,
             import_jsm,
             set_ui_navigation,
             import_files::read_import_file,
-            export_profile,
             save_action_map_png,
             delete_profile,
             save_settings,
@@ -1269,9 +1240,6 @@ fn main() {
             haptic_probe,
             personal::personal_read,
             personal::personal_write,
-            personal::copy_feel_code,
-            personal::unpack_feel_code,
-            personal::validate_feel,
             personal::profile_history,
             record_practice,
             practice_result,

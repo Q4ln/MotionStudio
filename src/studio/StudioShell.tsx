@@ -19,7 +19,6 @@ import wechatPay from '../assets/support/wechat-pay.png';
 import alipay from '../assets/support/alipay.jpg';
 
 const pages = {
-  feel: { label: '我的手感', description: '保存个人体感和摇杆参数，跨游戏同步。', icon: 'curve' },
   ...pluginLabels,
   games: { label: '配置编辑', description: '集中调整按键、摇杆、扳机、触摸板和体感手感。', icon: 'games' },
   controllerStatus: { label: '设备输入', description: '测试手柄按键、摇杆，校准陀螺仪和漂移。', icon: 'controllerStatus' },
@@ -33,7 +32,7 @@ export type StudioPage = keyof typeof pages;
 const sidebar = {...pages, system: {label:'系统设置',icon:'settings'}} as const;
 type SidebarPage = Exclude<StudioPage, SystemTab | PluginId> | 'system';
 const navGroups: {heading?:string; pages:SidebarPage[]}[] = [
-  {pages:['games','feel','controllerStatus']},
+  {pages:['games','controllerStatus']},
   {heading:'配置管理', pages:['profiles','switching']},
   {pages:['output','system']},
 ];
@@ -73,7 +72,8 @@ type Props = {
   onGamepad: () => void;
   gamepadOn: boolean;
   gamepadAvailable: boolean;
-  onOpenFolder: () => void;
+  onImportConfig: (gameId?: string) => void;
+  onExportCurrent?: () => void;
   onGuide: () => void;
   onHelp: () => void;
   outputOn: boolean;
@@ -173,14 +173,14 @@ export function StudioShell(props: Props) {
     { label: '导入文本配置', icon: 'folder', keywords: 'JSM JoyShockMapper TXT CFG', run: props.onImportJsm, disabled: outputBlocked },
     { label: props.gamepadOn ? '停用手柄界面操作' : '手柄操作界面', icon: 'games', run: props.onGamepad, disabled: outputBlocked || !props.gamepadAvailable },
     { label: '软件更新', icon: 'settings', run: openUpdates },
-    { label: '打开配置文件夹', icon: 'folder', run: props.onOpenFolder },
+    { label: '导入配置', icon: 'folder', keywords: 'msconfig 配置码', run: () => props.onImportConfig(), disabled: blocked },
     { label: '快速上手', icon: 'help', run: props.onGuide },
     { label: '快捷键', icon: 'help', run: props.onHelp },
   ];
   const allCommands: Command[] = searchOpen ? [
     ...navGroups.flatMap(group=>group.pages.map(page=>{
       if(page==='system')return {...sidebar.system,run:openSystem};
-      const alias=({feel:'',games:'游戏配置',output:'输出设置',controllerStatus:'设备与输入',profiles:'配置库',switching:''})[page];
+      const alias=({games:'游戏配置',output:'输出设置',controllerStatus:'设备与输入',profiles:'配置库',switching:''})[page];
       const description=pages[page].description;
       return {...pages[page],keywords:[description,t(description),alias,t(alias),group.heading,t(group.heading??'')].join(' '),run:()=>props.onNavigate(page)};
     })),
@@ -290,6 +290,8 @@ export function StudioShell(props: Props) {
                 onRenameCurrent={props.onRenameCurrent}
                 onDuplicateCurrent={props.onDuplicateCurrent}
                 onCopyCurrentCode={props.onCopyCurrentCode}
+                onExportCurrent={props.onExportCurrent}
+                onImportConfig={props.onImportConfig}
               />
               {props.dirty && <span className={styles.dirtyDot} title="有未保存的修改" />}
             </div>

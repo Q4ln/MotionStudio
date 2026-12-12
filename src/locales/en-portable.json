@@ -24,7 +24,7 @@
   "创建": "Create",
   "版本与数据": "Version and data",
   "启动时自动检查更新": "Automatically check for updates on startup",
-  "备份包含已保存的配置、个人手感、训练记录和设置。恢复或导入前会保留当前数据，驱动和快捷方式不变。": "Backups include saved profiles, personal preferences, practice history and settings. Restore and import preserve your current data and leave drivers and shortcuts untouched.",
+  "备份包含已保存的配置、训练记录和设置。恢复或导入前会保留当前数据，驱动和快捷方式不变。": "Backups include saved profiles, practice history and settings. Restore and import preserve your current data and leave drivers and shortcuts untouched.",
   "创建备份": "Create backup",
   "选择备份": "Choose backup",
   "映射将停止。切换程序版本不会恢复旧配置。": "Mapping will stop. Switching versions does not restore old settings.",

@@ -21,6 +21,7 @@ export type CommunityProfile = {
 };
 
 export type SharedSource =
+  | {kind: 'legacy'; content: string}
   | {kind: 'code'; code: string}
   | {kind: 'community'; content: string; sha256: string};
 

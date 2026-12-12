@@ -11,7 +11,6 @@ export const UI_MODE_STORAGE_KEY = 'motion-studio-ui-mode';
 
 export const simpleStudioPages = [
   'games',
-  'feel',
   ...pluginIds,
   'controllerStatus',
   'profiles',

@@ -1,6 +1,6 @@
+import {useConfigFiles} from './studio/useConfigFiles';
+import profileStyles from './studio/ProfileManager.module.css';
 import {DraftHistory} from './studio/DraftHistory';
-import {FeelPage} from './studio/FeelPage';
-import {applyFeel,allGroups,type Preset} from './feel';
 import type {PatchLayer} from './studio/LayerChanges';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
@@ -30,7 +30,7 @@ import { useStudioUpdate } from './studio/software-update';
 import { ScopedSwitchSettings } from './studio/SwitchSettings';
 import { GameDestination } from './studio/GameGroups';
 import { allGamesValue, gameOf, importDestination, newGameValue, noGames } from './game-library';
-import type {ComponentKind,ComponentRemoval,GameEdit} from './types';
+import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame} from './types';
 import { Dialog } from './studio/Controls';
 import {gamepadControlLabel,maxGamepadBindings,virtualGamepadControls} from './studio/GamepadBindingEditor';
 import {controllerConnectionHint} from './controller-discovery';
@@ -39,7 +39,6 @@ import {ActionEditor} from './studio/ActionEditor';
 import {modifierOutputs} from './keyboard';
 import {listenForBindingInput} from './output-capture';
 import {ImportJsm} from './studio/ImportJsm';
-import { pickImportFile } from './import-file';
 import {GamepadNavigation} from './studio/GamepadNavigation';
 import {PadInputCaptureContext, type PadPickerRequest} from './studio/PadInputPicker';
 import {actionUsers,editingProfile,updateLayer,restoreLayerSetting} from './layers';
@@ -63,7 +62,6 @@ type Template = (typeof templates)[number][0];
 type UnsavedGuard =
   | {kind: 'select'; entry: Entry; openEditor?: boolean}
   | {kind: 'create'; gameId: string}
-  | {kind: 'importToml'}
   | {kind: 'importJsm'; gameId: string};
 type Editor = { index: number | null; action: Action; previousPad?:number };
 import {PluginsPage} from './studio/PluginsPage';
@@ -155,7 +153,6 @@ export default function App() {
   const [newGameName,setNewGameName] = useState('');
   const [libraryGame,setLibraryGame] = useState<string|null>(null);
   const [switchGame,setSwitchGame] = useState<string|null>(null);
-  const [tomlImport,setTomlImport] = useState<{content:string;name:string}|null>(null);
   const [template, setTemplate] = useState<Template>('gamepad');
   const [batch, setBatch] = useState<BatchScope | null>(null);
   const [batchProgress,setBatchProgress] = useState<BatchProgress|null>(null);
@@ -290,16 +287,26 @@ export default function App() {
     measuring || !!batch || !!bindingWindowId;
   const canSelectDevice = !!snapshot?.engine_ready && !calibrationBlocked && (!active || (canPauseObservation && !!draft));
   const canScanDevices = !!snapshot?.engine_ready && !calibrationBlocked && (!active || canPauseObservation);
+  const notify = useCallback((text: string, error = false) => setNotice({ text, error }), []);
+  const configFiles = useConfigFiles(native, notify);
+  const incomingFile = configFiles.next;
+  const fileBlocked = !workspace || wizardOpen || calibrationBlocked || !!(editor || creating || deleting ||
+    confirmDiscard || importingJsm || componentSetupOpen || help || releaseNotesOpen);
   useEffect(() => {
-    if (!workspace) return;
+    if (incomingFile && !fileBlocked && !sharedImport) setSharedImport({gameId: ''});
+  }, [incomingFile, fileBlocked, sharedImport]);
+
+  useEffect(() => {
+    if (!workspace || !configFiles.ready) return;
     if (firstRun) {
       markReleaseNotesSeen();
       return;
     }
-    if (!wizardOpen && !hasSeenReleaseNotes()) {
+    if (incomingFile) return;
+    if (!wizardOpen && !sharedImport && !hasSeenReleaseNotes()) {
       setReleaseNotesOpen(true);
     }
-  }, [workspace, firstRun, wizardOpen]);
+  }, [workspace, firstRun, wizardOpen, configFiles.ready, incomingFile, sharedImport]);
 
   const appliedId = active ? status?.profile_id : workspace?.settings.selected_profile;
   const editingActive = !draft || !appliedId || draft.id === appliedId;
@@ -310,7 +317,6 @@ export default function App() {
   const canObserve = !!(draft && devicePath && snapshot?.engine_ready);
   const deviceCount = snapshot?.devices.filter(device => device.gamepad && device.origin !== 'virtual' && !device.open_error).length ?? 0;
 
-  const notify = useCallback((text: string, error = false) => setNotice({ text, error }), []);
   const recordSave = useCallback((result:SaveResult) => {
     workspaceEpoch.current++;
     setWorkspace(data => data && { ...data, profiles: data.profiles.map(entry => entry.id === result.entry.id ? result.entry : entry) });
@@ -396,7 +402,7 @@ export default function App() {
     return ()=>{disposed=true;unlisten?.();};
   },[native,recordSave]);
 
-  const noticeInDialog = !!(creating || tomlImport || editor || deleting || batch);
+  const noticeInDialog = !!(creating || editor || deleting || batch);
   useEffect(() => {
     if (!notice) return;
     const clear = () => setNotice(current => current === notice ? null : current);
@@ -487,11 +493,11 @@ export default function App() {
   }, [native, notify, revision, runningProfile]);
 
   useEffect(()=>{
-    if(!native||!workspace||wizardOpen||!setupPlan.blocking.length||componentPrompted.current||active||busy||captureActive||creating||editor||batch||importingJsm||sharedImport||deleting||help||componentSetupOpen)return;
+    if(!native||!workspace||!configFiles.ready||incomingFile||wizardOpen||!setupPlan.blocking.length||componentPrompted.current||active||busy||captureActive||creating||editor||batch||importingJsm||sharedImport||deleting||help||componentSetupOpen)return;
     if(document.querySelector('dialog[open]'))return;
     componentPrompted.current=true;
     setComponentSetupOpen(true);
-  },[native,workspace,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,help,componentSetupOpen]);
+  },[native,workspace,configFiles.ready,incomingFile,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,help,componentSetupOpen]);
 
   const update = useCallback((change: (profile: Profile) => void) => {
     if(measuringRef.current)return;
@@ -1173,55 +1179,46 @@ export default function App() {
     }, undefined, true);
   }
 
-  function importTomlDirect() {
-    void run(async () => {
-      const file = await pickImportFile('toml');
-      if (!file) return;
-      const preview = await invoke<{name:string;game_name:string|null}>('preview_profile_import',{content:file.text});
-      const suggestion = games.find(game=>preview.game_name?.toLowerCase() === game.name.toLowerCase());
-      setTargetGame(libraryDestination || suggestion?.id || '');
-      setNewGameName(preview.game_name ?? '');
-      setTomlImport({content:file.text,name:preview.name});
-    });
-  }
-
   function executeGuarded(guard: UnsavedGuard) {
     if (guard.kind === 'select') {
       setDraft(structuredClone(guard.entry));
       if (guard.openEditor) navigate('games');
     } else if (guard.kind === 'create') {
       openCreateDirect(guard.gameId);
-    } else if (guard.kind === 'importToml') {
-      importTomlDirect();
     } else {
       setTargetGame(guard.gameId);
       setImportingJsm(true);
     }
   }
 
-  async function exportProfile(entry: Entry) {
-    if (entry.id === draft?.id && dirty) await saveDraft();
-    const defaultPath = entry.profile.name.replace(/[<>:"/\\|?*]/g, '-') + '.toml';
-    const path = await save({ title: t('导出配置'), defaultPath, filters: [{ name: t('Motion Studio 配置'), extensions: ['toml'] }] });
-    if (path) await invoke('export_profile', { id: entry.id, path });
+  function chooseConfigPath(name: string) {
+    const defaultPath = name.replace(/[<>:"/\\|?*]/g, '-') + '.msconfig';
+    return save({ title: t('导出配置'), defaultPath, filters: [{ name: t('Motion Studio 配置'), extensions: ['msconfig'] }] });
   }
-  function importTomlProfile() {
-    if (dirty) {
-      setConfirmDiscard({kind:'importToml'});
-      return;
-    }
-    importTomlDirect();
+
+  async function shareProfile(entry: Entry, target: 'file' | 'clipboard') {
+    if (hasUnboundActions(entry.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
+    const path = target === 'file' ? await chooseConfigPath(entry.profile.name) : null;
+    if (target === 'file' && !path) return;
+    await invoke('copy_profile_code', {profile: entry.profile, gameName: gameOf(games, entry.id)?.name ?? null, path});
+    notify(path ? '配置文件已导出' : '配置码已复制');
   }
-  async function importSharedProfile(source: SharedSource, game:string, gameName:string, preset?:Preset) {
+
+  async function shareGame(game: LibraryGame, target: 'file' | 'clipboard') {
+    const edited = dirty && draft && game.profile_ids.includes(draft.id) ? draft : null;
+    if (edited && hasUnboundActions(edited.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
+    const path = target === 'file' ? await chooseConfigPath(game.name) : null;
+    if (target === 'file' && !path) return;
+    await invoke('copy_game_code', {gameId: game.id, draft: edited, path});
+    notify(path ? '配置文件已导出' : '整组配置码已复制');
+  }
+
+  async function importSharedProfile(source: SharedSource, game:string, gameName:string) {
     const entry = await invoke<Entry>('import_shared_profile', {source,...importDestination(game,gameName)});
     const selected=!dirtyRef.current && !measuringRef.current;
     await refresh(selected ? entry.id : undefined);
     setLibraryView('local');
-    if(selected && preset){
-      setDraft({...entry,profile:applyFeel(entry.profile,preset.feel,allGroups)});
-      navigate('feel');
-      notify('已导入，个人手感已复制到草稿，请确认后保存。');
-    } else notify('已添加到本地配置');
+    notify('已添加到本地配置');
   }
 
   async function importSharedGame(code: string, name: string) {
@@ -1651,11 +1648,10 @@ export default function App() {
       onNewProfile={gameId => openCreate(gameId ?? (editingGameId || ''))}
       onRenameCurrent={draft ? name => void renameProfileEntry(draft, name) : undefined}
       onDuplicateCurrent={draft ? name => duplicateProfile(draft, name) : undefined}
-      onCopyCurrentCode={draft ? () => void run(async () => {
-        if (hasUnboundActions(draft.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
-        await invoke('copy_profile_code', {profile: draft.profile, gameName: gameOf(games, draft.id)?.name ?? null});
-      }, '配置码已复制') : undefined}
-      onOpenFolder={() => openLocation('profiles')} onGuide={openGuide} onHelp={() => setHelp(true)}
+      onCopyCurrentCode={draft ? () => void run(() => shareProfile(draft, 'clipboard')) : undefined}
+      onExportCurrent={draft ? () => void run(() => shareProfile(draft, 'file')) : undefined}
+      onImportConfig={gameId => setSharedImport({gameId: gameId ?? editingGameId})}
+      onGuide={openGuide} onHelp={() => setHelp(true)}
       onImportJsm={()=>openJsmImport()} onGamepad={()=>navigationOn?disableGamepad():enableGamepad()}
       gamepadOn={navigationOn} gamepadAvailable={!!devicePath&&!!snapshot?.engine_ready}
       outputOn={!!status?.emitting} waiting={waiting} preparing={status?.state==='preparing_output'}
@@ -1682,16 +1678,6 @@ export default function App() {
       {!native && <p className="studio-note">请在 Motion Studio 桌面应用中连接引擎和设备。</p>}
       {native && !workspace && <p className="studio-note">正在打开工作区… <button type="button" className="secondary-btn" onClick={() => void run(() => refresh())}>重试</button></p>}
 
-      {page==='feel'&&!draft&&<p>请先选择配置</p>}
-      {page==='feel'&&draft&&<FeelPage key={draft.id} games={games} draft={draft} entries={entries} busy={locked||captureActive||measuring}
-        dirty={dirty} edit={setDraft} train={()=>navigate('training')} notify={notify} run={task=>void run(task)}
-        save={async(entry,expected)=>{
-          const result=await invoke<SaveResult>('save_profile',{entry,expected});
-          recordSave(result);
-          setDraft(current=>current===draft&&current.id===entry.id?structuredClone(result.entry):current);
-          if(result.warning)throw Error(result.warning);
-          return result.entry;
-        }}/>}
       {page==='integration'&&<SystemIntegration blocked={updateBlocked} update={studioUpdate} />}
       {!currentUser&&(page==='plugins'||(isPlugin(page)&&!plugin))&&<PluginsPage manager={pluginManager} open={navigate} users={users} openUser={openUser}/>}
       {currentUser&&<Suspense fallback={null}><PluginView key={currentUser.manifest.id} item={currentUser} manager={users}/></Suspense>}
@@ -1705,10 +1691,10 @@ export default function App() {
         {ControllerLab=><ControllerLab snapshot={snapshot} device={device} active={active} busy={busy} canObserve={canObserve}
           onDevices={()=>navigate('controllerStatus')} onObserve={()=>void run(()=>startMapping(false,false))} onStop={stop}/>}
       </PluginRuntime>}
-      {page==='training'&&plugin&&<PluginRuntime key={plugin.sha256} id="training" hash={plugin.sha256} manage={()=>navigate('plugins')}>{Training=>draft&&saved?<Training key={draft.id} game={gameOf(games,draft.id)?.id??draft.id} draft={draft} saved={saved}
+      {page==='training'&&plugin&&<PluginRuntime key={plugin.sha256} id="training" hash={plugin.sha256} manage={()=>navigate('plugins')}>{Training=>draft&&saved?<Training key={draft.id} draft={draft} saved={saved}
         status={status} ready={canPauseObservation&&!navigationOn} busy={locked||captureActive||measuring}
         change={profile=>setDraft({...draft,profile})}
-        observe={()=>void run(()=>startMapping(false,false))} stop={stop} library={()=>navigate('feel')}/>:<p>请先选择配置</p>}</PluginRuntime>}
+        observe={()=>void run(()=>startMapping(false,false))} stop={stop}/>:<p>请先选择配置</p>}</PluginRuntime>}
       {page === 'games' && workspace && (profile && draft
         ? <GameProfilesPage profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
             layerBlocked={locked||!!capture&&!controlRecording||!!editor||!!batch||measuring}
@@ -1756,22 +1742,17 @@ export default function App() {
       {page === 'profiles' && workspace && <ProfileLibrary entries={entries} selected={draft} activeId={active ? runningProfile : null}
         games={games} browse={browseId} onBrowse={setLibraryGame} onEdit={editGame} onDuplicate={duplicateProfile}
         blocked={locked} dirty={dirty} view={libraryView} onView={setLibraryView}
-        onChooseCommunity={community => setSharedImport({community,gameId:libraryDestination})} onImportCode={() => setSharedImport({gameId:libraryDestination})}
+        onChooseCommunity={community => setSharedImport({community,gameId:libraryDestination})} onImport={() => setSharedImport({gameId:libraryDestination})}
         onContribute={() => openLocation('community')}
-        onCopyCode={entry => void run(async()=>{
-          if (hasUnboundActions(entry.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
-          await invoke('copy_profile_code', {profile: entry.profile,gameName:gameOf(games,entry.id)?.name ?? null});
-        }, '配置码已复制')}
-        onCopyGame={game => void run(async () => {
-          const edited = dirty && draft && game.profile_ids.includes(draft.id) ? draft : null;
-          if (edited && hasUnboundActions(edited.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
-          await invoke('copy_game_code', {gameId: game.id, draft: edited});
-        }, '整组配置码已复制')}
+        onCopyCode={entry => void run(() => shareProfile(entry, 'clipboard'))}
+        onExport={entry => void run(() => shareProfile(entry, 'file'))}
+        onCopyGame={game => void run(() => shareGame(game, 'clipboard'))}
+        onExportGame={game => void run(() => shareGame(game, 'file'))}
         onOpenProfile={entry => selectProfile(entry, true)} onRenameEntry={renameProfileEntry}
-        onCreate={() => openCreate(libraryDestination)} onImport={importTomlProfile}
-        onImportJsm={()=>openJsmImport(libraryDestination)} onExport={entry => void run(() => exportProfile(entry))} onDelete={entry => { setNotice(null); setDeleting(entry); }}
+        onCreate={() => openCreate(libraryDestination)}
+        onImportJsm={()=>openJsmImport(libraryDestination)} onDelete={entry => { setNotice(null); setDeleting(entry); }}
         onRestore={entry => void run(async () => { await invoke('restore_backup', { id: entry.id }); await refresh(entry.id); }, '已恢复上一份有效配置')}
-        onSwitching={gameId => { setSwitchGame(gameId ?? ''); navigate('switching'); }} onFolder={() => openLocation('profiles')} />}
+        onSwitching={gameId => { setSwitchGame(gameId ?? ''); navigate('switching'); }} />}
       {page === 'switching' && workspace && <ScopedSwitchSettings key={switchGame ?? editingGameId} gameId={switchGame ?? editingGameId} onEdit={editGame} entries={entries} settings={workspace.settings} busy={busy}
         onChange={patch => void run(() => changeSettings(patch))} status={status} onPadCapture={bindingCapture}
         onSaveRules={rules=>run(()=>changeSettings({shortcut_rules:rules}),undefined,true)}
@@ -1839,7 +1820,11 @@ export default function App() {
       navigate('games');
       notify('已导入为新配置，先检查一下转换后的按键和灵敏度，没问题再启动映射。');
     }}/>}
-    {sharedImport && <ProfileShareDialog canUseFeel={!dirty&&!measuring} games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
+    {configFiles.dragging && <div className={profileStyles.dropHint} role="status">
+      <strong>松开以预览配置</strong>
+      <span>确认导入后才会添加到本地</span>
+    </div>}
+    {sharedImport && <ProfileShareDialog incomingFile={incomingFile} onClaimFile={configFiles.claim} games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
       onImport={importSharedProfile} onImportGame={importSharedGame}/>}
     {hidePicker&&<Dialog title="选择要隐藏的实体手柄" onClose={()=>{if(!busy)setHidePicker(null);}}
       actions={<>
@@ -1858,17 +1843,6 @@ export default function App() {
         <label><input type="radio" name="hideTarget" checked={hideChoice==='off'} onChange={()=>setHideChoice('off')}/> 此输入不隐藏手柄（游戏可能收到重复输入）</label>
       </div>
       {!hidePicker.groups.length&&<p>没有找到可安全隐藏的实体手柄。请检查连接，或在组件管理中关闭自动隐藏。</p>}
-    </Dialog>}
-    {tomlImport && <Dialog title="导入 TOML 配置" onClose={()=>{if(!busy)setTomlImport(null);}} error={dialogError}
-      onSubmit={()=>void run(async()=>{
-        const entry = await invoke<Entry>('import_profile',{content:tomlImport.content,...importDestination(targetGame,newGameName)});
-        await refresh(entry.id);setTomlImport(null);
-      },'已导入为一份新配置')} actions={<>
-        <button type="button" className="secondary-btn" onClick={()=>setTomlImport(null)} disabled={busy}>取消</button>
-        <button type="submit" className="primary-btn" disabled={busy || (targetGame === newGameValue && !newGameName.trim())}>添加到本地</button>
-      </>}>
-      <strong translate="no">{tomlImport.name}</strong>
-      <GameDestination games={games} value={targetGame} onChange={setTargetGame} newName={newGameName} onNewName={setNewGameName} allowNew disabled={busy}/>
     </Dialog>}
     {creating && <Dialog title={targetGame === newGameValue ? '新建游戏配置' : '新建配置'} description="挑一个模板作为起点，配置名称留空会自动按模板命名。" onClose={() => {if(!busy)setCreating(false);}} error={dialogError}
       onSubmit={() => void run(async () => {

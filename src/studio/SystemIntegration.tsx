@@ -68,7 +68,7 @@ export function SystemIntegration({blocked,update}:{
         <div className={s.heading}><h2>版本与数据</h2></div>
         {info.mode!=='development'&&<label className={s.check}><input type="checkbox" checked={update.auto} onChange={e=>update.setAuto(e.target.checked)}/>启动时自动检查更新</label>}
         {info.managed&&<>
-          <p>备份包含已保存的配置、个人手感、训练记录和设置。恢复或导入前会保留当前数据，驱动和快捷方式不变。</p>
+          <p>备份包含已保存的配置、训练记录和设置。恢复或导入前会保留当前数据，驱动和快捷方式不变。</p>
           <div className={s.settingRow}>
             <button className="secondary-btn" disabled={busy||!!blocked} onClick={()=>void run('backup')}>创建备份</button>
             {info.canImport&&<button className="secondary-btn" disabled={busy||!!blocked} onClick={()=>ask('import')}>{actions.import}</button>}

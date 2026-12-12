@@ -2,8 +2,6 @@ import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {t} from '../i18n';
 import {setSmoothingPreset,smoothingPreset,smoothingPresets} from '../motion-presets';
-import {readPersonal} from '../personal-store';
-import type {GameCard} from '../game-tuning';
 import {PracticeReplay} from './PracticeReplay';
 import {PracticeReport,rankTrials,saveResult,type Result} from './PracticeReport';
 import {room} from './practice-room';
@@ -18,11 +16,11 @@ type Source=keyof typeof sources;
 let generation=Date.now();
 let pending=Promise.resolve();
 type Props={
-  game:string;status?:Status; ready:boolean; busy:boolean; draft:Entry; saved:Entry;
-  change:(profile:Profile)=>void; observe:()=>void; stop:()=>void; library:()=>void;
+  status?:Status; ready:boolean; busy:boolean; draft:Entry; saved:Entry;
+  change:(profile:Profile)=>void; observe:()=>void; stop:()=>void;
 };
 
-export function Training({game,status,ready,busy,draft,saved,change,observe,stop,library}:Props) {
+export function Training({status,ready,busy,draft,saved,change,observe,stop}:Props) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const scene=useRef<ReturnType<typeof createRange>>();
   const [mode,setMode]=useState<Mode>('static');
@@ -43,15 +41,6 @@ export function Training({game,status,ready,busy,draft,saved,change,observe,stop
   const [message,tell]=useState('');
   const running=round!=='idle';
   const [fov,setFov]=useState(90);
-  const manualFov=useRef(false);
-  useEffect(()=>{
-    let active=true;
-    void readPersonal<GameCard[]>('games').then(data=>{
-      const v=data?.data.find(c=>c.game===game)?.fov;
-      if(active&&!manualFov.current&&v&&v>=55&&v<=120){setFov(v);scene.current?.setFov(v)}
-    }).catch(e=>tell(String(e)));
-    return ()=>{active=false};
-  },[game]);
   const [compare,setCompare]=useState(false);
   const [error,setError]=useState('');
   const [live,setLive]=useState(false);
@@ -187,7 +176,6 @@ export function Training({game,status,ready,busy,draft,saved,change,observe,stop
   return <section className={s.page}>
     <header><div><h2>体感训练场</h2>
       <p>{output==='profile'?'按配置处理启停、动作、配置层和快速转向，输出仅用于预览。':'选择输入和输出方式。视角只在训练场内移动，不向桌面或游戏发送输入。'}</p></div>
-      <button className="secondary-btn" onClick={library}>我的手感</button>
     </header>
     {status?.emitting?<div className={s.row}><p>游戏映射仍在输出，请先停止再练习。</p>
       <button className="primary-btn" onClick={stop}>停止映射</button></div>:<>
@@ -283,7 +271,7 @@ export function Training({game,status,ready,busy,draft,saved,change,observe,stop
         </label></>}
         </>}
         <label>水平视野　{fov}°
-          <input type="range" min="55" max="120" value={fov} onChange={e=>{manualFov.current=true;setFov(+e.target.value);scene.current?.setFov(+e.target.value)}}/>
+          <input type="range" min="55" max="120" value={fov} onChange={e=>{setFov(+e.target.value);scene.current?.setFov(+e.target.value)}}/>
         </label>
         <label>准星大小　{reticle.toFixed(1)}×
           <input type="range" min=".5" max="2" step=".1" value={reticle} onChange={e=>{adjust(+e.target.value);scene.current?.setReticle(+e.target.value)}}/>
@@ -291,7 +279,7 @@ export function Training({game,status,ready,busy,draft,saved,change,observe,stop
       </fieldset>
     </div>
     <p>用右摇杆或体感移动视角，按 RT / R2 确认。也可在场内拖动鼠标、按空格确认。</p>
-    <p>调整写入基础层草稿。保存前可切换 A / B 对比手感，或到「我的手感」提取预设。</p>
+    <p>调整写入基础层草稿。保存前可切换 A / B 对比手感。</p>
     {hasGyro&&<p>盲测临时使用纯体感输入和鼠标输出，对比当前灵敏度的 75%、100%、125%。</p>}
     {!running&&hasGyro&&<PracticeReplay token={input==='gyro'&&output==='mouse'&&!compare&&live?session:0} reference={saved.profile.gyro}
       active={recording} onActive={setRecording}/>}

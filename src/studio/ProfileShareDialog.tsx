@@ -1,9 +1,8 @@
-import type {Preset} from '../feel';
-import {openLibrary} from '../personal-store';
 import {useEffect, useState} from 'react';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
 import {invoke} from '@tauri-apps/api/core';
 import {gyroInputLabel, inputLabel, outputLabel, type Profile, type LibraryGame} from '../types';
+import {pickStudioConfig, readStudioConfig} from '../import-file';
 import {GameDestination} from './GameGroups';
 import {availableGameName, newGameValue} from '../game-library';
 import {
@@ -14,20 +13,30 @@ import {Dialog, gamepadNames} from './Controls';
 import styles from './ProfileManager.module.css';
 import gameStyles from './GameGroups.module.css';
 
-type Lookup = {code: string} | {entry: CommunityProfile};
+type Lookup = {path: string} | {code: string} | {kind: 'legacy'; content: string} | {entry: CommunityProfile};
 type Result =
   | {kind: 'profile'; source: SharedSource; preview: SharedPreview; entry?: CommunityProfile}
   | {kind: 'game'; code: string; preview: SharedGamePreview};
 
 async function inspect(lookup: Lookup, signal: AbortSignal): Promise<Result> {
+  if ('path' in lookup) {
+    lookup = await readStudioConfig(lookup.path);
+    signal.throwIfAborted();
+  }
   if ('code' in lookup && lookup.code.startsWith(gameCodePrefix)) {
     const preview = await invoke<SharedGamePreview>('preview_shared_game', {code: lookup.code});
     return {kind: 'game', code: lookup.code, preview};
   }
-  const entry = 'entry' in lookup ? lookup.entry :
-    /^MS-[a-f0-9]{8}$/i.test(lookup.code) ? await resolveCommunityCode(lookup.code, signal) : undefined;
-  const source: SharedSource = entry ? await loadCommunityProfile(entry, signal) :
-    {kind: 'code', code: 'code' in lookup ? lookup.code : ''};
+  let source: SharedSource;
+  let entry: CommunityProfile | undefined;
+  if ('content' in lookup) {
+    source = lookup;
+  } else if ('entry' in lookup || /^MS-[a-f0-9]{8}$/i.test(lookup.code)) {
+    entry = 'entry' in lookup ? lookup.entry : await resolveCommunityCode(lookup.code, signal);
+    source = await loadCommunityProfile(entry, signal);
+  } else {
+    source = {kind: 'code', code: lookup.code};
+  }
   signal.throwIfAborted();
   const preview = await invoke<SharedPreview>('preview_shared_profile', {source});
   if (entry && (entry.name !== preview.profile.name || entry.output !== preview.profile.virtual_gamepad)) {
@@ -70,11 +79,12 @@ function ProfilePreview({profile}: {profile: Profile}) {
   </>;
 }
 
-export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onImportGame, games, initialGame}: {
+export function ProfileShareDialog({community, incomingFile, onClaimFile, onClose, onImport, onImportGame, games, initialGame}: {
   community?: CommunityProfile;
+  incomingFile?: string;
+  onClaimFile: (file: string) => void;
   onClose: () => void;
-  canUseFeel?:boolean;
-  onImport: (source: SharedSource, game:string, gameName:string, preset?:Preset) => Promise<void>;
+  onImport: (source: SharedSource, game:string, gameName:string) => Promise<void>;
   onImportGame: (code: string, name: string) => Promise<void>;
   games:LibraryGame[]; initialGame:string;
 }) {
@@ -85,12 +95,9 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!!community);
-  const [operation, setOperation] = useState<'paste' | 'copy' | 'save' | null>(null);
+  const [operation, setOperation] = useState<'file' | 'paste' | 'copy' | 'save' | null>(null);
   const [copied, setCopied] = useState(false);
   const processing = loading || !!operation;
-  const [personal,setPersonal]=useState<Preset[]>([]);
-  useEffect(()=>{if(canUseFeel)void openLibrary().then(file=>setPersonal(file.data.presets)).catch(()=>setPersonal([]))},[canUseFeel]);
-  const [personalId,setPersonalId]=useState('');
   const suggestedName = result?.kind === 'profile' ? result.preview.game_name ?? result.entry?.game ?? '' : '';
   const suggestedGame = games.find(game=>game.name.toLowerCase() === suggestedName.toLowerCase());
   const game = target ?? (initialGame || suggestedGame?.id || '');
@@ -115,16 +122,39 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
     return () => request.abort();
   }, [lookup]);
 
+  useEffect(() => {
+    if (!incomingFile || community || processing || result || lookup || code.trim()) return;
+    onClaimFile(incomingFile);
+    beginPreview({path: incomingFile});
+  }, [incomingFile, community, processing, result, lookup, code, onClaimFile]);
+
   function startLookup(value: string) {
     const trimmed = value.trim();
     if (!trimmed.startsWith('MS1.') && !trimmed.startsWith(gameCodePrefix) && !(communityProfilesEnabled && /^MS-[a-f0-9]{8}$/i.test(trimmed))) {
       setError('请输入有效的配置码');
       return;
     }
+    beginPreview({code: trimmed});
+  }
+
+  function beginPreview(source: Lookup) {
     setLoading(true);
     setTarget(null);
     setNewName(null);
-    setLookup({code: trimmed});
+    setLookup(source);
+  }
+
+  async function chooseFile() {
+    if (processing) return;
+    setOperation('file');
+    setError('');
+    try {
+      const source = await pickStudioConfig();
+      if (!source) return;
+      setCode('');
+      beginPreview(source);
+    } catch (error) { setError(String(error)); }
+    finally { setOperation(null); }
   }
 
   async function paste() {
@@ -133,7 +163,7 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
     setError('');
     try {
       const value = await invoke<string>('read_profile_code');
-      setCode(value);
+      setCode('');
       startLookup(value);
     } catch (error) { setError(String(error)); }
     finally { setOperation(null); }
@@ -153,7 +183,7 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
     setError('');
     try {
       if (result.kind === 'game') await onImportGame(result.code, gameName);
-      else await onImport(result.source, game, gameName,canUseFeel?personal.find(p=>p.id===personalId):undefined);
+      else await onImport(result.source, game, gameName);
       onClose();
     } catch (error) {
       setError(String(error));
@@ -173,23 +203,29 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
   }
 
   const close = () => { if (operation !== 'save') onClose(); };
-  return <Dialog title={result?.kind === 'game' ? '预览整组配置' : community ? '预览配置' : '输入配置码'} onClose={close} onSubmit={() => void submit()} error={error}
-    description={result ? '导入后会保存到本地配置库，随时可以编辑和启用。' :
-      community ? undefined : communityProfilesEnabled ? '粘贴朋友发来的单份或整组配置码，也可以直接输社区短码。' : '粘贴朋友发来的单份或整组配置码。'}
+  return <Dialog title={result?.kind === 'game' ? '预览整组配置' : community || result ? '预览配置' : '导入配置'} onClose={close} onSubmit={() => void submit()} error={error}
+    description={result ? '导入后可在「配置列表」中编辑和启用，不会覆盖现有配置。' :
+      community ? undefined : communityProfilesEnabled ? '粘贴朋友发来的单份或整组配置码，也可以直接输社区短码。' : '选择或拖入 .msconfig 文件，也可以粘贴单份或整组配置码。'}
     actions={<>
       <button type="button" className="secondary-btn" disabled={operation === 'save'} onClick={close}>取消</button>
       {result && !community && <button type="button" className="secondary-btn" disabled={processing}
-        onClick={() => { setLookup(null); setResult(null); setError(''); }}>换一个配置码</button>}
-      <button type="submit" className="primary-btn" disabled={processing || (!community && !result && !code.trim()) || (needsName && !gameName.trim()) || duplicateGame}>
+        onClick={() => { setLookup(null); setResult(null); setCode(''); setError(''); }}>更换配置</button>}
+      {(community || result || !!code.trim()) && <button type="submit" className="primary-btn" disabled={processing || (needsName && !gameName.trim()) || duplicateGame}>
         {result?.kind === 'game' ? '导入整组配置' : result ? '添加到本地' : community ? '重试' : '预览配置'}
-      </button>
+      </button>}
     </>}>
     {!community && !result && <div className={styles.codeField}>
-      <label htmlFor="studio-profile-code">配置码</label>
-      <textarea id="studio-profile-code" value={code} maxLength={maxShareCodeLength} spellCheck={false}
-        placeholder="MS1.… / MSG1.…" disabled={processing} onChange={event => { setCode(event.target.value); setError(''); }}/>
-      <button type="button" className="secondary-btn" disabled={processing} onClick={() => void paste()}>粘贴并预览</button>
+      <div className={styles.importActions}>
+        <button type="button" className="primary-btn" disabled={processing} onClick={() => void chooseFile()}>选择配置文件</button>
+        <button type="button" className="secondary-btn" disabled={processing} onClick={() => void paste()}>粘贴并预览</button>
+      </div>
+      <details>
+        <summary>输入配置码</summary>
+        <textarea aria-label="配置码" value={code} maxLength={maxShareCodeLength} spellCheck={false}
+          placeholder="MS1.… / MSG1.…" disabled={processing} onChange={event => { setCode(event.target.value); setError(''); }}/>
+      </details>
     </div>}
+    {lookup && 'path' in lookup && <p className="studio-note" translate="no" style={{overflowWrap:'anywhere'}}>{lookup.path.split(/[\\/]/).pop()}</p>}
     {loading && <p role="status">正在检查配置…</p>}
     {result?.kind === 'game' && <>
       <label className={gameStyles.destination}>导入为新游戏
@@ -220,12 +256,6 @@ export function ProfileShareDialog({canUseFeel,community, onClose, onImport, onI
         </button>
         {copied && <p role="status">配置码已复制</p>}
       </div>}
-      {canUseFeel&&!!personal.length&&<label className={gameStyles.destination}>导入后将个人手感复制到草稿
-        <select disabled={processing} value={personalId} onChange={e=>setPersonalId(e.target.value)}>
-          <option value="">保留分享者的手感</option>
-          {personal.map(p=><option value={p.id} key={p.id} translate="no">{p.name}</option>)}
-        </select>
-      </label>}
       <ProfilePreview profile={result.preview.profile}/>
     </>}
     {result && result.preview.custom_filters > 0 && <p className="studio-note">

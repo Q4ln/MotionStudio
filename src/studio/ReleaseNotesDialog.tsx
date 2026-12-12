@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.21.0';
+export const RELEASE_NOTES_VERSION = '0.21.1';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,15 +37,14 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>「我的手感」可以保存体感和摇杆参数，跨游戏复用，并查看配置历史。</li>
-            <li>体感训练场、手柄实验室、滤波实验室和「悬浮显示与 OBS」可在「系统设置 → 插件」按需安装并固定到侧栏。</li>
-            <li>在「插件 → 开发者」创建示例项目，复制开发提示词后，可用自己的 AI 工具编写和调试插件。</li>
-            <li>便携版支持自动更新，数据保存在程序目录。可在「系统集成」导入安装版配置、创建快捷方式和备份。</li>
+            <li>单份配置或整个游戏都可以导出为一个 .msconfig 文件。正在编辑的修改也会一起分享。</li>
+            <li>把文件拖进主窗口即可预览。安装版还支持双击文件，窗口在托盘时也能打开。</li>
+            <li>收到配置码时，在「导入配置」中选择「粘贴并预览」。旧版配置文件仍可导入。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>升级后如何继续使用原有功能</h3>
-          <p>使用桌面悬浮窗或 OBS 的用户，请安装「悬浮显示与 OBS」。原有显示设置会保留。已保存的滤波脚本会继续运行，编辑或预览时再安装滤波实验室。</p>
+          <h3>原有配置继续保留</h3>
+          <p>暂时移除「我的手感」和游戏适配库入口。已保存的游戏配置和配置层不受影响。</p>
         </section>
       </div>
     </Dialog>

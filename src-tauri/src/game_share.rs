@@ -1,10 +1,9 @@
 use crate::{
     background,
-    profile_share::{prepare, GAME_CODE},
+    profile_share::{deliver_code, prepare, GAME_CODE},
     text, AppState,
 };
 use anyhow::{anyhow, ensure, Context, Result};
-use clipboard_win::set_clipboard_string;
 use motion_core::{
     game_library::{Game, SwitchPolicy},
     profile::GamepadTarget,
@@ -166,6 +165,7 @@ pub(crate) async fn copy_game_code(
     state: State<'_, AppState>,
     game_id: String,
     draft: Option<ProfileEntry>,
+    path: Option<std::path::PathBuf>,
 ) -> Result<(), String> {
     let state = state.inner().clone();
     background(move || {
@@ -183,7 +183,7 @@ pub(crate) async fn copy_game_code(
         let code = GAME_CODE
             .pack(&serde_json::to_string(&bundle).map_err(text)?)
             .map_err(text)?;
-        set_clipboard_string(&code).map_err(|_| "无法写入剪贴板".into())
+        deliver_code(&code, path)
     })
     .await
 }

@@ -1,5 +1,5 @@
 {
-  "同时删除本机训练记录（保留个人手感和历史备份）": "Also delete local practice history (keep presets and existing backups)",
+  "同时删除本机训练记录（保留历史备份）": "Also delete local practice history (keep existing backups)",
   "插件运行出错，请返回插件列表重试或重新安装。": "Plugin failed. Return to the plugin list to retry or reinstall.",
   "管理插件": "Manage plugins",
   "正在加载插件…": "Loading plugin…",

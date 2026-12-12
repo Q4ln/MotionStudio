@@ -23,12 +23,30 @@ function decodeConfig(bytes: Uint8Array) {
   return { text, encoding };
 }
 
-export async function pickImportFile(kind: 'toml' | 'jsm' | 'jsm-related') {
-  const title = t(kind === 'toml' ? '选择 Motion Studio 配置' : '选择文本配置文件');
-  const extensions = kind === 'toml' ? ['toml'] : ['txt', 'jsm', 'cfg', 'conf'];
-  if (kind === 'jsm') extensions.push('toml');
-  const path = await open({ title, filters: [{ name: t('配置文件列表'), extensions }] });
-  if (path === null) return null;
+async function readTextFile(path: string) {
   const { name, bytes } = await invoke<{ name: string; bytes: number[] }>('read_import_file', { path });
   return { name, ...decodeConfig(new Uint8Array(bytes)) };
+}
+
+export async function pickStudioConfig() {
+  const path = await open({
+    title: t('选择 Motion Studio 配置'),
+    filters: [{ name: t('Motion Studio 配置'), extensions: ['msconfig', 'toml'] }],
+  });
+  return path ? readStudioConfig(path) : null;
+}
+
+export async function readStudioConfig(path: string) {
+  if (path.toLowerCase().endsWith('.toml')) {
+    const { text } = await readTextFile(path);
+    return { kind: 'legacy' as const, content: text };
+  }
+  return { code: await invoke<string>('read_config_file', { path }) };
+}
+
+export async function pickImportFile(kind: 'jsm' | 'jsm-related') {
+  const extensions = ['txt', 'jsm', 'cfg', 'conf'];
+  if (kind === 'jsm') extensions.push('toml');
+  const path = await open({ title: t('选择文本配置文件'), filters: [{ name: t('配置文件列表'), extensions }] });
+  return path ? readTextFile(path) : null;
 }

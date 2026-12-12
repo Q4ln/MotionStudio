@@ -1,4 +1,4 @@
-use crate::{background, profile_share::CodeFormat, text, AppState};
+use crate::{background, text, AppState};
 use anyhow::{ensure, Context, Result};
 use motion_core::storage::{atomic_write, parse_profile, read_small, Store};
 use serde_json::{json, Value};
@@ -11,17 +11,9 @@ use std::{
 use tauri::State;
 
 const LIMIT: usize = 8 * 1024 * 1024;
-const CODE: CodeFormat = CodeFormat {
-    prefix: "MSF1.",
-    limit: 128 * 1024,
-    size_error: "Personal preset exceeds 128 KiB",
-};
 
 fn personal_file(root: &Path, kind: &str) -> Result<PathBuf> {
-    ensure!(
-        matches!(kind, "library" | "reports" | "games"),
-        "Unknown personal file"
-    );
+    ensure!(kind == "reports", "Unknown personal file");
     Ok(root.join("personal").join(format!("{kind}.json")))
 }
 
@@ -41,82 +33,37 @@ fn decode(path: &Path, kind: &str) -> Result<Value> {
 }
 
 fn validate(kind: &str, data: &Value) -> Result<()> {
-    if kind == "library" {
-        let items = data["presets"].as_array().context("Missing presets")?;
-        let links = data["links"].as_object().context("Invalid links")?;
-        for link in links.values() {
-            ensure!(
-                link["preset"].is_string() && link["baseline"].is_object(),
-                "Invalid preset link"
-            );
-            for group in link["parts"].as_array().context("Missing linked groups")? {
-                let name = group.as_str().context("Invalid group")?;
-                ensure!(
-                    matches!(
-                        name,
-                        "aim" | "speed" | "space" | "left" | "right" | "steady"
-                    ) && link["baseline"][name].is_object(),
-                    "Invalid linked baseline"
-                );
-            }
-        }
-        for item in items {
-            ensure!(
-                item["id"].is_string() && item["name"].is_string() && item["feel"].is_object(),
-                "Invalid preset"
-            );
-            for group in ["aim", "speed", "space", "left", "right", "steady"] {
-                ensure!(item["feel"][group].is_object(), "Invalid preset group");
-            }
-        }
-    } else {
-        for item in data.as_array().context("Invalid personal list")? {
-            ensure!(item["date"].is_number(), "Missing date");
-            if kind == "games" {
-                let v = &item["values"];
-                ensure!(
-                    ["id", "game", "name", "notes", "source"]
-                        .iter()
-                        .all(|k| item[*k].is_string())
-                        && item["fov"]
-                            .as_f64()
-                            .is_some_and(|f| (55.0..=120.0).contains(&f))
-                        && ["counts", "maxSpeed", "inner", "outer", "power"]
-                            .iter()
-                            .all(|k| v[*k].is_number()),
-                    "Invalid game card"
-                );
-            } else {
-                ensure!(
-                    ["profile", "mode", "variant", "source", "input"]
-                        .iter()
-                        .all(|k| item[*k].is_string())
-                        && [
-                            "hits",
-                            "attempts",
-                            "time",
-                            "tracking",
-                            "meanMs",
-                            "error",
-                            "peak",
-                            "sensitivity",
-                            "ratio",
-                            "fov"
-                        ]
-                        .iter()
-                        .all(|k| item[*k].is_number()),
-                    "Invalid training report"
-                );
-                let points = item["trace"].as_array().context("Missing trace")?;
-                ensure!(
-                    points.len() <= 600
-                        && points.iter().all(|p| p
-                            .as_array()
-                            .is_some_and(|v| v.len() == 5 && v.iter().all(Value::is_number))),
-                    "Invalid trace"
-                );
-            }
-        }
+    ensure!(kind == "reports", "Unknown personal file");
+    for item in data.as_array().context("Invalid personal list")? {
+        ensure!(item["date"].is_number(), "Missing date");
+        ensure!(
+            ["profile", "mode", "variant", "source", "input"]
+                .iter()
+                .all(|k| item[*k].is_string())
+                && [
+                    "hits",
+                    "attempts",
+                    "time",
+                    "tracking",
+                    "meanMs",
+                    "error",
+                    "peak",
+                    "sensitivity",
+                    "ratio",
+                    "fov"
+                ]
+                .iter()
+                .all(|k| item[*k].is_number()),
+            "Invalid training report"
+        );
+        let points = item["trace"].as_array().context("Missing trace")?;
+        ensure!(
+            points.len() <= 600
+                && points.iter().all(|p| p
+                    .as_array()
+                    .is_some_and(|v| v.len() == 5 && v.iter().all(Value::is_number))),
+            "Invalid trace"
+        );
     }
     Ok(())
 }
@@ -168,6 +115,10 @@ pub async fn personal_read(
     state: State<'_, AppState>,
     kind: String,
 ) -> Result<Option<Value>, String> {
+    // Older training and overlay plugins still query these optional libraries.
+    if matches!(kind.as_str(), "games" | "library") {
+        return Ok(None);
+    }
     let state = state.inner().clone();
     background(move || {
         let _guard = state.operations.lock().map_err(text)?;
@@ -187,30 +138,6 @@ pub async fn personal_write(
     background(move || {
         let _guard = state.operations.lock().map_err(text)?;
         write_file(&state.store.root, &kind, data, expected).map_err(text)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn copy_feel_code(content: String) -> Result<(), String> {
-    background(move || {
-        let code = CODE.pack(&content).map_err(text)?;
-        clipboard_win::set_clipboard_string(&code).map_err(|_| "无法写入剪贴板".into())
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn unpack_feel_code(code: String) -> Result<String, String> {
-    background(move || CODE.unpack(&code).map_err(text)).await
-}
-
-#[tauri::command]
-pub async fn validate_feel(profile: motion_core::profile::Profile) -> Result<(), String> {
-    background(move || {
-        motion_core::engine::Engine::new(profile)
-            .map(|_| ())
-            .map_err(text)
     })
     .await
 }
@@ -288,31 +215,25 @@ pub async fn profile_history(
 mod tests {
     use super::*;
     #[test]
-    fn personal_revision_recovery_and_code_round_trip() {
+    fn personal_revision_recovery() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        let data = json!({"presets":[],"links":{}});
-        let first = write_file(dir, "library", data.clone(), None).unwrap();
-        assert!(write_file(dir, "library", data.clone(), None).is_err());
-        write_file(dir, "library", data.clone(), Some(first.clone())).unwrap();
-        fs::write(personal_file(dir, "library").unwrap(), "not json").unwrap();
-        let restored = read_file(dir, "library").unwrap().unwrap();
+        let data = json!([]);
+        let first = write_file(dir, "reports", data.clone(), None).unwrap();
+        assert!(write_file(dir, "reports", data.clone(), None).is_err());
+        write_file(dir, "reports", data.clone(), Some(first.clone())).unwrap();
+        fs::write(personal_file(dir, "reports").unwrap(), "not json").unwrap();
+        let restored = read_file(dir, "reports").unwrap().unwrap();
         assert_eq!(restored["recovered"], true);
         assert_eq!(restored["revision"], first);
-        write_file(dir, "library", data.clone(), Some(first)).unwrap();
+        write_file(dir, "reports", data.clone(), Some(first)).unwrap();
         assert!(read_file(dir, "../bad").is_err());
-        assert_eq!(CODE.unpack(&CODE.pack("test").unwrap()).unwrap(), "test");
-        assert!(CODE.unpack("MS1.bad").is_err());
     }
     #[test]
     fn malformed_personal_documents_are_rejected_before_display() {
         assert!(validate("reports", &json!([{"date":0,"trace":[null]}])).is_err());
-        assert!(validate("games", &json!([{"date":0,"values":null}])).is_err());
-        assert!(validate(
-            "library",
-            &json!({"presets":[],"links":{"a":{"parts":["bad"]}}})
-        )
-        .is_err());
+        assert!(personal_file(Path::new("."), "games").is_err());
+        assert!(personal_file(Path::new("."), "library").is_err());
         let valid = json!([{"profile":"test","mode":"static","variant":"A","source":"mouse","input":"gyro",
             "date":0,"hits":1,"attempts":1,"time":20,"tracking":0.1,"meanMs":200,"error":1.2,"peak":5.0,
             "sensitivity":1,"ratio":1,"fov":90,"trace":[[0,1,2,3,4]]}]);

@@ -1,8 +1,6 @@
 import {useEffect,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {setLanguage,useLanguage,t,type Language} from '../i18n';
-import {applyFeel,allGroups,type Preset} from '../feel';
-import {openLibrary} from '../personal-store';
 import {setSmoothingPreset,smoothingPreset,smoothingPresets} from '../motion-presets';
 import type {Entry,Gyro} from '../types';
 import {buildActionMapSvg} from './action-map-card';
@@ -16,7 +14,6 @@ export default function QuickPanel({map}:{map:boolean}){
   const [error,fail]=useState('');
   const [draft,setDraft]=useState<Entry>();
   const [busy,setBusy]=useState(false);
-  const [presets,setPresets]=useState<Preset[]>([]);
   useEffect(()=>{
     document.documentElement.dataset.theme='dark';
     let stopped=false,timer=0,known='';
@@ -33,9 +30,8 @@ export default function QuickPanel({map}:{map:boolean}){
       if(!stopped)timer=window.setTimeout(poll,180);
     }
     void poll();
-    if(!map)void openLibrary().then(file=>setPresets(file.data.presets)).catch(e=>fail(String(e)));
     return ()=>{stopped=true;clearTimeout(timer)};
-  },[map]);
+  },[]);
   useEffect(()=>{
     if(!map||!data)return;
     const svg=buildActionMapSvg(data.entry.profile,{layout:data.sony?'ps':'xbox',theme:'dark',
@@ -65,13 +61,6 @@ export default function QuickPanel({map}:{map:boolean}){
         <button className="ghost-btn" onClick={()=>void invoke('close_quick')}>关闭</button>
       </header>
       <p>快速调参 · 基础层</p>
-      {!!presets.length&&<select value="" aria-label={t('我的手感')} onChange={e=>{
-        const p=presets.find(item=>item.id===e.target.value);
-        if(p)setDraft({...draft,profile:applyFeel(draft.profile,p.feel,allGroups)});
-      }}>
-        <option value="">套用个人手感</option>
-        {presets.map(p=><option key={p.id} value={p.id} translate="no">{p.name}</option>)}
-      </select>}
       <label>体感灵敏度　{g.sensitivity.toFixed(2)}×
         <input type="range" min=".05" max={Math.max(10,g.sensitivity)} step=".05" value={g.sensitivity}
           onChange={e=>{const n=+e.target.value;adjust(gyro=>gyro.sensitivity=n)}}/></label>

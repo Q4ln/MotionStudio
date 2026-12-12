@@ -33,9 +33,9 @@ export function ProfileLibrary({
   onView,
   onChooseCommunity,
   onContribute,
-  onImportCode,
   onCopyCode,
   onCopyGame,
+  onExportGame,
   onOpenProfile,
   onRenameEntry,
   onCreate,
@@ -45,7 +45,6 @@ export function ProfileLibrary({
   onDelete,
   onRestore,
   onSwitching,
-  onFolder,
 }: {
   entries: Entry[];
   games: LibraryGame[];
@@ -61,9 +60,9 @@ export function ProfileLibrary({
   onView: (view: 'local' | 'community') => void;
   onChooseCommunity: (entry: CommunityProfile) => void;
   onContribute: () => void;
-  onImportCode: () => void;
   onCopyCode: (entry: Entry) => void;
   onCopyGame: (game: LibraryGame) => void;
+  onExportGame: (game: LibraryGame) => void;
   onOpenProfile: (entry: Entry) => void;
   onRenameEntry: (entry: Entry, name: string) => Promise<void> | void;
   onCreate: () => void;
@@ -73,7 +72,6 @@ export function ProfileLibrary({
   onDelete: (entry: Entry) => void;
   onRestore: (entry: Entry) => void;
   onSwitching: (gameId?: string) => void;
-  onFolder: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [bulkMode, setBulkMode] = useState(false);
@@ -124,8 +122,8 @@ export function ProfileLibrary({
         <button type="button" className="primary-btn" disabled={blocked} onClick={onCreate}>
           ＋ 新建配置
         </button>
-        <button type="button" className="secondary-btn" disabled={blocked} onClick={onImportCode}>
-          输入配置码
+        <button type="button" className="secondary-btn" disabled={blocked} onClick={onImport}>
+          导入配置
         </button>
         {view === 'local' && entries.length > 1 && (
           <button
@@ -141,7 +139,7 @@ export function ProfileLibrary({
         <details className={styles.fileTools}>
           <summary>
             <StudioIcon name="folder" size={16} />
-            <span>导入与文件</span>
+            <span>更多操作</span>
           </summary>
           <div
             className={styles.operationMenu}
@@ -149,14 +147,8 @@ export function ProfileLibrary({
               if ((event.target as Element).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open');
             }}
           >
-            <button type="button" disabled={blocked} onClick={onImport}>
-              导入 TOML 配置
-            </button>
             <button type="button" disabled={blocked} onClick={onImportJsm}>
               导入文本配置
-            </button>
-            <button type="button" onClick={onFolder}>
-              打开配置文件夹
             </button>
             <button type="button" onClick={() => onSwitching(game?.id ?? '')}>
               自动切换
@@ -190,9 +182,9 @@ export function ProfileLibrary({
                     type="button"
                     className="secondary-btn"
                     disabled={blocked || !game.profile_ids.length}
-                    onClick={() => onCopyGame(game)}
+                    onClick={() => onExportGame(game)}
                   >
-                    复制整组配置码
+                    导出整组配置
                   </button>
                 )}
                 {game && (
@@ -201,6 +193,9 @@ export function ProfileLibrary({
                       <StudioIcon name="more" size={17} />
                     </summary>
                     <div className={styles.operationMenu} onClick={e => e.currentTarget.closest('details')?.removeAttribute('open')}>
+                      <button type="button" disabled={blocked || !game.profile_ids.length} onClick={() => onCopyGame(game)}>
+                        复制整组配置码
+                      </button>
                       <button type="button" disabled={blocked} onClick={() => open({kind: 'renameGame', game})}>
                         重命名游戏
                       </button>
@@ -374,6 +369,9 @@ export function ProfileLibrary({
                             <button type="button" disabled={blocked} onClick={() => open({kind: 'duplicate', entry: liveEntry})}>
                               创建配置副本
                             </button>
+                            <button type="button" disabled={blocked} onClick={() => onExport(liveEntry)}>
+                              导出配置
+                            </button>
                             <button type="button" disabled={blocked} onClick={() => onCopyCode(liveEntry)}>
                               复制配置码
                             </button>
@@ -393,9 +391,6 @@ export function ProfileLibrary({
                                 设为默认配置
                               </button>
                             )}
-                            <button type="button" disabled={blocked} onClick={() => onExport(entry)}>
-                              导出
-                            </button>
                             {current && (
                               <button type="button" disabled={blocked || dirty} onClick={() => onRestore(entry)}>
                                 恢复上一份保存

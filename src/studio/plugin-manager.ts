@@ -8,7 +8,7 @@ export const pluginIds=Object.keys(registry) as PluginId[];
 export function isPlugin(page:string):page is PluginId{return Object.hasOwn(registry,page)}
 export const pluginLabels:Record<PluginId,{label:string;shortLabel?:string;description:string;icon:StudioIconName;open:string;purge?:string}>={
   training:{label:'体感训练场',icon:'gyro',description:'在 3D 场景里练习定位和跟踪。可单用右摇杆或体感，也可以组合使用，支持鼠标和右摇杆输出。',
-    open:'进入训练场',purge:'同时删除本机训练记录（保留个人手感和历史备份）'},
+    open:'进入训练场',purge:'同时删除本机训练记录（保留历史备份）'},
   filters:{label:'滤波实验室',icon:'curve',description:'编写和预览自定义滤波脚本，管理滤波器库。已有脚本无需安装插件即可运行。',open:'打开滤波实验室'},
   overlay:{label:'悬浮显示与 OBS',shortLabel:'悬浮显示',icon:'overview',description:'在桌面悬浮窗或 OBS 浏览器源中显示三维手柄和键鼠输出，映射时可打开动作图与快捷调参面板。',open:'打开悬浮显示'},
   lab:{label:'手柄实验室',icon:'controllerStatus',description:'通过手柄体检检查按键和行程，诊断摇杆精度，分析陀螺仪采样和震动反馈波形。',open:'进入实验室'},

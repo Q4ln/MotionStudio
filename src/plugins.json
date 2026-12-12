@@ -1,6 +1,6 @@
 {
   "training": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "api": 1,
     "minHost": "0.20.7",
     "maxHost": "1.0.0",
@@ -34,7 +34,7 @@
     "notes": "支持 Rhai 脚本编辑、模拟预览、滤波器库和 AI 开发提示词。"
   },
   "overlay": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "api": 1,
     "minHost": "0.20.7",
     "maxHost": "1.0.0",

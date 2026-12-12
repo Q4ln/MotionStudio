@@ -33,6 +33,8 @@ export function CurrentProfilePicker({
   onRenameCurrent,
   onDuplicateCurrent,
   onCopyCurrentCode,
+  onExportCurrent,
+  onImportConfig,
 }: {
   profiles: PickerProfileItem[];
   games: LibraryGame[];
@@ -46,6 +48,8 @@ export function CurrentProfilePicker({
   onRenameCurrent?: (name: string) => void;
   onDuplicateCurrent?: (name: string) => Promise<void> | void;
   onCopyCurrentCode?: () => void;
+  onExportCurrent?: () => void;
+  onImportConfig: (gameId: string) => void;
 }) {
   const [openMenu, setOpenMenu] = useState<'list' | 'actions' | null>(null);
   const [dialog, setDialog] = useState<QuickDialog>(null);
@@ -146,7 +150,7 @@ export function CurrentProfilePicker({
         <span className={styles.caret} aria-hidden="true">▾</span>
       </button>
 
-      {currentProfile && (onRenameCurrent || onDuplicateCurrent || onCopyCurrentCode) && (
+      {currentProfile && (onRenameCurrent || onDuplicateCurrent || onExportCurrent || onCopyCurrentCode) && (
         <button
           type="button"
           className={styles.moreBtn}
@@ -243,6 +247,10 @@ export function CurrentProfilePicker({
               ＋ 新建配置
             </button>
             <div className={styles.footRight}>
+              <button type="button" className="ghost-btn" disabled={disabled}
+                onClick={() => { setOpenMenu(null); onImportConfig(destination); }}>
+                导入配置
+              </button>
               {communityProfilesEnabled && (
                 <button
                   type="button"
@@ -265,7 +273,7 @@ export function CurrentProfilePicker({
                     onOpenLibrary();
                   }}
                 >
-                  管理配置库
+                  配置列表
                 </button>
               )}
             </div>
@@ -283,6 +291,12 @@ export function CurrentProfilePicker({
           {onDuplicateCurrent && (
             <button type="button" role="menuitem" disabled={disabled} onClick={() => openQuickDialog('duplicate')}>
               另存为副本
+            </button>
+          )}
+          {onExportCurrent && (
+            <button type="button" role="menuitem" disabled={disabled}
+              onClick={() => { setOpenMenu(null); onExportCurrent(); }}>
+              导出配置
             </button>
           )}
           {onCopyCurrentCode && (
@@ -319,7 +333,7 @@ export function CurrentProfilePicker({
                 onOpenLibrary();
               }}
             >
-              管理配置库
+              配置列表
             </button>
           )}
         </div>
