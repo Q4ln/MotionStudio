@@ -1,5 +1,11 @@
 # Studio interaction over FlexInput
 
+## DualSense trigger controls
+
+At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/device_cal.rs::apply_trigger_range` and `crates/engine/src/eval/modules/jsm/analog.rs` determine calibrated soft and full pulls before digital snap. Studio inverts that calibration for hardware zones, leaving the action state machine untouched. Progressive resistance composes suffix masks from the existing Feedback encoder because its public effect uses a single force. Preview uses the same resolver and selected SDL writer as normal mapping.
+
+At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/devices/src/gyro.rs::encode_trigger_effect` already implements the DualSense effects but is private to the device backend. Expose its parameter struct, fields and encoder without changing the encoding. Studio selects modes from `crates/core/src/automap.rs::TriggerMode`, maps user levels 1–8 to 0–7, and arbitrates per-side game and profile effects through the selected SDL capture worker. No extra device handle, polling loop or SDL library. Original hashes and license notices are retained.
+
 ## Virtual trigger outputs from actions
 
 FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` supplies the trigger calibration in `crates/engine/src/eval/device_cal.rs`, activation timing in `crates/engine/src/eval/activation.rs` and the virtual encoding in `crates/hidmaestro/src/encode.rs`. Its AutoMap digital trigger bridge in `crates/engine/src/eval.rs` only fills missing analog values. Studio needs an active button to contribute even when physical travel exists. Studio keeps one continuous binding per axis, parses optional integer percentages on action outputs such as `pad:right_trigger:30` once during action compilation and takes the maximum of live travel and active fixed depths in `ActionPins::hold_pad`. The existing analog-first output and digital button flags remain in use. No vendor changes.

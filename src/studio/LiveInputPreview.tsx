@@ -143,6 +143,26 @@ export function LiveMotionStrip({profile, device, status, canObserve, blocked, o
   );
 }
 
+export function TriggerTravel({device,status,left,start,end}:{
+  device?:Device|null; status?:Status; left:boolean; start?:number; end?:number;
+}){
+  const live=useLiveDeviceStatus(device,status);
+  const value=live?.axes[left?4:5];
+  const pct=value===undefined?undefined:Math.round(Math.max(0,Math.min(1,value))*100);
+  const stage=pct===undefined||start===undefined||pct<start*10?'idle':end!==undefined&&pct>=end*10?'full':'soft';
+  return <div className={styles.triggerItem}>
+    <div className={styles.triggerTop}>
+      <strong className={styles.triggerName} translate="no">{left?'L2':'R2'}</strong>
+      <span className={styles.readout} translate="no">{pct===undefined?'—':pct+'%'}</span>
+    </div>
+    <div className={styles.triggerBar} aria-hidden="true">
+      <span className={styles.triggerFill} data-stage={stage} style={{width:(pct??0)+'%'}}/>
+      {start!==undefined&&<span className={styles.softMarker} style={{left:start*10+'%'}} title={t('阻力起点')}/>}
+      {end!==undefined&&<span className={styles.softMarker} style={{left:end*10+'%'}} title={t('释放位置')}/>}
+    </div>
+  </div>;
+}
+
 export function LiveTriggerStrip({profile, device, status, canObserve, blocked, onObserve}: SharedProps) {
   const live = useLiveDeviceStatus(device, status);
   const layout = useControllerLayout(device);
@@ -200,9 +220,9 @@ export function LiveTriggerStrip({profile, device, status, canObserve, blocked, 
         <div className={styles.triggerGrid}>
           {triggers.map(item => {
             const pct = Math.round(item.raw * 100);
-            const effective = item.processed ?? item.raw;
-            const isFull = effective >= 0.98 || (item.max > item.min && item.raw >= item.max - 0.01);
-            const isSoft = !isFull && (soft !== null ? effective >= soft : item.raw > Math.max(0.03, item.min));
+            const softPoint=item.min+(item.max-item.min)*Math.max(0.02,soft??0);
+            const isFull=(item.key==='left'?stages.left_mode:stages.right_mode)!=='no_full'&&item.raw>=item.max;
+            const isSoft=!isFull && item.raw>softPoint;
             return (
               <div key={item.key} className={styles.triggerItem}>
                 <div className={styles.triggerTop}>
@@ -216,7 +236,7 @@ export function LiveTriggerStrip({profile, device, status, canObserve, blocked, 
                   {item.min > 0 && <span className={styles.deadzoneBand} style={{left: 0, width: `${item.min * 100}%`}} />}
                   {item.max < 1 && <span className={styles.deadzoneBand} style={{left: `${item.max * 100}%`, width: `${(1 - item.max) * 100}%`}} />}
                   <span className={styles.triggerFill} data-stage={isFull ? 'full' : isSoft ? 'soft' : 'idle'} style={{width: `${pct}%`}} />
-                  {soft !== null && <span className={styles.softMarker} style={{left: `${soft * 100}%`}} title={t('轻拉阈值')} />}
+                  {soft !== null && <span className={styles.softMarker} style={{left: `${softPoint * 100}%`}} title={t('轻拉阈值')} />}
                   {item.digital !== null && <span className={styles.digitalMarker} style={{left: `${item.digital * 100}%`}} title={t('数字阈值')} />}
                 </div>
               </div>

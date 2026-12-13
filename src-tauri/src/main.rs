@@ -604,6 +604,33 @@ async fn set_binding_capture(state: State<'_, AppState>, active: bool) -> Result
     .await
 }
 #[tauri::command]
+async fn trigger_preview(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    expected_revision: u64,
+    session: u64,
+    begin: bool,
+    preview: Option<Box<motion_core::adaptive::Preview>>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let state = state.inner().clone();
+    background(move || {
+        let _lock = state.operations.lock().map_err(text)?;
+        if preview.is_some() && (!window.is_visible().map_err(text)? || window.is_minimized().map_err(text)?) {
+            return Err("请先显示主窗口。".into());
+        }
+        state.client.request(Command::TriggerPreview {
+            begin,
+            expected_revision,
+            session,
+            preview,
+        })
+    })
+    .await
+}
+#[tauri::command]
 async fn haptic_probe(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
@@ -1261,6 +1288,7 @@ fn main() {
             hide_controller_groups,
             start_mapping,
             activate_profile,
+            trigger_preview,
             haptic_probe,
             personal::personal_read,
             personal::personal_write,

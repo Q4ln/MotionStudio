@@ -13,6 +13,8 @@ pub struct FeedbackConfig {
     pub audio_haptics_enabled: bool,
     pub audio_haptics_gain: f32,
     pub haptic_tuning: crate::haptics::tuning::Tuning,
+    pub left_trigger: crate::adaptive::Trigger,
+    pub right_trigger: crate::adaptive::Trigger,
     pub dualsense_triggers: bool,
     pub dualsense_speaker: bool,
     pub dualsense_bt_haptics: bool,
@@ -26,6 +28,8 @@ impl Default for FeedbackConfig {
             audio_haptics_enabled: false,
             audio_haptics_gain: 1.,
             haptic_tuning: Default::default(),
+            left_trigger: Default::default(),
+            right_trigger: Default::default(),
             dualsense_triggers: false,
             dualsense_speaker: false,
             dualsense_bt_haptics: false,
@@ -39,6 +43,8 @@ impl FeedbackConfig {
     }
 
     pub fn validate(&self) -> Result<()> {
+        self.left_trigger.validate()?;
+        self.right_trigger.validate()?;
         ensure!(self.haptic_tuning.valid(), "Invalid haptic filter");
         ensure!(!(self.audio_haptics_enabled && self.dualsense_native()), "请选择与实体手柄型号匹配的反馈模式");
         ensure!(self.audio_haptics_gain.is_finite() && (0.0..=2.).contains(&self.audio_haptics_gain), "Audio haptics gain must be between 0 and 2");

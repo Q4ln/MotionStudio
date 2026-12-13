@@ -2401,18 +2401,18 @@ fn am_rate_rad_per_sec(mod_rate01: f32) -> f32 {
 /// One trigger's effect parameters, as the output pins deliver them (already
 /// scaled to device units by the backend).
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-struct TriggerParams {
+pub struct TriggerParams {
     /// Index into `TriggerMode::ALL`.
-    mode: u8,
+    pub mode: u8,
     /// Zones 0–9 along the trigger's travel (0 = rest, 9 = fully pressed).
-    start: u8,
-    end: u8,
+    pub start: u8,
+    pub end: u8,
     /// 3-bit forces, 0–7.
-    strength: u8,
-    strength2: u8,
+    pub strength: u8,
+    pub strength2: u8,
     /// Raw bytes.
-    freq: u8,
-    period: u8,
+    pub freq: u8,
+    pub period: u8,
 }
 
 /// Encode one DualSense adaptive trigger effect into 11 bytes:
@@ -2426,7 +2426,7 @@ struct TriggerParams {
 /// offset again. Parameters out of the pad's range are clamped rather than the
 /// effect refused: a pin is a continuous value, and a slightly-off one should
 /// still feel like the effect asked for.
-fn encode_trigger_effect(t: TriggerParams) -> [u8; 11] {
+pub fn encode_trigger_effect(t: TriggerParams) -> [u8; 11] {
     use flexinput_core::automap::TriggerMode;
     let mut p = [0u8; 11];
     // Every active zone from `start` on, with the same 3-bit force in each.

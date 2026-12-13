@@ -786,10 +786,10 @@
     {
       "path": "crates/devices/src/gyro.rs",
       "upstreamSha256": "aa5335219c8ebc95e416da622e65d644fe2210250bffe283ff131bba22f48446",
-      "vendoredSha256": "6998b94ab3269d0fe426fd655e8825b9fe07ad60905a4245c97b5d103b2a73eb",
+      "vendoredSha256": "f42790cf2a8d3c2e3b32a34b00406b4777de4bb1d1aa485e38a9221d29600edc",
       "upstreamGitBlob": "036f129eb74648619d436d6cca06808badcf1082",
       "modified": true,
-      "patch": "Studio headless provider: remove audio/network/radio startup dependencies; add timestamped event seam before aggregation, selected-device sensor lifecycle, shared SDL linkage and safe test gates. Native parsers remain available but the live provider is SDL. Expose existing DualSense Bluetooth output CRC for waveform reports. Expose the corresponding Bluetooth SET_FEATURE CRC helper."
+      "patch": "Studio headless provider: remove audio/network/radio startup dependencies; add timestamped event seam before aggregation, selected-device sensor lifecycle, shared SDL linkage and safe test gates. Native parsers remain available but the live provider is SDL. Expose existing DualSense Bluetooth output CRC for waveform reports. Expose the corresponding Bluetooth SET_FEATURE CRC helper. Expose TriggerParams and encode_trigger_effect for per-profile SDL output."
     },
     {
       "path": "crates/devices/src/headless.rs",

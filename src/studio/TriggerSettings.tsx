@@ -1,3 +1,5 @@
+import {AdaptiveTriggers} from './AdaptiveTriggers';
+import type {PreviewProps} from './TriggerPreview';
 import type {Profile, TriggerStageMode, TriggerStagesConfig} from '../types';
 import {t} from '../i18n';
 import {Range, Toggle} from './Controls';
@@ -26,7 +28,7 @@ const modesFor = (pro: boolean, current: TriggerStageMode): TriggerStageMode[] =
       ? simpleTriggerModes
       : [...simpleTriggerModes, current];
 
-export function TriggerSettings({profile, layerMode, update, onEditBase}: {
+export function TriggerSettings({profile, layerMode, update, onEditBase, ...preview}: PreviewProps & {
   profile: Profile;
   layerMode: boolean;
   update: MotionUpdate;
@@ -72,6 +74,7 @@ export function TriggerSettings({profile, layerMode, update, onEditBase}: {
         </div>
       </fieldset>
     </SettingSection>
+    <AdaptiveTriggers key={preview.profileId+preview.device?.path} {...preview} profile={profile} update={update}/>
     {pro && <TriggerInputSettings profile={profile} update={update}/>}
   </div>;
 }

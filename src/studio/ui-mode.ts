@@ -46,6 +46,7 @@ export const simpleSettingSections: readonly string[] = [
   'stick-antideadzone',
   'stick-mouse',
   'trigger-stages',
+  'adaptive-triggers',
   'feedback-general',
 ];
 

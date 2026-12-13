@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.22.0';
+export const RELEASE_NOTES_VERSION = '0.23.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,15 +37,14 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>在「当前配置 → … → 分享配置」生成 12 位分享码。可分享单份配置、整组游戏或滤波器。</li>
-            <li>在「导入配置」中粘贴短码、链接或整段消息，预览后再导入。旧版离线码和配置文件仍可使用。</li>
-            <li>在「配置列表 → 我的分享」查看到期时间、重新复制或撤销分享。</li>
-            <li>点击「图文教程」可跳转到当前功能的使用说明。</li>
+            <li>在「扳机 → DualSense 自适应扳机」分别设置 L2 和 R2。七种手感预设也适用于键鼠映射。</li>
+            <li>点击「试用扳机效果」即可体验未保存的调整。预览期间暂停映射输入，切换窗口或 30 秒后自动结束。</li>
+            <li>让阻力位置跟随轻拉和全拉阈值。实时行程条会标出实际反馈位置。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>分享前请检查内容</h3>
-          <p>生成短码会上传所选内容，包括草稿和脚本。任何持码人都能下载。若不希望上传，可选择「复制离线码」或导出文件。</p>
+          <h3>适用于 DualSense 和 DualSense Edge</h3>
+          <p>旧配置默认跟随游戏。反馈位置会对齐到硬件支持的档位，原有的动作触发位置保持不变。</p>
         </section>
       </div>
     </Dialog>

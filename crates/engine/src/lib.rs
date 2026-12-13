@@ -1,3 +1,4 @@
+pub mod adaptive;
 pub mod bindings;
 pub mod bezier;
 mod chord_wait;

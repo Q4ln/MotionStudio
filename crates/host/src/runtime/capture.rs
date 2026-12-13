@@ -680,6 +680,10 @@ impl Capture {
         }
     }
 
+    pub(super) fn take_effects(&self) -> SmallVec<[Effect; 2]> {
+        std::mem::take(&mut self.shared.feedback.lock().unwrap().effects)
+    }
+
     pub(super) fn simulate_poll(&self, events: &[InputEvent], baseline: Option<Vec<InputEvent>>) {
         let mut queue = self.shared.queue.lock().unwrap();
         if baseline.is_some() {

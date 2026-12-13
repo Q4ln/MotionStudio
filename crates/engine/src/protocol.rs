@@ -53,6 +53,12 @@ pub enum Command {
     Start {
         config: Box<RunConfig>,
     },
+    TriggerPreview {
+        expected_revision: u64,
+        session: u64,
+        begin: bool,
+        preview: Option<Box<crate::adaptive::Preview>>,
+    },
     HapticProbe {
         expected_revision: u64,
         session: u64,

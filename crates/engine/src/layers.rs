@@ -109,7 +109,12 @@ impl LayerActivation {
 
     pub fn apply(&mut self, base: &Profile, active: &[usize], engine: &mut crate::engine::Engine) -> Result<bool> {
         let profile = self.resolved(base, active)?;
-        let changed = engine.profile.feedback != profile.feedback;
+        // Per-side trigger transitions are incremental. Suspending the entire
+        // relay here would discard the game's last command for the other side.
+        let mut previous = engine.profile.feedback.clone();
+        previous.left_trigger = profile.feedback.left_trigger;
+        previous.right_trigger = profile.feedback.right_trigger;
+        let changed = previous != profile.feedback;
         engine.apply_prepared_layer(profile)?;
         Ok(changed)
     }

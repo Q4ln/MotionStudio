@@ -264,7 +264,29 @@ pub struct Effect {
     pub active: bool,
 }
 
+pub fn supports_triggers(device: &Device) -> bool {
+    device.gamepad && device.origin != InputOrigin::Virtual
+        && device.vendor == 0x054c && matches!(device.product, 0x0ce6 | 0x0df2)
+}
+
 impl Effect {
+    fn set_trigger(report: &mut [u8; 47], side: usize, effect: [u8; 11]) {
+        report[0] |= 4 << side;
+        let offset = 10 + 11 * side;
+        report[offset..offset + 11].copy_from_slice(&effect);
+    }
+
+    pub fn triggers(updates: crate::adaptive::Updates, active: bool) -> Self {
+        let mut report = [0; 47];
+        for (side, update) in updates.into_iter().enumerate() {
+            if let Some(effect) = update {
+                Self::set_trigger(&mut report, side, effect);
+            }
+        }
+        Self { report, active }
+    }
+
+
     /// Best-effort reset if the capture worker exits before the relay can stop.
     pub fn reset() -> Self {
         let mut report = [0; 47];
@@ -289,10 +311,7 @@ pub struct Relay {
 impl Relay {
     pub fn open(device: &Device, submit: impl Fn(Effect) -> Result<()> + 'static) -> Result<Self> {
         ensure!(
-            device.gamepad
-                && device.origin != InputOrigin::Virtual
-                && device.vendor == 0x054c
-                && matches!(device.product, 0x0ce6 | 0x0df2),
+            supports_triggers(device),
             "此反馈功能需要选择实体 PS5 DualSense 手柄"
         );
         let ancestors = devnode::interface_instance_id(&device.path)
@@ -365,9 +384,7 @@ impl Relay {
                 None
             };
             if let Some(effect) = effect {
-                report[0] |= 4 << side;
-                let offset = 10 + 11 * side;
-                report[offset..offset + 11].copy_from_slice(&effect);
+                Effect::set_trigger(&mut report, side, effect);
                 owned[side] = !matches!(effect[0], 0 | 5);
             }
         }

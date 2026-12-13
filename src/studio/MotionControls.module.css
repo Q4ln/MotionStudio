@@ -1,4 +1,19 @@
 .page { display: flex; flex-direction: column; gap: var(--section-gap); min-width: 0; }
+.triggerSides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.triggerPreview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.triggerPreview > div { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.triggerPreview p { margin: 0; }
 .gyroHeader {
   display: flex;
   flex-wrap: wrap;

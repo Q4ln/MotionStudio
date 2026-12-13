@@ -111,6 +111,9 @@ export const settingsCatalog: SettingTarget[] = [
   ...group('triggers','trigger-stages','trigger_stages.',[
     ['left_mode','左扳机全拉模式'], ['right_mode','右扳机全拉模式'], ['soft_threshold','轻拉阈值','随扳机移动触发轻拉'], ['skip_delay_ms','快速全拉时间窗'],
   ]),
+  ...group('triggers','adaptive-triggers','feedback.',[
+    ['left_trigger','L2 左扳机效果','DualSense 自适应扳机 阻力 拉弓 振动'], ['right_trigger','R2 右扳机效果','DualSense 自适应扳机 阻力 拉弓 振动'],
+  ]),
   ...group('triggers','trigger-input','input.',[
     ['ltrig_min','左扳机起始死区','左扳机最小原始值'], ['ltrig_max','左扳机满程位置','左扳机最大原始值'], ['rtrig_min','右扳机起始死区','右扳机最小原始值'], ['rtrig_max','右扳机满程位置','右扳机最大原始值'],
   ]),

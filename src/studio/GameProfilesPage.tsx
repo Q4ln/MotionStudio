@@ -294,7 +294,7 @@ export function GameProfilesPage(props: Props) {
           {tab==='compensation' && <GameCurveCompensation profile={profile} update={onUpdate} onCalibrateCurve={props.onCalibrateCurve}/>}
           {tab==='triggers' && <LiveTriggerStrip profile={profile} device={device} status={status}
             canObserve={props.canObserve} blocked={settingsBlocked} onObserve={props.onObserve}/>}
-          {tab==='triggers' && <TriggerSettings profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
+          {tab==='triggers' && <TriggerSettings status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
           {tab==='feedback' && <section className="app-card" data-setting-section="feedback-general">
             <h2>震动与灯光</h2>
             <FeedbackSettings canProbe={props.canMeasure} profileId={props.profileId} profile={profile} device={device}

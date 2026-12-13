@@ -185,7 +185,16 @@ pub fn watch_profiles(
     });
 }
 
+struct TriggerPreview {
+    session: u64,
+    revision: u64,
+    triggers: [motion_core::adaptive::Trigger; 2],
+    deadline: Instant,
+    expires: Instant,
+}
+
 pub struct Runtime {
+    trigger_preview: Option<TriggerPreview>,
     dll: PathBuf,
     sdl: Option<Capture>,
     config: Option<RunConfig>,
@@ -244,6 +253,7 @@ pub struct Runtime {
     relay_game_grip: [u8; 4],
     last_game_levels: motion_core::feedback::FeedbackFrame,
     grip_rumble: Option<motion_core::dualsense::GripRumble>,
+    adaptive: motion_core::adaptive::Overrides,
     sony_relay: Option<motion_core::dualsense_relay::Relay>,
     haptics: Option<motion_core::haptics::Session>,
     haptic_identity: Option<(String, Vec<u8>)>,
@@ -395,6 +405,8 @@ impl Runtime {
             last_game_levels: Default::default(),
             cue_until: None, cue_level: 0., relay_game_grip: [0;4],
             grip_rumble: None,
+            trigger_preview: None,
+            adaptive: Default::default(),
             sony_relay: None,
             haptics: None,
             haptic_identity: None,
@@ -425,6 +437,7 @@ impl Runtime {
         Ok(())
     }
     fn reset_feedback(&mut self) -> Result<()> {
+        self.end_trigger_preview();
         let cue_owned = self.cue_until.take().is_some();
         self.cue_level = 0.;
         self.relay_game_grip = [0;4];
@@ -462,6 +475,8 @@ impl Runtime {
                 sdl.stop_feedback();
             }
         }
+        let release = self.adaptive.update(None, [None; 2]);
+        if self.sony_relay.is_none() { self.write_triggers(release)?; }
         if let Some(relay) = &mut self.sony_relay { relay.update(false, [None; 2], &[], None, None, 0.)?; }
         Ok(())
     }
@@ -550,19 +565,85 @@ impl Runtime {
         self.grip_playback = Some(Playback::new(revision, session, effect));
         Ok(())
     }
+    fn end_trigger_preview(&mut self) {
+        if self.trigger_preview.take().is_none() { return; }
+        if let Some(engine) = &mut self.engine {
+            engine.reset();
+            if self.sdl.as_ref().is_some_and(Capture::is_connected) {
+                Self::seed_controls(engine, &self.status);
+            }
+        }
+        self.track_pad_shortcut(true);
+    }
+
+    fn preview_triggers(&mut self, revision: u64, session: u64, begin: bool,
+        draft: Option<Box<motion_core::adaptive::Preview>>) -> Result<()> {
+        let owner = self.trigger_preview.as_ref()
+            .is_some_and(|p| p.revision == revision && p.session == session);
+        let Some(draft) = draft else {
+            if owner { self.end_trigger_preview(); }
+            return Ok(());
+        };
+        let now = Instant::now();
+        anyhow::ensure!(self.status.revision == revision
+            && matches!(self.status.state.as_str(), "running" | "observing")
+            && !self.status.ui_navigation && self.active_layers.is_empty()
+            && self.sdl.as_ref().is_some_and(Capture::is_connected)
+            && self.status.device.as_ref().is_some_and(motion_core::dualsense_relay::supports_triggers)
+            && self.engine.as_ref().is_some_and(|engine| !engine.is_measuring())
+            && if begin { !self.output_paused() } else { owner && self.trigger_preview.as_ref()
+                .is_some_and(|p| now < p.deadline && now < p.expires) },
+            "请连接 DualSense 并回到基础层后重新预览。");
+        let triggers = draft.resolve()?;
+        if begin {
+            // Pause mapped input while keeping the native relay's game levels
+            // so that ending a preview can restore both independent sides.
+            self.finish_precision(true);
+            self.press_handoffs.clear();
+            if let Some(engine) = &mut self.engine { engine.set_handoff_blocked(BTreeSet::new()); }
+            if let Some(output) = &mut self.output {
+                if let Err(error) = output.reset() {
+                    self.fault(error.to_string());
+                    return Err(error);
+                }
+            }
+        }
+        let expires = self.trigger_preview.as_ref().map_or(now + Duration::from_secs(30), |p| p.expires);
+        self.trigger_preview = Some(TriggerPreview {
+            session, revision, triggers, expires, deadline: now + Duration::from_millis(1500),
+        });
+        Ok(())
+    }
+
     fn output_paused(&self) -> bool {
-        self.grip_playback.is_some()
+        self.trigger_preview.is_some() || self.grip_playback.is_some()
             || self.calibration.is_some()
             || self.status.binding_capture
             || self.resync_input
             || self.measurement_input_interrupted
             || self.curve_probe.is_some()
     }
+    fn write_triggers(&self, updates: motion_core::adaptive::Updates) -> Result<()> {
+        if updates.iter().any(Option::is_some) {
+            if let Some(sdl) = self.sdl.as_ref().filter(|sdl| sdl.is_connected()) {
+                sdl.effect_writer()(motion_core::dualsense_relay::Effect::triggers(
+                    updates, self.adaptive.owned(),
+                ))?;
+            }
+        }
+        Ok(())
+    }
+
     fn update_feedback(&mut self) {
+        let now = Instant::now();
+        if self.trigger_preview.as_ref().is_some_and(|p| now >= p.deadline || now >= p.expires
+            || p.revision != self.status.revision || self.status.ui_navigation) {
+            self.end_trigger_preview();
+        }
         let probing = self.grip_playback.is_some();
         let active = self.status.emitting
             && self.gamepad_output_configured()
-            && (probing || !self.output_paused())
+            && (probing || self.trigger_preview.is_some() || !self.output_paused())
             && !self.status.ui_navigation;
         let pending = self.engine.as_mut().map(|e| std::mem::take(&mut e.pending_haptic)).unwrap_or_default();
         let was_cue = self.cue_until.is_some();
@@ -577,7 +658,26 @@ impl Runtime {
             self.cue_level = 0.;
         }
         let frame = self.output.as_mut().and_then(|output| output.feedback());
-        if frame.is_some() || was_cue || self.cue_until.is_some() {
+        // Local effects work for mouse-only mappings too. Only the native
+        // relay may supply game effects, and it remains the sole writer when open.
+        let native = self.sony_relay.is_some();
+        let settings = self.engine.as_ref().filter(|e| self.status.emitting
+            && !self.status.ui_navigation && !self.output_paused() && !e.is_measuring()
+            && self.status.device.as_ref().is_some_and(motion_core::dualsense_relay::supports_triggers))
+            .map(|e| motion_core::adaptive::resolve(e.profile.feedback.right_trigger,
+                e.profile.feedback.left_trigger, &e.profile.trigger_stages, &e.profile.input))
+            .or_else(|| self.trigger_preview.as_ref().map(|p| p.triggers));
+        let incoming = frame.as_ref().filter(|_| native && active)
+            .map_or([None; 2], |f| f.trigger_updates);
+        let changes = self.adaptive.update(settings, incoming);
+        if !native {
+            if let Err(error) = self.write_triggers(changes) {
+                self.fault(error.to_string());
+                return;
+            }
+        }
+        if frame.is_some() || was_cue || self.cue_until.is_some()
+            || (native && changes.iter().any(Option::is_some)) {
             // A worker tick without a new frame must preserve game levels while
             // the cue expires, without replaying trigger, grip or speaker edges.
             let mut frame = if let Some(frame) = frame {
@@ -639,7 +739,7 @@ impl Runtime {
                 }
                 if let Err(error) = relay.update(
                     active,
-                    frame.trigger_updates,
+                    changes,
                     &frame.grip_updates,
                     plan.lightbar,
                     frame.speaker_test,
@@ -1549,7 +1649,7 @@ impl Runtime {
                 }
             }
             Control::Request(request) => {
-                let watching = matches!(request.command, Command::WatchSignals | Command::WatchOutput
+                let watching = matches!(request.command, Command::WatchSignals | Command::WatchOutput | Command::TriggerPreview { .. }
                     | Command::StartStickPrecision { .. } | Command::EndStickPrecision { .. });
                 let shutdown = matches!(request.command, Command::Shutdown);
                 let shortcut_update = matches!(&request.command, Command::SetPadShortcuts { .. } | Command::SetUiBindings { .. });
@@ -1577,6 +1677,10 @@ impl Runtime {
                         | Command::SetSensorCalibration { .. } | Command::BeginMeasure { .. }
                         | Command::TrialTurn { .. } | Command::EndMeasure { .. } | Command::ResetPose
                     );
+                    if self.trigger_preview.is_some() && (changes_input || matches!(request.command,
+                        Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
+                        | Command::Train { .. } | Command::Apply { .. } | Command::ApplyCursor { .. }
+                    )) { self.end_trigger_preview(); }
                     if self.grip_playback.is_some() && (changes_input || matches!(request.command,
                         Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
                     )) { bail!("请先停止震动体验。"); }
@@ -1603,6 +1707,8 @@ impl Runtime {
                             self.signals.watch();
                             Ok(())
                         }
+                        Command::TriggerPreview {expected_revision, session, begin, preview} =>
+                            self.preview_triggers(expected_revision, session, begin, preview),
                         Command::HapticProbe{expected_revision,session,preview}=>self.haptic_probe(expected_revision,session,preview),
                         Command::Start { config } => self.start_prepared(*config, candidate),
                         Command::Navigate { device_path } => {
@@ -2259,7 +2365,7 @@ impl Runtime {
                 session.sample(&event);
             }
         }
-        let probing = self.grip_playback.is_some();
+        let probing = self.grip_playback.is_some() || self.trigger_preview.is_some();
         if let Some(engine) = &mut self.engine {
             let integrated = engine.clock.stats.integrated;
             if from_snapshot || probing {
@@ -2271,7 +2377,7 @@ impl Runtime {
                 self.signals.integrated();
             }
         }
-        if controls_event && self.grip_playback.is_none() {
+        if controls_event && !probing {
             self.track_pad_shortcut(from_snapshot);
         }
         if controls_event && !from_snapshot && !probing {
@@ -2890,7 +2996,7 @@ impl Runtime {
             let first_axis = finish_pair.is_none() && self.engine.is_some()
                 && self.config.is_some() && !self.measurement_input_interrupted
                 && !self.status.binding_capture && !self.status.ui_navigation
-                && self.grip_playback.is_none() && self.curve_probe.is_none()
+                && self.grip_playback.is_none() && self.trigger_preview.is_none() && self.curve_probe.is_none()
                 && self.press_handoffs.is_empty() && pair.is_some_and(|(stamp, other)| {
                     matches!(sdl.current.as_slice().first(), Some(InputEvent::Axis { time, index, .. })
                         if *index == other && time.host_ns == stamp && event.time().sensor_ns == time.sensor_ns)
@@ -4677,6 +4783,109 @@ mod tests {
         runtime.engine.as_mut().unwrap().pending_haptic = CueStrength::High;
         runtime.update_feedback();
         assert!(runtime.cue_until.is_none());
+    }
+
+    #[test]
+    fn adaptive_feedback_layer_preserves_game_feedback() {
+        let (mut runtime, _, _rx) = fixture();
+        let mut base = runtime.config.as_ref().unwrap().profile.clone();
+        base.layers = serde_json::from_value(serde_json::json!([{
+            "id":"custom", "name":"Custom", "input":"left_shoulder",
+            "settings":{"feedback":{"right_trigger":{"mode":"vibration","frequency":35}}}
+        }])).unwrap();
+        base.validate().unwrap();
+        let engine = runtime.engine.as_mut().unwrap();
+        let layers = &mut runtime.layer_activation;
+        assert!(!layers.apply(&base, &[0], engine).unwrap());
+        assert_eq!(engine.profile.feedback.right_trigger.frequency, 35);
+        assert_eq!(engine.profile.feedback.left_trigger, base.feedback.left_trigger);
+        assert!(!layers.apply(&base, &[], engine).unwrap());
+        assert_eq!(engine.profile.feedback, base.feedback);
+    }
+
+    #[test]
+    fn adaptive_feedback_unsaved_preview_and_timeout() {
+        use motion_core::adaptive::{Preview,Mode};
+        let (mut r, _, _rx) = fixture();
+        r.sdl = Some(Capture::simulated(Instant::now()));
+        r.status.device = Some(Device {
+            id: 42, name: "Simulated DS".into(), vendor: 0x054c, product: 0x0ce6,
+            path: "mock".into(), gameinput_container: None, origin: InputOrigin::Physical,
+            gyro: true, gamepad: true, accelerometer: true, touchpads: 0,
+            rumble: false, lightbar: false, buttons: vec![], open_error: None,
+        });
+        let rev = r.status.revision;
+        let mut draft: Box<Preview> = serde_json::from_value(serde_json::json!({
+            "right":{"mode":"click","sync":"both"},"left":{},
+            "stages":{"soft_threshold":0.4},"input":{"rtrig_max":0.7}
+        })).unwrap();
+        let take = |r: &Runtime| r.sdl.as_ref().unwrap().take_effects();
+        assert!(r.preview_triggers(rev+1,1,true,Some(draft.clone())).is_err());
+        r.preview_triggers(rev,1,true,Some(draft.clone())).unwrap();
+        assert!(r.output_paused());
+        r.update_feedback();
+        let report=take(&r)[0].report;
+        assert_eq!(&report[10..13], &[0x25,0x88,0]);
+        draft.right.mode=Mode::Vibration;
+        r.preview_triggers(rev,1,false,Some(draft.clone())).unwrap();
+        r.update_feedback();
+        assert_eq!(take(&r)[0].report[10],0x26);
+        assert_eq!(r.engine.as_ref().unwrap().profile.feedback.right_trigger.mode,Mode::Game);
+        r.preview_triggers(rev,2,false,None).unwrap();
+        assert!(r.output_paused());
+        r.trigger_preview.as_mut().unwrap().deadline=Instant::now();
+        r.update_feedback();
+        assert!(!r.output_paused());
+        assert_eq!(take(&r)[0].report[10],5);
+        assert!(r.preview_triggers(rev,1,false,Some(draft.clone())).is_err());
+        r.status.emitting=true;
+        r.status.state="running".into();
+        r.engine.as_mut().unwrap().profile.feedback.right_trigger.mode=Mode::Resistance;
+        r.preview_triggers(rev,3,true,Some(draft)).unwrap();
+        r.update_feedback();
+        assert_eq!(take(&r)[0].report[10],0x26);
+        r.preview_triggers(rev,3,false,None).unwrap();
+        r.update_feedback();
+        assert_eq!(take(&r)[0].report[10],0x21);
+    }
+
+    #[test]
+    fn adaptive_feedback_mouse_only_uses_selected_dualsense_and_releases() {
+        let (mut runtime, _, _rx) = fixture();
+        runtime.sdl = Some(Capture::simulated(Instant::now()));
+        runtime.status.device = Some(Device {
+            id: 42, name: "Synthetic".into(), vendor: 0x054c, product: 0x09cc,
+            path: "mock".into(), gameinput_container: None, origin: InputOrigin::Physical,
+            gyro: true, gamepad: true, accelerometer: true, touchpads: 0,
+            rumble: false, lightbar: false, buttons: vec![], open_error: None,
+        });
+        runtime.engine.as_mut().unwrap().profile.feedback.left_trigger.mode =
+            motion_core::adaptive::Mode::Resistance;
+        runtime.status.emitting = true;
+        let take = |r: &Runtime| r.sdl.as_ref().unwrap().take_effects();
+        runtime.update_feedback();
+        assert!(take(&runtime).is_empty()); // DualShock 4
+        runtime.status.device.as_mut().unwrap().product = 0x0df2;
+        runtime.status.device.as_mut().unwrap().origin = InputOrigin::Virtual;
+        runtime.update_feedback();
+        assert!(take(&runtime).is_empty());
+        runtime.status.device.as_mut().unwrap().origin = InputOrigin::Physical;
+        runtime.update_feedback();
+        runtime.update_feedback();
+        let effects = take(&runtime);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].report[0], 8);
+        assert_eq!(effects[0].report[21], 0x21);
+        runtime.status.ui_navigation = true;
+        runtime.update_feedback();
+        assert_eq!(take(&runtime)[0].report[21], 5);
+        runtime.status.ui_navigation = false;
+        runtime.update_feedback();
+        assert_eq!(take(&runtime)[0].report[21], 0x21);
+        runtime.clear_outputs().unwrap();
+        let stop = take(&runtime);
+        assert_eq!(stop[0].report[21], 5);
+        assert!(!stop[0].active);
     }
 
     #[test]
