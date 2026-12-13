@@ -166,7 +166,8 @@ pub(crate) async fn copy_game_code(
     game_id: String,
     draft: Option<ProfileEntry>,
     path: Option<std::path::PathBuf>,
-) -> Result<(), String> {
+    encode_only: Option<bool>,
+) -> Result<String, String> {
     let state = state.inner().clone();
     background(move || {
         let mut bundle = {
@@ -183,7 +184,9 @@ pub(crate) async fn copy_game_code(
         let code = GAME_CODE
             .pack(&serde_json::to_string(&bundle).map_err(text)?)
             .map_err(text)?;
-        deliver_code(&code, path)
+        if encode_only == Some(true) { return Ok(code); }
+        deliver_code(&code, path)?;
+        Ok(String::new())
     })
     .await
 }

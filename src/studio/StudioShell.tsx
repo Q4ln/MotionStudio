@@ -1,5 +1,6 @@
+import {GuideLink, GuideContext} from './GuideLink';
 import {t,type Language} from '../i18n';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { StudioIcon, type StudioIconName } from './StudioIcon';
@@ -114,6 +115,7 @@ type Props = {
 export function StudioShell(props: Props) {
   const pinned=props.pinned??[];
   const pinnedActive=isPlugin(props.page)&&pinned.includes(props.page)||!!props.userPins?.some(i=>i.id===props.activeUser);
+  const openGuide = useContext(GuideContext);
   const systemTab = systemTabFor(props.page);
   const lastSystemTab = useRef<SystemTab>('components');
   useLayoutEffect(()=>{if(systemTab)lastSystemTab.current=systemTab},[systemTab]);
@@ -175,6 +177,7 @@ export function StudioShell(props: Props) {
     { label: '软件更新', icon: 'settings', run: openUpdates },
     { label: '导入配置', icon: 'folder', keywords: 'msconfig 配置码', run: () => props.onImportConfig(), disabled: blocked },
     { label: '快速上手', icon: 'help', run: props.onGuide },
+    { label: '图文教程', icon: 'book', keywords: '使用教程 用户指南 guide manual', run: ()=>openGuide('cover') },
     { label: '快捷键', icon: 'help', run: props.onHelp },
   ];
   const allCommands: Command[] = searchOpen ? [
@@ -247,6 +250,7 @@ export function StudioShell(props: Props) {
             <button type="button" aria-haspopup="dialog" onClick={props.onGuide}>
               <StudioIcon name="play" size={16}/>快速上手
             </button>
+            <GuideLink topic="cover" label="图文教程"/>
             <button type="button" title={t('快捷键')} aria-haspopup="dialog" onClick={props.onHelp}>
               <StudioIcon name="help" size={16}/>快捷键
             </button>

@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import type {Profile,ProfileLayer} from '../types';
 import {linkedOverrides,layerSettingOverridden} from '../layers';
@@ -56,7 +57,12 @@ export function SettingSection({id, title, summary, children, defaultOpen = fals
       setOpen(next);
       try {localStorage.setItem(storageKey,next?'open':'closed');} catch { /* Keep this session usable without storage. */ }
     }}>
-    <summary><strong>{title}</strong>{summary && <span className={styles.summary}>{summary}</span>}</summary>
+    <summary>
+      <strong>{title}</strong>
+      {summary && <span className={styles.summary}>{summary}</span>}
+      {id==='motion-smoothing' && <GuideLink topic="stabilization" label="防抖教程"/>}
+      {(id==='motion-calibration'||id==='flick-calibration') && <GuideLink topic="calibration" label="校准教程"/>}
+    </summary>
     <div className={styles.sectionBody}>{(!lazy || open) && children}</div>
   </details>;
 }

@@ -1,0 +1,24 @@
+.guide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 7px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--control-radius);
+  color: var(--text-mid);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.guide:hover, .guide:focus-visible {
+  color: var(--accent);
+  background: var(--bg-btn-hover);
+}
+@container profile (max-width: 1210px) {
+  .guide[data-compact='true'] span {display:none}
+}

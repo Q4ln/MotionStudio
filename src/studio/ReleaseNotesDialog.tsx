@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.21.3';
+export const RELEASE_NOTES_VERSION = '0.22.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,15 +37,15 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>在「按键映射」选择输出时，可搜索并绑定「游戏动作」。已绑定的动作可复制到其他按键，原按键保持不变。</li>
-            <li>左右摇杆都能单独调整内圈和外圈。在「摇杆」的圆形预览中拖动蓝点和绿点即可调整范围。</li>
-            <li>选择摇杆并展开「内圈与外圈」，可为轻推和重推的上下左右分别设置动作。</li>
-            <li>修复分享分布图预览破图和 PNG 导出失败，优化弹窗布局与长文字显示。</li>
+            <li>在「当前配置 → … → 分享配置」生成 12 位分享码。可分享单份配置、整组游戏或滤波器。</li>
+            <li>在「导入配置」中粘贴短码、链接或整段消息，预览后再导入。旧版离线码和配置文件仍可使用。</li>
+            <li>在「配置列表 → 我的分享」查看到期时间、重新复制或撤销分享。</li>
+            <li>点击「图文教程」可跳转到当前功能的使用说明。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>旧配置保留原触发位置</h3>
-          <p>旧配置的内圈仍跟随外圈。现在按包含死区的完整行程显示百分比，数值可能与旧版不同。</p>
+          <h3>分享前请检查内容</h3>
+          <p>生成短码会上传所选内容，包括草稿和脚本。任何持码人都能下载。若不希望上传，可选择「复制离线码」或导出文件。</p>
         </section>
       </div>
     </Dialog>

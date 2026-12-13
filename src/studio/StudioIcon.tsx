@@ -1,4 +1,4 @@
-export type StudioIconName = 'pin' | 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
+export type StudioIconName = 'book' | 'pin' | 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
 
 const paths: Record<StudioIconName, string> = {
   pin: 'M8 3h8l-1 8 4 3v1H5v-1l4-3z M12 15v7',
@@ -16,6 +16,7 @@ const paths: Record<StudioIconName, string> = {
   keybinds: 'M4 5h16v14H4z M7 9h2 M11 9h2 M15 9h2 M7 13h2 M11 13h2 M15 13h2 M8 16h8',
   touchpad: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M4 16h16 M12 16v5 M8 8h8 M12 5v6',
   profiles: 'M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11H3z M3 11h18',
+  book: 'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1ZM12 6v14',
   help: 'M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   search: 'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
   code: 'M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18',

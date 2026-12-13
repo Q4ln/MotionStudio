@@ -221,12 +221,15 @@ pub(crate) async fn copy_profile_code(
     profile: Profile,
     game_name: Option<String>,
     path: Option<PathBuf>,
-) -> Result<(), String> {
+    encode_only: Option<bool>,
+) -> Result<String, String> {
     background(move || {
         let (_, content) = prepare(profile).map_err(text)?;
         let content = with_game_name(content, game_name.as_deref()).map_err(text)?;
         let code = PROFILE_CODE.pack(&content).map_err(text)?;
-        deliver_code(&code, path)
+        if encode_only == Some(true) { return Ok(code); }
+        deliver_code(&code, path)?;
+        Ok(String::new())
     })
     .await
 }
@@ -251,7 +254,7 @@ pub(crate) async fn read_profile_code() -> Result<String, String> {
             if code.len() > format.code_limit() {
                 return Err("配置码太长".into());
             }
-        } else if !short_code(code) {
+        } else if !short_code(code) && !(code.len() <= 16384 && code.to_ascii_uppercase().contains("MS-")) {
             return Err("剪贴板中没有可识别的配置码".into());
         }
         Ok(code.into())
@@ -295,6 +298,30 @@ mod tests {
         assert_eq!(imported.game_name.as_deref(), Some(name));
         assert_eq!(imported.profile.name, original.name);
         assert!(game_hint(content).is_none());
+    }
+
+    #[test]
+    #[ignore = "Calls the live short-code service with a synthetic profile"]
+    fn short_code_live_synthetic() {
+        let home = tempfile::tempdir().unwrap();
+        let root=home.path();
+        let profile=decode_profile(include_str!("../../examples/gyro-mouse.toml")).unwrap();
+        let (_, document)=prepare(profile).unwrap();
+        let data=PROFILE_CODE.pack(&document).unwrap();
+        tauri::async_runtime::block_on(async {
+            use crate::cloud_share::perform;
+            let create=|| perform(root,"create",None,Some(data.clone()),Some("Synthetic".into()),Some(1));
+            let share=create().await.unwrap();
+            let code=share["code"].as_str().unwrap().to_owned();
+            let reused=create().await;
+            let fetched=perform(root,"get",Some(code.clone()),None,None,None).await;
+            perform(root,"revoke",Some(code.clone()),None,None,None).await.unwrap();
+            assert_eq!(share,reused.unwrap());
+            assert_eq!(fetched.unwrap(),data);
+            assert!(perform(root,"get",Some(code),None,None,None).await.is_err());
+            assert_eq!(perform(root,"list",None,None,None,None).await.unwrap(),serde_json::json!([]));
+            preview(SharedSource::Code{code:data}).unwrap();
+        });
     }
 
     #[test]

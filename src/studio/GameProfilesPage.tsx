@@ -1,3 +1,4 @@
+import {GuideLink, tabGuide} from './GuideLink';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel} from './controller-layout';
 import {LayerChanges,changeRows,type PatchLayer} from './LayerChanges';
@@ -248,6 +249,7 @@ export function GameProfilesPage(props: Props) {
         </button>)}
       </nav>
       <section className={styles.gameOutput} aria-label="游戏配置与输出">
+        <GuideLink topic={tabGuide(tab,virtual)} label="本页教程" compact/>
         <label htmlFor={outputModeId}>输出方式</label>
         <select id={outputModeId} className={styles.outputSelect} value={profile.virtual_gamepad}
           title={sensorsRequired?t('当前开启了传感器直通，只能切换到支持六轴传感器的虚拟手柄。'):undefined}

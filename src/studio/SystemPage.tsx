@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import {CopyAI,diagnosis} from './AIHelp';
 import {useId, useState, type ReactNode} from 'react';
 import type { ComponentKind, ComponentRemoval, ComponentStatus, IoRates, Snapshot } from '../types';
@@ -166,6 +167,7 @@ export function SystemPage(props: Props) {
       <div className={styles.heading}>
         <div><h2>组件管理</h2><p>升级后可沿用已就绪的驱动。安装时只会补齐缺少的驱动。</p></div>
         <div className={styles.actions}>
+          <GuideLink topic="connect" label="安装教程"/>
           {needsInstall&&<button type="button" className="primary-btn" disabled={maintenanceBlocked} onClick={props.onInstallAll}>一键安装所需组件</button>}
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onSetup}>组件安装指引</button>
           <button type="button" className="secondary-btn" disabled={busy||props.installationBlocked} onClick={props.onRefresh}>重新检测</button>
@@ -327,6 +329,7 @@ export function SystemPage(props: Props) {
         <p>引擎异常退出后会恢复到待机。</p>
         <div className={styles.actions}>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRecover}>重启引擎</button>
+          <GuideLink topic="troubleshooting" label="常见问题"/>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onDiagnostics}>导出诊断</button>
           <button type="button" className="secondary-btn" onClick={() => props.onOpen('data')}>打开数据目录</button>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRestore}>恢复设置备份</button>

@@ -115,7 +115,7 @@ footer .brand { font-size: 1rem; }
 }
 @media (max-width: 650px) {
   header { flex-wrap: wrap; justify-content: space-between; gap: 14px; padding-block: 15px; }
-  nav { order: 3; width: 100%; margin: 0; justify-content: space-between; }
+  nav { gap: 6px; flex-wrap: wrap; order: 3; width: 100%; margin: 0; justify-content: space-between; }
   .hero, .core-features, .feature-list article, .steps, .faq { grid-template-columns: 1fr; }
   .hero { gap: 28px; } h1 { font-size: clamp(2.7rem, 11vw, 3.9rem); }
   .radar { width: min(86%, 265px); }

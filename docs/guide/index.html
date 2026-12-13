@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Motion Studio｜手柄玩家图文指南 · v0.22.0</title><style>
+*{box-sizing:border-box}
+:root{--ink:#102c29;--dim:#49605d;--green:#007456;--lime:#bcfa65;--light:#e9f7ef;--edge:#d3e2dc;--blue:#0865a7;scroll-padding:20px}
+body{font:16px/1.68 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--ink);margin:0;background:#eaf0ec}
+a{color:var(--green);text-underline-offset:4px}button,input{font:inherit;cursor:pointer}a,button,input{outline-offset:4px}a:focus-visible,button:focus-visible{outline:3px solid #0695dd}
+nav{position:fixed;left:max(0px,calc(50% - 670px));top:0;bottom:0;width:244px;padding:27px 18px;overflow-y:auto}
+nav a{display:flex;gap:12px;align-items:center;text-decoration:none;color:var(--ink);font-size:14px;padding:6px 12px;border-radius:7px}
+nav a.on,nav a:hover{background:#123931;color:white}nav a.on small{color:var(--lime)}nav a small{color:#639281;font:600 12px monospace}
+nav a.brand{font:700 19px Arial;margin-bottom:18px;padding-left:8px}nav svg,.brand svg{width:32px;vertical-align:middle}
+nav b{display:block;font-size:12px;letter-spacing:2px;color:var(--green);margin:18px 12px 5px}
+nav button{background:none;color:var(--green);border:1px solid #8dafa4;width:100%;padding:7px;border-radius:7px;margin-top:18px}
+main{margin:0 auto;max-width:1350px;padding:18px 24px 24px 254px}
+article{max-width:1010px;margin:0 auto 26px;padding:39px 6% 30px;background:white;border-radius:16px;box-shadow:0 4px 32px #143b2920;display:flex;flex-direction:column;position:relative}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--dim);font-size:13px}
+header{border-bottom:1px solid var(--edge);padding-bottom:15px;color:var(--green);font-weight:700}
+header span{font-weight:400;color:var(--dim);text-align:right}header em{font:700 17px/1.2 Consolas,monospace;margin-right:10px}
+footer{border-top:1px solid var(--edge);padding-top:12px;margin-top:27px;font-size:12px}footer a{text-decoration:none}
+h1,h2,h3,p,figure,ol{margin:0}h2{font-size:clamp(29px,3vw,39px);letter-spacing:-1px;line-height:1.3;margin:22px 0 8px;text-wrap:balance}
+h3{font-size:19px;line-height:1.4;margin:18px 0 6px}
+p{color:#314e48;text-wrap:pretty}p+p{margin-top:9px}.lead{font-size:18px;color:var(--dim);margin-bottom:20px}
+.minor,figcaption{font-size:13px;color:var(--dim);line-height:1.55}figcaption{margin-top:6px;text-align:center}
+.minor{margin-top:16px}
+figure{margin:19px auto 0;width:100%}
+.zoom{display:block;border:0;padding:0;width:100%;position:relative;border-radius:9px;background:#131719;cursor:zoom-in}
+.zoom img{width:100%;height:auto;display:block;border-radius:inherit}
+.zoom i,li:before{font:bold 15px Arial;display:grid;place-items:center;border-radius:50%;width:27px;height:27px;background:var(--ink);color:var(--lime)}
+.zoom i{position:absolute;transform:translate(-50%,-50%);color:#12291c;background:var(--lime);border:2px solid #12291c;box-shadow:0 0 0 1px white}
+ol{padding:0;list-style:none;counter-reset:step}li{padding-left:39px;position:relative;margin-top:16px;counter-increment:step}
+li:before{content:counter(step);position:absolute;left:0;top:1px}li strong{font-size:17px}li p{margin-top:2px}
+.pair{display:grid;grid-template-columns:var(--pair);gap:24px;align-items:center;margin:20px 0 0}
+.pair>div{min-width:0}.pair>div>:first-child,.content>:first-child{margin-top:0}
+aside{background:var(--light);border-left:4px solid #00916e;padding:13px 18px;border-radius:0 9px 9px 0;margin-top:20px}aside b{color:#006548}aside p{margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:18px;line-height:1.6}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--edge)}
+th{background:#123931;color:white;font-weight:500}td:first-child{font-weight:bold;width:30%}tr:nth-child(odd) td{background:#f5f8f6}
+.flow,.angles,.landings,.demo{display:flex;align-items:center;justify-content:space-evenly;background:#f2f7f4;padding:15px 12px;gap:8px;border-radius:9px;margin-top:18px}
+.flow span{color:var(--green)}.flow{align-items:center;text-align:center}
+.angles>div,.landings>div{flex:1;text-align:center}.angles b{display:block;color:var(--green);font:32px/1.2 Arial}.angles strong{display:block}.landings svg{display:block;width:100%;max-height:63px;margin:auto}
+.demo{display:block;padding:12px 24px 26px;position:relative}.demo div:first-child{display:flex;justify-content:space-between}
+.demo output{color:var(--green);font-weight:bold}.meter{display:flex;height:12px;margin-top:12px;border-radius:6px;overflow:hidden}
+.meter em:nth-child(1){background:#889994;width:12%}.meter em:nth-child(2){background:#4d91dd;width:28%}.meter em:nth-child(3){background:#c5d5d3;width:45%}.meter em:nth-child(4){background:#1b9d62;width:15%}
+.demo input{width:calc(100% - 32px);position:absolute;margin:0;left:16px;bottom:17px;height:30px;appearance:none;background:none;accent-color:var(--ink)}
+.demo input::-webkit-slider-thumb{appearance:none;width:21px;height:21px;border:3px solid white;box-shadow:0 0 0 2px #143831;border-radius:50%;background:#143831}
+.ticks{position:relative}.ticks small{position:absolute;top:3px;font:12px Consolas,monospace;transform:translateX(-50%)}.ticks small:nth-child(2){left:12%}.ticks small:nth-child(3){left:40%}.ticks small:nth-child(4){left:85%}.ticks small:last-child{left:100%}
+#cover{background:#0c2723;color:#f3fff9;padding-top:36px}#cover header,#cover footer{border-color:#466259;color:#d0e6d9}#cover header span{color:#d0e6d9}
+#cover .brand{color:white;font:700 22px Arial;display:flex;align-items:center;gap:10px}
+#cover h1{font-size:clamp(36px,5vw,62px);font-weight:800;line-height:1.25;letter-spacing:-2px;margin:29px 0 10px}
+#cover h1 span,#cover footer b{color:var(--lime)}#cover .hero{display:block;width:100%;margin:2px auto 8px}
+#cover p{color:#c2d9cf;font-size:17px}#cover h3{color:var(--lime);font-weight:500;font-size:15px}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:0 34px;grid-template-rows:repeat(9,1fr);grid-auto-flow:column}
+.toc a{display:flex;align-items:center;gap:15px;padding:7px 0;border-bottom:1px solid #315047;color:white;text-decoration:none;font-weight:500}.toc a:hover{color:var(--lime)}
+.toc a small{font:15px monospace;color:var(--lime)}.toc a span{margin-left:auto;color:#76a99d}
+dialog{background:#132624;border:0;border-radius:12px;color:white;padding:16px;max-height:96vh;max-width:98vw}dialog::backdrop{background:#001b19dc}dialog .zoom{width:max-content;max-width:100%;cursor:zoom-out;margin:auto}dialog img{height:auto}dialog .zoom{display:block}dialog .zoom i{font-size:16px;width:30px;height:30px}
+dialog>button{border:none;background:transparent;color:white;display:block;margin:0 0 10px auto}dialog section{overflow:auto;max-height:82vh}
+@media screen and (max-width:990px){nav{display:none}main{padding:8px 10px}article{padding:25px 5%;margin-bottom:12px}}
+@media screen and (max-width:660px){.pair{display:flex;flex-direction:column;align-items:stretch;gap:14px}.pair figure{max-width:100%!important}figure{max-width:100%!important}.lead{font-size:16px}header{font-size:11px}header b{white-space:nowrap}#cover .brand{font-size:17px}.toc{gap:0 16px}.toc a{gap:7px;font-size:13px}.toc a span{display:none}article{border-radius:9px}.zoom i{width:17px;height:17px;font-size:11px;border-width:1px}table,.flow,.angles,.landings{font-size:13px}th,td{padding:8px 5px}td:first-child{width:29%}.demo{font-size:13px;padding-inline:16px}dialog .zoom{max-width:none;width:175vw}dialog img{max-height:none}dialog .zoom i{font-size:13px;width:22px;height:22px}.demo input{left:6px;width:calc(100% - 12px)}#cover h1{letter-spacing:-1px}footer{font-size:11px}}
+#cover .webtip{margin-top:22px;color:#a9ccbc;font-size:14px}
+.pressDemo{margin-top:20px;background:#10352b;color:white;padding:17px 18px;border-radius:10px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.pressDemo button{flex:none;background:var(--lime);border:none;touch-action:none;user-select:none;font-weight:bold;padding:11px 18px;color:#12372c;border-radius:25px}
+.pressDemo button:active,.pressDemo button.down{background:#fbd595;box-shadow:0 0 0 4px #80c19a}
+.pressDemo small{display:block;color:#c1dbd2}
+@page{size:A4;margin:0}
+@media print{
+ button:focus-visible{outline:none} *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .pressDemo,.webtip{display:none}
+ body{background:white;font-size:15.7px;line-height:1.64}nav,dialog{display:none!important}main{padding:0;margin:0}
+ article{height:296.8mm;width:210mm;max-width:none;break-after:page;border-radius:0;box-shadow:none;margin:0;padding:12mm 14mm 10mm}article:last-child{break-after:auto}
+ h2{font-size:33px}h3{font-size:18px}.lead{font-size:17px;margin-bottom:18px}
+ .content{flex:1}footer{margin-top:18px}#cover h1{font-size:53px}#cover .hero{height:282px}#cover .toc a{padding:6px 0}
+ .zoom i,li:before{width:24px;height:24px;font-size:14px}
+ #layers .pair{margin-top:10px}#layers li{margin-top:10px}#layers figure{margin-top:7px}
+ #cover .toc a{padding:8px 0}#cover .hero{margin:18px auto}
+ #start td,#start th,#calibration td,#calibration th,#curve td,#curve th{padding:7px 10px}
+ #connect li,#workspace li,#stick li,#curve li{margin-top:11px}
+ #start aside,#connect aside,#workspace .lead,#stick .lead,#calibration aside,#curve aside{margin-top:12px}
+ #workspace .lead,#stick .lead{margin:0 0 13px}
+ #workspace .flow,#stick .demo,#calibration .landings{padding-block:10px}
+ #stick .demo{padding-bottom:26px}
+ #start footer,#connect footer,#workspace footer,#stick footer,#calibration footer,#curve footer{margin-top:12px}
+ #calibration .landings svg{max-height:45px}
+ .demo input{display:none}.meter{position:relative}.meter:after{content:"";position:absolute;top:0;bottom:0;left:62%;border-left:4px solid #123931}
+}
+
+</style>
+<link rel="stylesheet" href="guide.css">
+<script defer src="guide.js"></script>
+</head><body>
+<nav aria-label="章节目录"><a href="#cover" class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <rect width="36" height="36" rx="9" fill="#101210"/>
+  <path d="M12 14v12m6-17v20m6-19v16" fill="none" stroke="#8bd12a" stroke-width="3" stroke-linecap="round"/>
+</svg>Motion Studio</a><b>第一次使用</b><a href="#start"><small>01</small>选对起点</a>
+<a href="#connect"><small>02</small>连接与启动</a>
+<a href="#workspace"><small>03</small>看懂主界面</a>
+<b>按键映射</b><a href="#mapping"><small>04</small>一键两用</a>
+<a href="#actions"><small>05</small>游戏动作与输出</a>
+<a href="#gamepad"><small>06</small>保留手柄按键</a>
+<b>体感与操控</b><a href="#gyro"><small>07</small>体感入门</a>
+<a href="#stabilization"><small>08</small>防抖与死区</a>
+<a href="#stick"><small>09</small>摇杆内外圈</a>
+<a href="#triggers"><small>10</small>双段扳机</a>
+<a href="#flick"><small>11</small>快速转向</a>
+<a href="#calibration"><small>12</small>转角校准</a>
+<a href="#curve"><small>13</small>游戏曲线补偿</a>
+<b>进阶玩法</b><a href="#layers"><small>14</small>配置层与切换</a>
+<a href="#dualsense"><small>15</small>DualSense 原生反馈</a>
+<b>分享与排查</b><a href="#share"><small>16</small>配置与分布图</a>
+<a href="#plugins"><small>17</small>训练与录制</a>
+<a href="#troubleshooting"><small>18</small>常见问题</a><button onclick="window.print()">打印 / 保存为 PDF</button></nav>
+<main>
+<div class="guide-tools">
+  <a class="home" href="https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/index.html">← 官网</a>
+  <a class="contents" href="#cover">目录</a>
+  <div class="search" role="search">
+    <input type="search" id="search" placeholder="搜索教程，如体感、DS5" aria-label="搜索章节与正文" autocomplete="off" aria-controls="matches">
+    <div id="matches" hidden></div>
+    <span class="sr" role="status" id="count"></span>
+  </div>
+  <a class="pdf" href="../../output/pdf/MotionStudio-Guide-zh-CN.pdf" download>下载 PDF</a>
+</div>
+<div class="share-status" role="status" hidden></div>
+<article id="cover"><header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <rect width="36" height="36" rx="9" fill="#101210"/>
+  <path d="M12 14v12m6-17v20m6-19v16" fill="none" stroke="#8bd12a" stroke-width="3" stroke-linecap="round"/>
+</svg>Motion Studio</div><span>Windows x64　 /　 v0.22.0</span></header><div class="content"><h1>手柄玩家<span>图文指南</span></h1><p>按键怎么分，手腕怎么转？从你最想解决的那个问题开始。</p><svg class="hero" role="img" aria-label="示意图。左摇杆控制移动，右侧按键轻点跳跃、按住交互，手腕微调视角。" viewBox="0 0 700 294" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".95" fill="#81c9a6" opacity=".22"/></pattern>
+ <linearGradient id="shell" x2="0" y2="1"><stop stop-color="#32594d"/><stop offset="1" stop-color="#13372f"/></linearGradient>
+ <g id="pad"><circle r="32" fill="#0b2721" stroke="#739683"/><circle r="25" fill="#254b40" stroke="#b4eacc"/><circle r="20" fill="#173a32" stroke="#50796d"/></g>
+ </defs>
+<rect width="700" height="294" fill="url(#dots)"/>
+<g fill="none" stroke="#6ba693" opacity=".65"><ellipse cx="350" cy="155" rx="268" ry="108" stroke-dasharray="3 8"/><ellipse cx="350" cy="155" rx="307" ry="78" stroke-dasharray="4 8" transform="rotate(-12 350 155)"/></g>
+<path fill="#142d26" stroke="#71a997" stroke-width="2" d="M209 86Q217 36 282 66L420 66Q483 36 491 86Z"/>
+<path fill="url(#shell)" stroke="#b8e9d2" stroke-width="2" d="M254 72Q213 71 198 111Q166 193 172 232Q181 270 214 253L267 211Q302 225 319 202H381Q398 225 433 211L486 253Q519 270 528 232Q534 193 502 111Q487 71 446 72Z"/>
+<path d="M294 84H406L398 132Q397 138 389 138H311Q303 138 302 132Z" stroke="#a3cbbc" fill="#0e2e28"/>
+<circle cx="350" cy="164" r="9" fill="#99d8b6"/><use href="#pad" x="292" y="182"/><use href="#pad" x="408" y="182"/>
+<path fill="#102821" stroke="#adcbbb" d="M232 100h18v19h19v18h-19v19h-18v-19h-19v-18h19Z"/>
+<g stroke="#94c2af" fill="#132c25"><circle cx="459" cy="101" r="13"/><circle cx="432" cy="128" r="13"/><circle cx="486" cy="128" r="13"/><circle cx="459" cy="155" r="15" fill="#bcfa65" stroke="#bcfa65"/></g>
+<g fill="none" stroke-width="2"><path d="M453 149l12 12m0-12-12 12" stroke="#102821"/><path d="M459 94l7 12h-14Z M427 123h10v10h-10Z" stroke="#93ddca"/><circle cx="486" cy="128" r="6" stroke="#e3ab97"/></g>
+<g stroke="#bcfa65" fill="none" stroke-width="1.6"><path d="M292 178v-31m-7 9 7-9 7 9M282 182H157l-31 31H31M478 155H650M300 48Q350 14 400 48l-5-13M400 48l-14 1"/></g>
+<g fill="#d1fae0" font-size="15" font-weight="bold"><text x="350" y="20" text-anchor="middle">转手腕 · 微调视角</text><text x="33" y="204">向前推 · 移动</text><text x="550" y="145">轻点 · 跳跃</text><text x="550" y="179">按住 · 交互</text></g></svg>
+<h3>从这里开始　 /　 点击章节跳转</h3><div class="toc"><a href="#start"><small>01</small>选对起点<span>↗</span></a>
+<a href="#connect"><small>02</small>连接与启动<span>↗</span></a>
+<a href="#workspace"><small>03</small>看懂主界面<span>↗</span></a>
+<a href="#mapping"><small>04</small>一键两用<span>↗</span></a>
+<a href="#actions"><small>05</small>游戏动作与输出<span>↗</span></a>
+<a href="#gamepad"><small>06</small>保留手柄按键<span>↗</span></a>
+<a href="#gyro"><small>07</small>体感入门<span>↗</span></a>
+<a href="#stabilization"><small>08</small>防抖与死区<span>↗</span></a>
+<a href="#stick"><small>09</small>摇杆内外圈<span>↗</span></a>
+<a href="#triggers"><small>10</small>双段扳机<span>↗</span></a>
+<a href="#flick"><small>11</small>快速转向<span>↗</span></a>
+<a href="#calibration"><small>12</small>转角校准<span>↗</span></a>
+<a href="#curve"><small>13</small>游戏曲线补偿<span>↗</span></a>
+<a href="#layers"><small>14</small>配置层与切换<span>↗</span></a>
+<a href="#dualsense"><small>15</small>DualSense 原生反馈<span>↗</span></a>
+<a href="#share"><small>16</small>配置与分布图<span>↗</span></a>
+<a href="#plugins"><small>17</small>训练与录制<span>↗</span></a>
+<a href="#troubleshooting"><small>18</small>常见问题<span>↗</span></a></div><p class="webtip">点击截图可放大。第 04 节可以试按，第 09 节可以拖动摇杆行程。</p></div><footer><b>F12　紧急停止映射</b><span>截图来自 v0.22.0 界面，使用模拟输入和示例配置。</span></footer></article>
+<article id="start">
+<header><b><em>01</em>第一次使用</b><span>左下角 → 快速上手</span></header>
+<h2>先选你想怎么玩</h2><p class="lead">手柄已经能连上电脑了，游戏却认不出？或者你只想加上体感？先按目标选一条路，其他设置可以等用得上再看。</p>
+<div class="content"><p>从 <a href="https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/index.html#download">官网下载</a> 或 <a href="https://github.com/hotuns/MotionStudio/releases/latest">GitHub Releases</a> 获取 Windows x64 版。安装版运行安装程序。便携版把 ZIP 完整解压到可写文件夹，保留 <code>portable.flag</code>，打开根目录的 <code>Motion Studio.exe</code>。两版的配置分开保存。</p><figure style="max-width:65%"><button class="zoom" aria-label="放大查看向导第 2 步 · 同一只手柄也可以选择不同用途"><img loading="lazy" decoding="async" src="images/choose.png" width="1120" height="830" alt="向导第 2 步 · 同一只手柄也可以选择不同用途"></button><figcaption>向导第 2 步 · 同一只手柄也可以选择不同用途</figcaption></figure>
+<table><tr><th>想怎么玩</th><th>向导里选什么</th><th>下一步看哪里</th></tr>
+<tr><td>普通 PC 手柄游戏</td><td>Xbox 手柄直通</td><td><a href="#connect">02　连接与启动</a></td></tr>
+<tr><td>PS5 手柄原生反馈</td><td>DualSense 原生体验</td><td><a href="#dualsense">15　原生反馈</a></td></tr>
+<tr><td>手柄代替键鼠、体感转向</td><td>键鼠 + 体感瞄准</td><td><a href="#mapping">04　改键</a> · <a href="#gyro">07　体感</a></td></tr>
+</table><aside><b>向导已经关了？</b><p>点左下角「快速上手」重新打开。向导里的「推荐」是建议，你可以自己选。键鼠体感选项变灰时，先检查当前接口是否提供体感数据。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 01 / 18</span></footer>
+</article>
+<article id="connect">
+<header><b><em>02</em>第一次使用</b><span>快速上手 → 连接手柄 → 选择用途 → 准备组件 → 开始使用</span></header>
+<h2>按一下，看它亮不亮</h2><p class="lead">先看软件能不能读到手柄，再看游戏能不能收到输出。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看在「设备输入」核对实体手柄名称。要用体感，留意「体感可用」。"><img loading="lazy" decoding="async" src="images/check.png" width="1930" height="250" alt="在「设备输入」核对实体手柄名称。要用体感，留意「体感可用」。"></button><figcaption>在「设备输入」核对实体手柄名称。要用体感，留意「体感可用」。</figcaption></figure>
+<ol><li><strong>先选手里的那只手柄</strong><p>通过系统蓝牙、USB 或手柄自带接收器连接。向导里点设备名称，再点「下一步」选用途。没出现就点「重新扫描」。不要选软件生成的虚拟手柄。</p></li>
+<li><strong>让向导检查组件</strong><p>缺少组件时点「一键安装所需组件」，按 Windows 提示完成安装。若要求重启，先保存工作，重启后再点「重新检测组件」。已就绪的驱动可以继续用。</p></li>
+</ol><div class="pair" style="--pair:1fr 1fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看组件都就绪后，点「下一步」。"><img loading="lazy" decoding="async" src="images/components.png" width="1225" height="1005" alt="组件都就绪后，点「下一步」。"></button><figcaption>组件都就绪后，点「下一步」。</figcaption></figure>
+</div><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看在「设备输入」按下 ×，图上对应按键亮起。"><img loading="lazy" decoding="async" src="images/press.png" width="1097" height="651" alt="在「设备输入」按下 ×，图上对应按键亮起。"></button><figcaption>在「设备输入」按下 ×，图上对应按键亮起。</figcaption></figure>
+</div></div><ol style="counter-reset:step 2"><li><strong>开始使用</strong><p>点「启动映射」，再打开游戏。用 Xbox 直通时，轻按一次方向键，菜单应只移动一格。</p></li>
+</ol><aside><b>按键亮了，游戏没反应？</b><p>观察模式只读取输入。确认已启动映射。随时按键盘 F12 可停止并释放输出。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 02 / 18</span></footer>
+</article>
+<article id="workspace">
+<header><b><em>03</em>第一次使用</b><span>配置编辑 → 当前配置</span></header>
+<h2>你按什么，游戏收到什么？</h2><p class="lead">以示例配置「星际探险」为例。按手柄下方的 ×，Motion Studio 发送空格，游戏按自己的键位表执行跳跃。</p>
+<div class="content"><div class="flow"><strong>手柄 × / A</strong><span>→</span><strong>短按</strong><span>→</span><strong>键盘空格</strong><span>→</span><strong>游戏跳跃</strong></div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看简洁模式 · 按图中的编号找到常用入口"><img loading="lazy" decoding="async" src="images/home.png" width="2391" height="1157" alt="简洁模式 · 按图中的编号找到常用入口"><i aria-hidden="true" style="left:39.5%;top:8.5%">1</i><i aria-hidden="true" style="left:51.5%;top:8.5%">2</i><i aria-hidden="true" style="left:77.5%;top:14%">3</i><i aria-hidden="true" style="left:90.5%;top:8.5%">4</i></button><figcaption>简洁模式 · 按图中的编号找到常用入口</figcaption></figure>
+<ol><li><strong>先做一份自己的副本</strong><p>在「当前配置」选一份接近需求的配置，点旁边的「… → 另存为副本」，用游戏名命名。想恢复原设置时，直接切回原配置。</p></li>
+<li><strong>找不到某个页签，切到「专业」</strong><p>简洁模式够用来改键和调灵敏度。专业模式能看到配置层、快速转向等更多选项。部分页签还取决于输出方式。</p></li>
+<li><strong>看右侧的「输出方式」</strong><p>它决定游戏能收到哪种虚拟手柄。手柄图上的「按键布局」只改变看图时的按键标识。键鼠配置可以先保持「键盘与鼠标」。</p></li>
+<li><strong>保存，再启动映射</strong><p>修改后看右下角。未启动时点「保存配置」，再点右上角「启动映射」。运行中修改则点「保存并应用」。确认底部没有报错。</p></li>
+</ol></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 03 / 18</span></footer>
+</article>
+<article id="mapping">
+<header><b><em>04</em>按键映射</b><span>配置编辑 → 按键映射</span></header>
+<h2>轻点跳跃，按住交互</h2><p class="lead">同一个位置，Xbox 叫 A，PlayStation 叫 ×。这里假设游戏用空格跳跃、F 交互。请以你游戏里的实际键位为准。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看手柄图上选中 ×，右侧就能编辑它的两条指令。"><img loading="lazy" decoding="async" src="images/bind.png" width="2030" height="935" alt="手柄图上选中 ×，右侧就能编辑它的两条指令。"><i aria-hidden="true" style="left:46%;top:55%">1</i><i aria-hidden="true" style="left:87%;top:12%">2</i><i aria-hidden="true" style="left:95%;top:42%">3</i></button><figcaption>手柄图上选中 ×，右侧就能编辑它的两条指令。</figcaption></figure>
+<ol><li><strong>在手柄图上点 × 或 A</strong><p>没有绑定时点「选择输出」。已有绑定就点右边显示键名的按钮。若模板里已有普通按压，直接修改这一条，避免多留一条重复动作。</p></li>
+<li><strong>第一行选「短按」，输出空格</strong><p>在「键盘」选空格，点「完成」。在指令左侧的触发方式下拉框选择「短按」。轻点并松开，游戏应该跳一下。</p></li>
+<li><strong>再点「+ 添加额外指令」</strong><p>第二行设为「长按」，输出 F。点这一行的齿轮可调长按时间。保存后分别试一次轻点和长按，确认按住交互时没有多跳一下。</p></li>
+</ol><div class="pressDemo"><button id="tap" type="button">按我试试　× / A</button><div><b id="result" role="status">轻点一下，再按住半秒试试</b><small>示例长按时间为 500 毫秒。只在本页演示，不会发送键鼠输入。</small></div></div><aside><b>为什么松开才跳？</b><p>短按需要等你松手才能确认。同一键再设双击，单击还可能等双击窗口结束。想按下立刻响应，就给跳跃一个单独的普通按压键。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 04 / 18</span></footer>
+</article>
+<article id="actions">
+<header><b><em>05</em>按键映射</b><span>配置编辑 → 游戏动作 ↔ 按键映射</span></header>
+<h2>先抄游戏键位，再分配手柄</h2><p class="lead">如果要配十几个动作，可以先打开游戏的键位设置，把「动作名称」和「键盘按键」一起记下来。手柄怎么排，留到第二遍再决定。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看游戏动作 · 从左到右看动作名、手柄按键和游戏收到的输出"><img loading="lazy" decoding="async" src="images/actionlist.png" width="2030" height="653" alt="游戏动作 · 从左到右看动作名、手柄按键和游戏收到的输出"><i aria-hidden="true" style="left:22%;top:38%">1</i><i aria-hidden="true" style="left:49%;top:38%">2</i><i aria-hidden="true" style="left:81%;top:38%">3</i></button><figcaption>游戏动作 · 从左到右看动作名、手柄按键和游戏收到的输出</figcaption></figure>
+<p><b>①</b> 输入动作名「地图」。<b>②</b> 点「选择输出」，选键盘 M。<b>③</b> 手柄键先留空，点「＋ 添加」。对照游戏键位填表时，可以打开「悬浮窗录入」。</p><div class="pair" style="--pair:1fr 1.2fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看输出选择器 · 游戏动作"><img loading="lazy" decoding="async" src="images/pending.png" width="1435" height="1295" alt="输出选择器 · 游戏动作"></button><figcaption>输出选择器 · 游戏动作</figcaption></figure>
+</div><div><h3>回到手柄图，把地图放到 △</h3><p>点 △ 或 Y，选「选择输出 → 游戏动作」，搜「地图」并点选。待绑定动作会分给当前键。已绑定动作会复制到这里，原键保留。</p><p>准备启动前，回到「游戏动作」检查有没有待绑定项。把要用的补齐，不需要的移除。</p></div></div><aside><b>想让同一键轮流按 1 和 2？</b><p>打开输出选择器，选「按次循环」，依次加键盘 1 和 2，再点「完成」。每触发一次走一步。「同时输出」则会一次发出整组。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 05 / 18</span></footer>
+</article>
+<article id="gamepad">
+<header><b><em>06</em>按键映射</b><span>配置编辑 → 按键映射 → 输出方式</span></header>
+<h2>只改 A，其他键照常用</h2><p class="lead">游戏支持手柄，但某个常用功能只能按键盘键？从「Xbox 直通」另存一份副本，只改需要的键。这里以 A 打开地图为例。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看选中 A 后，右侧显示「虚拟手柄 · A / 南键」和「默认直通」。"><img loading="lazy" decoding="async" src="images/xpad.png" width="2030" height="938" alt="选中 A 后，右侧显示「虚拟手柄 · A / 南键」和「默认直通」。"><i aria-hidden="true" style="left:46%;top:55%">1</i><i aria-hidden="true" style="left:85%;top:13%">2</i></button><figcaption>选中 A 后，右侧显示「虚拟手柄 · A / 南键」和「默认直通」。</figcaption></figure>
+<ol><li><strong>确认右上方是「虚拟 Xbox 360」</strong><p>点击图上的 A。默认直通表示手里的 A 会发送虚拟手柄 A。B、摇杆、扳机等未改的输入仍按原来的配置工作。</p></li>
+<li><strong>点现有的「虚拟手柄 · A / 南键」</strong><p>到「键盘」选 M，点「完成」。这样替换了原本的 A 输出。如果你的目的是把 A 改成手柄 Y，就在同一窗口切到「手柄」选 Y。</p></li>
+<li><strong>保存后检查两个键</strong><p>在游戏里按 A，应打开地图。按 B，应执行游戏原本的 B 动作。要还原 A，回到这个按键选「恢复默认直通」。</p></li>
+</ol><aside><b>游戏里的按键图标反复切换？</b><p>有的游戏会根据最后一次输入切换提示，有的会忽略另一类设备。遇到这种情况，优先把常用动作统一成同一类输出。只想替换 A 时，直接改原指令，不用再添加额外指令。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 06 / 18</span></footer>
+</article>
+<article id="gyro">
+<header><b><em>07</em>体感与操控</b><span>配置编辑 → 体感</span></header>
+<h2>让手腕接管最后一点微调</h2><p class="lead">先试「按住开启」。用摇杆把镜头移到附近，再轻转手柄，让画面中心对准远处的一块招牌。松开扳机，就能把手腕放回舒服的位置。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看简洁模式 · 左扳机按到阈值后才开始用手腕控制视角"><img loading="lazy" decoding="async" src="images/motion.png" width="2028" height="835" alt="简洁模式 · 左扳机按到阈值后才开始用手腕控制视角"><i aria-hidden="true" style="left:38%;top:30%">1</i><i aria-hidden="true" style="left:60%;top:54%">2</i><i aria-hidden="true" style="left:35%;top:87%">3</i></button><figcaption>简洁模式 · 左扳机按到阈值后才开始用手腕控制视角</figcaption></figure>
+<ol><li><strong>选择「按住开启」</strong><p>先看「体感实时输入」。平放时读数应接近静止，转动时应有变化。若平放仍持续漂移，点右上角「静止校准」，放稳手柄直到完成。</p></li>
+<li><strong>把开启按键设为左扳机</strong><p>LT 和 L2 都指左扳机。已有这个键就保留，想换键可点已有键名。用「监听添加」能增加其他按键。多键时按需要选择任意一个或全部按下。</p></li>
+<li><strong>只改一个数，再试一次</strong><p>总是转过头，就降低「体感灵敏度」。左右刚好但上下太快，只降低「垂直灵敏度比例」。保存后用同一处招牌重复比较。</p></li>
+</ol><aside><b>按住左扳机会自动开镜吗？</b><p>这个开关只管体感。游戏若用鼠标右键开镜，还要在「按键映射」里让左扳机输出鼠标右键。模板已绑定就不用重复加。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 07 / 18</span></footer>
+</article>
+<article id="stabilization">
+<header><b><em>08</em>体感与操控</b><span>专业 → 配置编辑 → 体感 → 防抖与死区</span></header>
+<h2>抖在什么时候，就调哪一项</h2><p class="lead">把手柄放在桌上、拿在手里、再按一下按键。这三个动作可以帮你区分漂移、手抖和按键带来的晃动。</p>
+<div class="content"><div class="pair" style="--pair:1fr 1fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看可先选「轻微」，再比较手感。"><img loading="lazy" decoding="async" src="images/damp.png" width="936" height="448" alt="可先选「轻微」，再比较手感。"></button><figcaption>可先选「轻微」，再比较手感。</figcaption></figure>
+</div><div><h3>拿一条直线做参照</h3><p>找一段水平的窗沿，沿着它慢慢转，再快速转回来。每次只改一项，观察慢转够不够稳、反向时有没有拖着走的感觉。</p></div></div><table><tr><th>你看到的现象</th><th>优先试这一项</th></tr>
+<tr><td>放桌上，画面自己走</td><td>先做静止校准。仍有细小漂移，再小幅增加体感死区。</td></tr>
+<tr><td>手持不动时轻微发颤</td><td>先试「轻微」。还抖就对比「均衡」或智能防抖（One Euro）。</td></tr>
+<tr><td>按下某个键的一瞬间跳一下</td><td>用体感鼠标时打开「按键防抖」，把真正引起晃动的实体键加进触发按键。</td></tr>
+<tr><td>小幅微调像被粘住</td><td>先把死区调小。如果转向总慢半拍，再降低平滑强度。</td></tr>
+</table><h3>想水平移动，为什么要选垂直？</h3><p>防抖的「作用轴」指需要被处理的方向。比如你想保留左右移动，却希望减少上下起伏，就让这项滤波只处理垂直轴。</p><aside><b>留下一个可比较的起点</b><p>先另存一份副本，分别命名为「原始」和「轻微防抖」。在同一游戏、同一视角、相同灵敏度下比较，避免把灵敏度变化当成防抖效果。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 08 / 18</span></footer>
+</article>
+<article id="stick">
+<header><b><em>09</em>体感与操控</b><span>配置编辑 → 摇杆 → 摇杆手感与死区</span></header>
+<h2>轻推慢走，推到底才冲刺</h2><p class="lead">假设 W 前进，Shift 冲刺。只给外圈的 ↑ 绑定 Shift，向侧面推到底也不会冲刺。</p>
+<div class="content"><div class="pair" style="--pair:1.12fr 1fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看蓝点调内圈上限，绿点调外圈起点。"><img loading="lazy" decoding="async" src="images/travel.png" width="989" height="1006" alt="蓝点调内圈上限，绿点调外圈起点。"></button><figcaption>蓝点调内圈上限，绿点调外圈起点。</figcaption></figure>
+</div><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看在「外圈」这一行，选 ↑ 绑定 Shift。"><img loading="lazy" decoding="async" src="images/directions.png" width="784" height="754" alt="在「外圈」这一行，选 ↑ 绑定 Shift。"></button><figcaption>在「外圈」这一行，选 ↑ 绑定 Shift。</figcaption></figure>
+</div></div><div class="demo"><div><b>向前推杆的行程</b><output id="readout" for="travel">62%　普通区域</output></div><div class="meter"><em></em><em></em><em></em><em></em></div><input id="travel" type="range" min="0" max="100" value="62" aria-label="向前推杆行程"><div class="ticks"><small>0</small><small>12%</small><small>40%</small><small>85%</small><small>100%</small></div></div><ol><li><strong>先设范围</strong><p>左摇杆示例为死区 12%、内圈上限 40%、外圈阈值 85%。旧配置的两圈可能连在一起，把蓝点往中心拖，就能分开。白点是手柄当前的位置。</p></li>
+<li><strong>再绑方向</strong><p>点「设置左摇杆映射」。普通方向 ↑ 设成 W，展开「内圈与外圈」，把外圈 ↑ 设为 Shift，使用普通按压。选整圈会在所有方向触发。</p></li>
+<li><strong>想要专门的静步键？</strong><p>如果游戏按住 Alt 才会慢走，可以再把内圈 ↑ 设成 Alt。中间区域没有额外的区域动作，原有的 W 仍然生效。右摇杆可以独立设置。</p></li>
+</ol><p class="minor">示意图展示从中心向前推的过程。实际触发还受方向阈值和回差影响。单独按 W 没有快慢之分。</p></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 09 / 18</span></footer>
+</article>
+<article id="triggers">
+<header><b><em>10</em>体感与操控</b><span>配置编辑 → 扳机 → 扳机轻拉与全拉</span></header>
+<h2>轻拉看近处，拉到底再放大</h2><p class="lead">把扳机想成相机的两段快门。比如在游戏的拍照模式里，按住鼠标右键取景，再按住 Shift 放大。只用一个左扳机就能完成。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看看实时输入条，确认扳机能连续变化，拉到底能接近 100%。"><img loading="lazy" decoding="async" src="images/trigger.png" width="2030" height="718" alt="看实时输入条，确认扳机能连续变化，拉到底能接近 100%。"><i aria-hidden="true" style="left:19%;top:12%">1</i><i aria-hidden="true" style="left:32%;top:55%">2</i><i aria-hidden="true" style="left:51%;top:87%">3</i></button><figcaption>看实时输入条，确认扳机能连续变化，拉到底能接近 100%。</figcaption></figure>
+<ol><li><strong>看行程，再选模式</strong><p>轻轻扣动 L2 或 LT，观察上方的百分比。如果只有 0% 和 100%，先检查手柄是否启用了短行程锁定或数字扳机模式。</p></li>
+<li><strong>左扳机选「全拉时保留轻拉」</strong><p>这样拉到底时取景仍然保持，同时再触发放大。若希望两个动作互相替换，选「全拉时替换轻拉」。</p></li>
+<li><strong>调轻拉阈值，回手柄图分配动作</strong><p>图中的 0.25 表示 25% 行程。到「按键映射」点左扳机，分别选「轻拉」和「全拉」，将它们设为鼠标右键和 Shift。检查「整段扳机」有没有重复绑定。</p></li>
+</ol><aside><b>慢慢扣下，再慢慢松开</b><p>在保留轻拉的模式下，应该先进入取景，再放大。松回半程只保留取景，完全松开后两项都结束。例子里的按键需要和游戏实际设置一致。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 10 / 18</span></footer>
+</article>
+<article id="flick">
+<header><b><em>11</em>体感与操控</b><span>专业 → 配置编辑 → 快速转向</span></header>
+<h2>往右一拨，转向右边</h2><p class="lead">快速转向也叫 Flick Stick。把右摇杆看成俯视地图里的方向指针。你指定朝向，手腕再负责细调和抬头低头。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看以右摇杆为例，左边设置拨动方式，右边圆盘显示方向。"><img loading="lazy" decoding="async" src="images/turn.png" width="2027" height="833" alt="以右摇杆为例，左边设置拨动方式，右边圆盘显示方向。"><i aria-hidden="true" style="left:17%;top:12%">1</i><i aria-hidden="true" style="left:31%;top:28%">2</i><i aria-hidden="true" style="left:52%;top:74%">3</i></button><figcaption>以右摇杆为例，左边设置拨动方式，右边圆盘显示方向。</figcaption></figure>
+<div class="angles"><div><b>←</b>向左拨<strong>左转 90°</strong></div><div><b>↑</b>向前拨<strong>保持朝向</strong></div><div><b>→</b>向右拨<strong>右转 90°</strong></div><div><b>↓</b>向后拨<strong>转身 180°</strong></div></div><ol><li><strong>打开快速转向，选右摇杆</strong><p>先选「跟随体感」。想让体感用虚拟摇杆、拨动用鼠标，可以单独改「快速转向输出」。游戏要能同时接受这两种输入。</p></li>
+<li><strong>只想拨一下就停？</strong><p>选「仅拨动」。想把摇杆沿外圈绕动来转视角，选「拨动与转动」。每次单独拨动后先松手回中，再拨下一次。</p></li>
+<li><strong>先试拨，再校准</strong><p>在预览圆盘上试拨 90°，不会向游戏发指令。方向总不够正，可以试四向或八向吸附。预览正确但游戏转角不对，请看下一节。</p></li>
+</ol><p class="minor">启用传感器直通时，快速转向会停用。需要快速转向时，先把体感输出改成鼠标或虚拟手柄右摇杆。</p></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 11 / 18</span></footer>
+</article>
+<article id="calibration">
+<header><b><em>12</em>体感与操控</b><span>专业 → 体感 → 游戏内转角校准</span></header>
+<h2>转一圈，看能否回到原点</h2><p class="lead">游戏里的转向快慢各不相同。找一根路灯或一条门缝，记住起点，让 Motion Studio 试转一圈。你只需要看落点，不用手动掐表。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看鼠标输出示例 · 保存基础层并启动映射后，才能打开校准悬浮窗。"><img loading="lazy" decoding="async" src="images/calibrate.png" width="2025" height="368" alt="鼠标输出示例 · 保存基础层并启动映射后，才能打开校准悬浮窗。"></button><figcaption>鼠标输出示例 · 保存基础层并启动映射后，才能打开校准悬浮窗。</figcaption></figure>
+<h3>用平时的灵敏度</h3><p>进入游戏练习场，选窗口化或无边框全屏。对准参照物，点「打开校准悬浮窗」。按手里实体手柄的标识操作。</p><table><tr><th>操作</th><th>Xbox</th><th>PlayStation</th><th>Switch</th></tr>
+<tr><td>试转 360°，再按可停止</td><td>A</td><td>×</td><td>B</td></tr>
+<tr><td>保存并应用，再按关闭</td><td>Y</td><td>△</td><td>X</td></tr>
+<tr><td>更多校准方式</td><td>X</td><td>□</td><td>Y</td></tr>
+<tr><td>返回或关闭</td><td>B</td><td>○</td><td>A</td></tr>
+</table><div class="landings"><div><svg viewBox="0 0 160 62"><path d="M8 31H152" stroke="#adbfba" stroke-dasharray="4 4"/><path d="M80 5V57" stroke="#153b36" stroke-width="3"/><circle cx="53" cy="31" r="8" stroke="white" stroke-width="2" fill="#ed733a"/></svg><b>没转够</b><p>十字键 ← 微调</p></div><div><svg viewBox="0 0 160 62"><path d="M8 31H152" stroke="#adbfba" stroke-dasharray="4 4"/><path d="M80 5V57" stroke="#153b36" stroke-width="3"/><circle cx="80" cy="31" r="8" stroke="white" stroke-width="2" fill="#048655"/></svg><b>刚好一圈</b><p>保存并应用</p></div><div><svg viewBox="0 0 160 62"><path d="M8 31H152" stroke="#adbfba" stroke-dasharray="4 4"/><path d="M80 5V57" stroke="#153b36" stroke-width="3"/><circle cx="107" cy="31" r="8" stroke="white" stroke-width="2" fill="#ed733a"/></svg><b>转过头</b><p>十字键 → 微调</p></div></div><p>竖线是参照物，圆点是向右试转后的落点。每次微调 1%，重新对准起点再试。记得看清转过的圈数，转了两圈也可能回到同一个位置。</p><aside><b>满杆转速和线性补偿有什么区别？</b><p>鼠标校准每度移动量，虚拟摇杆校准满杆角速度。若满杆很准、半杆却忽快忽慢，再看下一节。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 12 / 18</span></footer>
+</article>
+<article id="curve">
+<header><b><em>13</em>体感与操控</b><span>专业 → 配置编辑 → 线性补偿</span></header>
+<h2>满杆准，半杆却太慢？</h2><p class="lead">理想情况下，想要一半的转速，推一半就够了。有些游戏的标准曲线让前半段很慢，后半段突然加速。可以测出游戏实际响应，让软件反向补偿。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看示例同时补偿两种输入。只调实体摇杆时，单独打开「应用到右摇杆」。"><img loading="lazy" decoding="async" src="images/compensate.png" width="2020" height="714" alt="示例同时补偿两种输入。只调实体摇杆时，单独打开「应用到右摇杆」。"></button><figcaption>示例同时补偿两种输入。只调实体摇杆时，单独打开「应用到右摇杆」。</figcaption></figure>
+<table><tr><th>想改善的输入</th><th>选择哪个开关</th></tr>
+<tr><td>体感或快速转向</td><td>「应用到体感」。只对虚拟右摇杆输出有效。</td></tr>
+<tr><td>手指推动实体右摇杆</td><td>「应用到右摇杆」。先应用个人手感曲线，再做游戏补偿。</td></tr>
+</table><ol><li><strong>先核对满杆</strong><p>选虚拟手柄输出，保存基础层并启动映射，点「游戏内曲线校准」。在游戏里对准固定参照物，先试 100%。满杆都不准时，先做上一节的转角校准。</p></li>
+<li><strong>依次试 10%、50%、90%</strong><p>往左或往右推住右摇杆。方向由你决定，速度由软件控制。等自动停转再松手，提前松开会中止。没转够按十字键左，转过头按右，回到原位按「刚刚好」。</p></li>
+<li><strong>先预览，满意再保存</strong><p>点「预览曲线」核对各档，再选「保存分段曲线」。只想验证就直接关闭。游戏里改了灵敏度或曲线，记得重新核对。</p></li>
+</ol><aside><b>什么时候可以跳过？</b><p>游戏本身能选线性且手感正常，就不必再补偿。鼠标输出和传感器直通也不受这两个开关影响。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 13 / 18</span></footer>
+</article>
+<article id="layers">
+<header><b><em>14</em>进阶玩法</b><span>专业 → 配置编辑 → ＋ 新建层</span></header>
+<h2>按住更稳，松手恢复</h2><p class="lead">跑图时想快速看四周，仔细观察远处时又想转慢一点。给已有配置加一层，只改这一项灵敏度就够了。</p>
+<div class="content"><div class="pair" style="--pair:1.05fr 1fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看例子里的「开镜层」用 L2 启用。"><img loading="lazy" decoding="async" src="images/newlayer.png" width="1120" height="1057" alt="例子里的「开镜层」用 L2 启用。"></button><figcaption>例子里的「开镜层」用 L2 启用。</figcaption></figure>
+</div><div><ol><li><strong>先调基础层</strong><p>例如体感灵敏度为 2×。要比较按下前后的速度，可先用「始终开启」。需要游戏同时开镜，就在基础层配好开镜键。</p></li>
+<li><strong>新建「开镜层」</strong><p>选「按住按键启用」，监听 L2 / LT，点「创建并编辑」。进入这个层，把体感灵敏度改成 1×。</p></li>
+<li><strong>保存后按住试一试</strong><p>同样转动手腕，按住时转动幅度变小，松开就恢复。编辑器里点选某层只切换编辑对象。</p></li>
+</ol></div></div><h3>想换整套键位？用「自动切换」</h3><figure style="max-width:83%"><button class="zoom" aria-label="放大查看先选对应游戏，再给光标显示、隐藏或快捷键设置规则。"><img loading="lazy" decoding="async" src="images/autos.png" width="1934" height="761" alt="先选对应游戏，再给光标显示、隐藏或快捷键设置规则。"></button><figcaption>先选对应游戏，再给光标显示、隐藏或快捷键设置规则。</figcaption></figure>
+<p>临时改变几个参数用层。菜单和探索需要两套键位时，复制一份配置，分别命名为「菜单」「探索」。在「自动切换」里启用光标自动切换，显示时选菜单，隐藏时选恢复切换前的配置。游戏使用自绘光标时，可改用「添加切换规则」。</p><p class="minor">点「管理层」能查看覆盖了哪些参数，并恢复继承。示例的 2× 和 1× 用来对比差异，可以换成自己习惯的数值。</p></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 14 / 18</span></footer>
+</article>
+<article id="dualsense">
+<header><b><em>15</em>进阶玩法</b><span>专业 → 配置编辑 → 震动与灯光</span></header>
+<h2>无线玩 DualSense，先看这三项</h2><p class="lead">在「快速上手」选「DualSense 原生体验」，或选已有的「DualSense 直通」配置。确认右上方输出方式为「虚拟 DualSense（PS5）」。</p>
+<div class="content"><figure style="max-width:100%"><button class="zoom" aria-label="放大查看实体 DualSense 用「DualSense 原生反馈」。下方的 APEX 6 Pro 选项给另一种手柄使用。"><img loading="lazy" decoding="async" src="images/native.png" width="2023" height="826" alt="实体 DualSense 用「DualSense 原生反馈」。下方的 APEX 6 Pro 选项给另一种手柄使用。"></button><figcaption>实体 DualSense 用「DualSense 原生反馈」。下方的 APEX 6 Pro 选项给另一种手柄使用。</figcaption></figure>
+<ol><li><strong>震动与灯光 → DualSense 原生反馈</strong><p>打开后，软件会把游戏发出的震动、触觉、自适应扳机和扬声器音效转给实体手柄。蓝牙也可使用。实际效果取决于游戏、连接状态和手柄固件。</p></li>
+<li><strong>触控 → 触摸板透传</strong><p>想让游戏读取触点与按下，就开启透传。此时触摸板鼠标与滑动手势暂停。若想把触摸板当鼠标，先关闭透传。</p></li>
+<li><strong>体感 → 体感输出</strong><p>游戏原生读取体感时选「DualSense 传感器直通」。游戏只用右摇杆控制视角时，可改成「虚拟手柄右摇杆」，保留原生反馈。</p></li>
+</ol><aside><b>用的是飞智八爪鱼 6 Pro？</b><p>在虚拟 DualSense 输出下选「APEX 6 Pro 音圈触觉（实验性）」，可用配套接收器或有线连接。它转发握把触觉，手感会随硬件变化。若遇到 0xa1 超时，先关闭飞智空间站网页和 xHaptics Engine，再重新启动映射。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 15 / 18</span></footer>
+</article>
+<article id="share">
+<header><b><em>16</em>分享与排查</b><span>配置编辑 → 游戏动作 → 分享分布图</span></header>
+<h2>给朋友看图，还是让他直接用？</h2><p class="lead">朋友问“跳跃在哪个键”，发一张图就够了。想让他连灵敏度、摇杆手感和配置层一起拿到，发配置文件或配置码。</p>
+<div class="content"><figure style="max-width:86%"><button class="zoom" aria-label="放大查看分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。"><img loading="lazy" decoding="async" src="images/poster.png" width="2135" height="1208" alt="分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。"></button><figcaption>分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。</figcaption></figure>
+<div class="pair" style="--pair:1fr 3.15fr"><div><figure style="max-width:82%"><button class="zoom" aria-label="放大查看当前配置旁的「…」"><img loading="lazy" decoding="async" src="images/menu.png" width="169" height="215" alt="当前配置旁的「…」"></button><figcaption>当前配置旁的「…」</figcaption></figure>
+</div><div><h3>发一份，还是发整个游戏？</h3><p><b>单份</b>　点「当前配置」旁的「…」，选「分享配置」，设置有效期，点「生成分享码」再复制短码、链接或文案。持码人都能下载。也可以复制离线码或导出 .msconfig 文件。建议先保存，避免把尚未完成的草稿一起发出去。</p><p><b>整组</b>　到「配置列表」选中一个游戏，点「导出整组配置」。想发短码，点游戏旁的「… → 分享整组配置」。在「我的分享」可重新复制或撤销。</p></div></div><div class="pair" style="--pair:1.12fr 1fr"><div><h3>收到以后怎么用？</h3><p>把文件直接拖进主窗口，或点「配置列表 → 导入配置」。收到短码、链接、整段文案或旧版配置码就选「粘贴并预览」。滤波器请先启用滤波实验室，确认源码后只存入库。确认后导入，先核对输出方式和游戏键位。</p></div><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看粘贴分享码或文案，先预览再导入。"><img loading="lazy" decoding="async" src="images/import.png" width="640" height="332" alt="粘贴分享码或文案，先预览再导入。"></button><figcaption>粘贴分享码或文案，先预览再导入。</figcaption></figure>
+</div></div></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 16 / 18</span></footer>
+</article>
+<article id="plugins">
+<header><b><em>17</em>分享与排查</b><span>系统设置 → 插件</span></header>
+<h2>不进游戏，也能比较两套手感</h2><p class="lead">想知道哪种灵敏度更适合自己？先保存两个只差一项参数的副本，到体感训练场里做同一组练习。</p>
+<div class="content"><figure style="max-width:87%"><button class="zoom" aria-label="放大查看插件按需安装。已下载插件文件可选「从文件安装」，也可以直接在线安装。"><img loading="lazy" decoding="async" src="images/plugins.png" width="1929" height="1299" alt="插件按需安装。已下载插件文件可选「从文件安装」，也可以直接在线安装。"></button><figcaption>插件按需安装。已下载插件文件可选「从文件安装」，也可以直接在线安装。</figcaption></figure>
+<h3>给自己安排一次小对比</h3><p>安装「体感训练场」，用同一只手柄、同一种输入和同一个项目，各练三轮。定位练习看能否一次停准，跟踪练习看能否平稳跟上。比较三轮里居中的成绩，也记下哪种手感更放松。</p><h3>要把按键录进视频？</h3><p>安装「悬浮显示与 OBS」。自己校对映射时用「仅桌面」，选「手柄和键鼠」对照输入输出。只想让观众看到，选「仅 OBS」，复制地址，在 OBS 添加「浏览器」来源并粘贴地址。</p><aside><b>需要检查硬件时</b><p>用「手柄实验室」查看摇杆精度、陀螺仪采样或震动反馈。日常确认按钮是否按下，直接看「设备输入」就够了。</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 17 / 18</span></footer>
+</article>
+<article id="troubleshooting">
+<header><b><em>18</em>分享与排查</b><span>设备输入 → 配置编辑 → 系统设置</span></header>
+<h2>从哪里开始排查？</h2><p class="lead">先按 F12 停止映射，再按下面的顺序检查。改完一处就重试，方便判断是哪一步起了作用。</p>
+<div class="content"><div class="flow"><strong>实体手柄</strong><span>→</span><strong>输入预览</strong><span>→</span><strong>当前配置</strong><span>→</span><strong>游戏响应</strong></div><table><tr><th>现象</th><th>先这样做</th></tr>
+<tr><td>左上角没出现手柄</td><td>在「设备输入」点「重新检测」。确认 Windows 已连接设备。多个接口时，逐个按键，选图上会亮的实体接口。</td></tr>
+<tr><td>按键亮，体感没反应</td><td>看接口是否标明「体感可用」。再查体感开关和开启按键。选了传感器直通时，游戏还要支持读取体感。</td></tr>
+<tr><td>启动映射按钮被拦住</td><td>看顶部提示。待绑定动作要补齐或移除。组件没就绪，到「系统设置 → 组件管理」重新检测，依提示补齐或修复。</td></tr>
+<tr><td>菜单一次跳两格</td><td>检查游戏是否同时收到实体和虚拟手柄，退出其他重复映射工具。检查手柄隐藏驱动及所选实体设备，别把虚拟输出当成隐藏目标。</td></tr>
+<tr><td>按键生效，动作却不对</td><td>核对游戏自己的键位。切到专业模式，在「按键映射 → 实时映射状态」看触发动作，检查是否切到了其他配置或层。</td></tr>
+<tr><td>想退回之前的手感</td><td>先保存当前副本。顶部「配置历史」可查看旧版本，确认名称和变更后再恢复。</td></tr>
+</table><div class="pair" style="--pair:1fr 1fr"><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看系统设置 → 更新诊断 → 导出诊断"><img loading="lazy" decoding="async" src="images/diag.png" width="809" height="284" alt="系统设置 → 更新诊断 → 导出诊断"></button><figcaption>系统设置 → 更新诊断 → 导出诊断</figcaption></figure>
+</div><div><h3>仍然卡顿或断触？</h3><p>复现后尽快导出诊断。附上版本、手柄型号、连接方式、输出类型和触发问题的动作。发送前先检查文件中的设备和路径信息。</p></div></div><aside><b>反馈示例</b><p>“v0.22.0，DualSense 蓝牙，键鼠输出。按住 L2 缓慢向右转时画面一跳一跳，松开后恢复。普通按键正常。”</p></aside></div>
+<footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 18 / 18</span></footer>
+</article></main>
+<dialog aria-label="放大截图"><button type="button" autofocus>关闭　×</button><section></section></dialog>
+</body></html>

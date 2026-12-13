@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
+import { GuideContext } from './studio/GuideLink';
 import { StudioShell, type StudioPage } from './studio/StudioShell';
 import { isSimpleGameTab, isSimpleSettingSection, isSimpleStudioPage, readUiMode, writeUiMode, type UiMode } from './studio/ui-mode';
 import { StudioAlert } from './studio/StudioAlert';
@@ -20,6 +21,8 @@ import type { Capture, CaptureKind } from './studio/ActionMappings';
 import type { GameTab } from './studio/game-tabs';
 import { DeviceCalibration } from './studio/DeviceCalibration';
 import { ProfileLibrary } from './studio/ProfileLibrary';
+import {CloudDialog,type ShareTarget} from './studio/CloudDialog';
+import {addSharedFilter} from './cloud-share';
 import { ProfileShareDialog } from './studio/ProfileShareDialog';
 import type { CommunityProfile, SharedSource } from './profile-sharing';
 import { SystemPage, type ComponentAction } from './studio/SystemPage';
@@ -32,7 +35,8 @@ import { ScopedSwitchSettings } from './studio/SwitchSettings';
 import { GameDestination } from './studio/GameGroups';
 import { allGamesValue, gameOf, importDestination, newGameValue, noGames } from './game-library';
 import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame} from './types';
-import { Dialog } from './studio/Controls';
+import { Dialog,gamepadNames } from './studio/Controls';
+import {isSensorOutput,sensorOutputLabel} from './sensor-passthrough';
 import {gamepadControlLabel,maxGamepadBindings,virtualGamepadControls} from './studio/GamepadBindingEditor';
 import {controllerConnectionHint} from './controller-discovery';
 import {controllerModel} from './studio/controller-layout';
@@ -178,6 +182,8 @@ export default function App() {
   const [failedApplyId, setFailedApplyId] = useState<string | null>(null);
   const [importingJsm,setImportingJsm]=useState(false);
   const [libraryView, setLibraryView] = useState<'local' | 'community'>('local');
+  const [outgoing,setOutgoing]=useState<ShareTarget>();
+  const [filterRevision,refreshFilters]=useState(0);
   const [sharedImport, setSharedImport] = useState<{community?: CommunityProfile; gameId:string} | null>(null);
   const [gamepadPreference,setGamepadPreference]=useState(()=>localStorage.getItem('motion-studio-gamepad-ui')!=='off');
   const [windowFocused,setWindowFocused]=useState(document.hasFocus());
@@ -1195,6 +1201,28 @@ export default function App() {
     return save({ title: t('导出配置'), defaultPath, filters: [{ name: t('Motion Studio 配置'), extensions: ['msconfig'] }] });
   }
 
+  function openProfileShare(entry:Entry){
+    const group=gameOf(games,entry.id);
+    const gameName=group?.name??null;
+    const profile=entry.profile;
+    const output=profile.gyro.output;
+    const mode=profile.gyro.enabled?t(isSensorOutput(output)?sensorOutputLabel(output):output==='mouse'?'鼠标瞄准':'右摇杆瞄准'):t(gamepadNames[profile.virtual_gamepad]);
+    const layers=t('配置层')+' × '+(1+(profile.layers?.length??0));
+    setOutgoing({kind:'profile',group:group?gameTarget(group):undefined,title:[gameName,profile.name,mode,layers].filter(Boolean).join(' · '),
+      encode:async()=>{
+        if(hasUnboundActions(profile))throw Error(t('请先给待绑定的动作设置手柄输入。'));
+        return invoke<string>('copy_profile_code',{profile,gameName,encodeOnly:true});
+      },offline:mode=>shareProfile(entry,mode)});
+  }
+  function gameTarget(game:LibraryGame):Extract<ShareTarget,{title:string}>{
+    const edited=dirty&&draft&&game.profile_ids.includes(draft.id)?draft:null;
+    return {kind:'game',title:game.name+' · '+t('包含 {0} 份配置').replace('{0}',String(game.profile_ids.length)),
+      encode:async()=>{
+        if(edited&&hasUnboundActions(edited.profile))throw Error(t('请先给待绑定的动作设置手柄输入。'));
+        return invoke<string>('copy_game_code',{gameId:game.id,draft:edited,encodeOnly:true});
+      },offline:mode=>shareGame(game,mode)};
+  }
+
   async function shareProfile(entry: Entry, target: 'file' | 'clipboard') {
     if (hasUnboundActions(entry.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
     const path = target === 'file' ? await chooseConfigPath(entry.profile.name) : null;
@@ -1613,6 +1641,7 @@ export default function App() {
   const filterStatus = status?.profile_id === profileId ? status?.motion?.filters : undefined;
 
   return <PadInputCaptureContext.Provider value={padCapture}>
+    <GuideContext.Provider value={topic=>openLocation('guide:'+topic)}>
     <StudioShell userPins={users.items.filter(i=>i.pinned&&i.enabled).map(i=>i.manifest)} activeUser={currentUser?.manifest.id} openUser={openUser} pinned={pluginManager.pinned} studioKeys={studioKeys} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
       faulted={faulted}
       layerControls={draft&&<DraftHistory key={draft.id} entry={draft} saved={saved} blocked={locked||captureActive||measuring||!!batch||!!editor||!!bindingWindowId} edit={setDraft}/>}
@@ -1647,7 +1676,7 @@ export default function App() {
       onNewProfile={gameId => openCreate(gameId ?? (editingGameId || ''))}
       onRenameCurrent={draft ? name => void renameProfileEntry(draft, name) : undefined}
       onDuplicateCurrent={draft ? name => duplicateProfile(draft, name) : undefined}
-      onCopyCurrentCode={draft ? () => void run(() => shareProfile(draft, 'clipboard')) : undefined}
+      onCopyCurrentCode={draft ? () => openProfileShare(draft) : undefined}
       onExportCurrent={draft ? () => void run(() => shareProfile(draft, 'file')) : undefined}
       onImportConfig={gameId => setSharedImport({gameId: gameId ?? editingGameId})}
       onGuide={openGuide} onHelp={() => setHelp(true)}
@@ -1680,8 +1709,12 @@ export default function App() {
       {page==='integration'&&<SystemIntegration blocked={updateBlocked} update={studioUpdate} />}
       {!currentUser&&(page==='plugins'||(isPlugin(page)&&!plugin))&&<PluginsPage manager={pluginManager} open={navigate} users={users} openUser={openUser}/>}
       {currentUser&&<Suspense fallback={null}><PluginView key={currentUser.manifest.id} item={currentUser} manager={users}/></Suspense>}
+      {page==='filters'&&plugin&&<div style={{display:'flex',gap:8,justifyContent:'flex-end',marginBottom:12}}>
+        <button type="button" className="secondary-btn" onClick={()=>setSharedImport({gameId:editingGameId})}>导入分享码</button>
+        <button type="button" className="secondary-btn" onClick={()=>setOutgoing({kind:'filter'})}>分享滤波器</button>
+      </div>}
       {page==='filters'&&plugin&&<PluginRuntime key={plugin.sha256} id="filters" hash={plugin.sha256} manage={()=>navigate('plugins')}>
-        {FilterLab=>draft&&profile?<FilterLab key={draft.id+':'+editingLayer} profile={profile} update={update} statuses={filterStatus}
+        {FilterLab=>draft&&profile?<FilterLab key={draft.id+':'+editingLayer+':'+filterRevision} profile={profile} update={update} statuses={filterStatus}
           running={status?.profile_id===draft.id&&['running','observing'].includes(status.state)}
           onReset={()=>motionAction('reset_filters')} layer={draft.profile.layers?.find(l=>l.id===editingLayer)?.name}
           back={()=>navigate('games','motion')}/>:<p>请先选择配置</p>}
@@ -1738,14 +1771,14 @@ export default function App() {
           onSaveSensor={calibration=>void run(async()=>{await invoke('save_sensor_calibration',{devicePath,calibration});await refresh();},'设备校准已保存')}/>}
         onStop={stop} onScan={() => void scanDevices().catch(error=>notify(String(error),true))} onSettings={() => navigate('components')} />
       </Suspense>}
-      {page === 'profiles' && workspace && <ProfileLibrary entries={entries} selected={draft} activeId={active ? runningProfile : null}
+      {page === 'profiles' && workspace && <ProfileLibrary onShares={()=>setOutgoing({kind:'history'})} entries={entries} selected={draft} activeId={active ? runningProfile : null}
         games={games} browse={browseId} onBrowse={setLibraryGame} onEdit={editGame} onDuplicate={duplicateProfile}
         blocked={locked} dirty={dirty} view={libraryView} onView={setLibraryView}
         onChooseCommunity={community => setSharedImport({community,gameId:libraryDestination})} onImport={() => setSharedImport({gameId:libraryDestination})}
         onContribute={() => openLocation('community')}
-        onCopyCode={entry => void run(() => shareProfile(entry, 'clipboard'))}
+        onCopyCode={openProfileShare}
         onExport={entry => void run(() => shareProfile(entry, 'file'))}
-        onCopyGame={game => void run(() => shareGame(game, 'clipboard'))}
+        onCopyGame={game=>setOutgoing(gameTarget(game))}
         onExportGame={game => void run(() => shareGame(game, 'file'))}
         onOpenProfile={entry => selectProfile(entry, true)} onRenameEntry={renameProfileEntry}
         onCreate={() => openCreate(libraryDestination)}
@@ -1791,6 +1824,7 @@ export default function App() {
         onRestore={() => void run(async () => { await invoke('restore_backup', { id: 'settings' }); await refresh(); }, '已恢复设置备份')}
         onDiagnostics={() => void run(exportDiagnostics)} onDevices={() => navigate('controllerStatus')} />}
     </StudioShell>
+    </GuideContext.Provider>
 
     {wizardOpen&&setupStep!==2&&<FirstRun key={setupStep} step={setupStep} devices={setupDevices} device={setupDevice}
       connectionHint={controllerConnectionHint(snapshot?.devices)}
@@ -1823,7 +1857,10 @@ export default function App() {
       <strong>松开以预览配置</strong>
       <span>确认导入后才会添加到本地</span>
     </div>}
-    {sharedImport && <ProfileShareDialog incomingFile={incomingFile} onClaimFile={configFiles.claim} games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
+    {outgoing&&<CloudDialog target={outgoing} filters={filterLabEnabled} close={()=>setOutgoing(undefined)}/>}
+    {sharedImport && <ProfileShareDialog onImportFilter={filterLabEnabled?async f=>{
+      await addSharedFilter(f);refreshFilters(n=>n+1);notify('已存入滤波器库，尚未启用。');
+    }:undefined} incomingFile={incomingFile} onClaimFile={configFiles.claim} games={games} initialGame={sharedImport.gameId} community={sharedImport.community} onClose={() => setSharedImport(null)}
       onImport={importSharedProfile} onImportGame={importSharedGame}/>}
     {hidePicker&&<Dialog title="选择要隐藏的实体手柄" onClose={()=>{if(!busy)setHidePicker(null);}}
       actions={<>

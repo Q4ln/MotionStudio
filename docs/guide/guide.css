@@ -1,0 +1,48 @@
+@media screen {
+  :root { scroll-padding-top: 78px; }
+  .guide-tools {
+    display:flex; align-items:center; gap:18px; position:sticky; top:0; z-index:5;
+    margin:0 auto 14px; max-width:1010px; padding:10px 15px;
+    background:#fff; border:1px solid var(--edge); border-radius:14px;
+    box-shadow:0 4px 18px #143b2914;
+  }
+  .guide-tools a,.copy-section { color:var(--green); font-size:14px; font-weight:600; white-space:nowrap; text-decoration:none; }
+  .guide-tools a:hover,.copy-section:hover { text-decoration:underline; }
+  .contents { display:none; }
+  .search { position:relative; flex:1; min-width:0; }
+  .search input {
+    display:block; width:100%; height:38px; border-radius:9px; padding:0 13px;
+    cursor:text; color:var(--ink); background:#f4f8f6; border:1px solid var(--edge); outline-color:var(--green);
+  }
+  .sr { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  #matches {
+    position:absolute; inset:calc(100% + 9px) 0 auto; max-height:55vh; overflow:auto; overscroll-behavior:contain;
+    padding:10px; background:white; box-shadow:0 10px 36px #143b2936; border:1px solid var(--edge); border-radius:13px;
+  }
+  #matches a { display:flex; gap:4px 20px; flex-wrap:wrap; white-space:normal; padding:10px 13px; align-items:center; border-radius:8px; }
+  #matches span { font-size:14px; font-weight:400; color:var(--dim); }
+  #matches a:hover,#matches a:focus-visible { background:var(--light); text-decoration:none; }
+  article:not(#cover) header { flex-wrap:wrap; justify-content:flex-start; }
+  article:not(#cover) header span { text-align:left; }
+  .copy-section {
+    margin-left:auto; font-size:13px; padding:5px 10px; border:1px solid var(--edge); background:var(--light); border-radius:7px;
+  }
+  .share-status { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:7; background:var(--ink); color:white; border-radius:9px; padding:10px 18px; }
+  @media (max-width:990px) {
+    .contents {display:block}
+    .search {position:static}
+    .guide-tools {gap:10px;padding:9px 10px}
+    .guide-tools a {font-size:13px}
+    .guide-tools input {font-size:14px;padding-inline:8px}
+    article:not(#cover) header span {order:3;flex-basis:100%}
+  }
+  @media (max-width:420px) {
+    .guide-tools {flex-wrap:wrap;gap:7px 16px}
+    .guide-tools .pdf {margin-left:auto}
+    .search {order:5;flex-basis:100%}
+    :root {scroll-padding-top:102px}
+  }
+}
+@media print {
+  .guide-tools,.copy-section,.share-status {display:none!important}
+}

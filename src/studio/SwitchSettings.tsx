@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import { chordParts, targetFrom, targetValue, type Entry, type GameEdit, type GameSwitching, type Settings, type Shortcut, type ShortcutRule, type Status, type Target } from '../types';
 import {gameOf} from '../game-library';
 import {StudioIcon} from './StudioIcon';
@@ -59,7 +60,7 @@ export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
     <section className={styles.panel}>
       <div className={styles.heading}>
         <div>
-          <h4>按游戏配置自动切换</h4>
+          <h4>按游戏配置自动切换 <GuideLink topic="layers"/></h4>
           <p>自动切换规则属于各自的游戏：在同一个游戏的多套配置（如战斗 / 菜单 / 载具）之间切换。</p>
         </div>
         {runningProfileId && (

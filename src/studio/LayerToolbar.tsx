@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import {useContext, useMemo, useState} from 'react';
 import type {Profile, ProfileLayer, Status} from '../types';
 import {chordParts} from '../types';
@@ -108,6 +109,7 @@ export function LayerToolbar(props: Props) {
           )}
         </div>
         <div className={styles.barActions}>
+          <GuideLink topic="layers" label="配置层教程" compact/>
           {active && layers.length > 0 && (
             <span className={styles.active} role="status">
               运行：

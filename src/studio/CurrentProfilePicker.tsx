@@ -309,7 +309,7 @@ export function CurrentProfilePicker({
                 onCopyCurrentCode();
               }}
             >
-              复制配置码
+              分享配置
             </button>
           )}
           <div className={styles.menuDivider} />

@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import {useMemo, useState} from 'react';
 import type {Entry, GameEdit, LibraryGame} from '../types';
 import {allGamesValue, gameOf, groupProfiles, newGameValue} from '../game-library';
@@ -33,6 +34,7 @@ export function ProfileLibrary({
   onView,
   onChooseCommunity,
   onContribute,
+  onShares,
   onCopyCode,
   onCopyGame,
   onExportGame,
@@ -60,6 +62,7 @@ export function ProfileLibrary({
   onView: (view: 'local' | 'community') => void;
   onChooseCommunity: (entry: CommunityProfile) => void;
   onContribute: () => void;
+  onShares:()=>void;
   onCopyCode: (entry: Entry) => void;
   onCopyGame: (game: LibraryGame) => void;
   onExportGame: (game: LibraryGame) => void;
@@ -125,6 +128,8 @@ export function ProfileLibrary({
         <button type="button" className="secondary-btn" disabled={blocked} onClick={onImport}>
           导入配置
         </button>
+        <button type="button" className="secondary-btn" disabled={blocked} onClick={onShares}>我的分享</button>
+        <GuideLink topic="share" label="分享教程"/>
         {view === 'local' && entries.length > 1 && (
           <button
             type="button"
@@ -194,7 +199,7 @@ export function ProfileLibrary({
                     </summary>
                     <div className={styles.operationMenu} onClick={e => e.currentTarget.closest('details')?.removeAttribute('open')}>
                       <button type="button" disabled={blocked || !game.profile_ids.length} onClick={() => onCopyGame(game)}>
-                        复制整组配置码
+                        分享整组配置
                       </button>
                       <button type="button" disabled={blocked} onClick={() => open({kind: 'renameGame', game})}>
                         重命名游戏
@@ -373,7 +378,7 @@ export function ProfileLibrary({
                               导出配置
                             </button>
                             <button type="button" disabled={blocked} onClick={() => onCopyCode(liveEntry)}>
-                              复制配置码
+                              分享配置
                             </button>
                             <button type="button" disabled={blocked} onClick={() => open({kind: 'move', ids: [entry.id]})}>
                               移至游戏

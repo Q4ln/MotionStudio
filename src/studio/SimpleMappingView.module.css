@@ -6,6 +6,10 @@
   min-width: 0;
 }
 
+.stage, .inspector, .overviewList, .detail, .quickList {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .stage {
   display: grid;
   gap: 12px;
@@ -410,6 +414,7 @@
 }
 
 .customBlock {
+  min-width: 0;
   padding-top: 12px;
   border-top: 1px solid var(--panel-border);
 }
@@ -422,6 +427,9 @@
 }
 
 .quickItem {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -444,15 +452,14 @@
 .quickControl {
   color: var(--text-mid);
   font-weight: 550;
-  flex-shrink: 0;
+  flex: none;
+  max-width: 32%;
 }
 
 .quickName {
   color: var(--text-strong);
   font-weight: 550;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .quickArrow {
@@ -462,12 +469,18 @@
 }
 
 .quickItem kbd {
+  min-width: 0;
+  max-width: 48%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding: 2px 7px;
   border: 1px solid var(--panel-border);
   border-radius: 5px;
   background: var(--bg-1);
   color: var(--text-strong);
-  font: 600 12px/1.4 inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
 .directEditor {
@@ -580,6 +593,9 @@
 }
 
 .pendingChip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -607,6 +623,8 @@
 }
 
 .pendingChip kbd {
+  min-width: 0;
+  white-space: normal;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--bg-2);
@@ -730,7 +748,7 @@
   color: var(--accent);
 }
 
-@media (max-width: 880px) {
+@container profile (max-width: 780px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }

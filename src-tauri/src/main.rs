@@ -18,6 +18,7 @@ mod quick;
 mod personal;
 mod practice;
 mod profile_share;
+mod cloud_share;
 mod runtime;
 mod distribution;
 mod integration;
@@ -1026,6 +1027,18 @@ async fn open_location(state: State<'_, AppState>, kind: String) -> Result<(), S
             open::that("https://github.com/hotuns/MotionStudio/tree/main/community-configs")
                 .map_err(text)
         }
+        value if value.starts_with("guide:") => {
+            // Only a chapter fragment can come from the renderer, never the destination.
+            let topic = &value["guide:".len()..];
+            if topic.is_empty() || topic.len() > 48
+                || !topic.bytes().all(|c| c.is_ascii_lowercase() || c == b'-')
+            {
+                return Err("未知位置".into());
+            }
+            let root = include_str!("../sealos-release-url.txt").trim()
+                .strip_suffix("/releases").ok_or("未知位置")?;
+            open::that(format!("{root}/index.html#guide/{topic}")).map_err(text)
+        }
         "releases" => open::that("https://github.com/hotuns/MotionStudio/releases").map_err(text),
         "usbip" => open::that("https://github.com/vadimgrn/usbip-win2#readme").map_err(text),
         "hidhide" | "gamepads" => components::open_tool(&kind),
@@ -1224,6 +1237,7 @@ fn main() {
             snapshot,
             save_profile,
             create_profile,
+            cloud_share::cloud_share,
             profile_share::copy_profile_code,
             profile_share::copy_community_code,
             profile_share::read_profile_code,

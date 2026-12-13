@@ -2,7 +2,7 @@ name: Publish Sealos website and redirect GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['website/**', 'scripts/publish-website.mjs', '.github/pages-redirect/**', '.github/workflows/pages.yml']
+    paths: ['website/**', 'docs/guide/**', 'output/pdf/MotionStudio-Guide-zh-CN.pdf', 'scripts/publish-website.mjs', '.github/pages-redirect/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read

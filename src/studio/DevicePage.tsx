@@ -1,3 +1,4 @@
+import {GuideLink} from './GuideLink';
 import {CopyAI,diagnosis} from './AIHelp';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDeviceStatus } from './use-device-status';
@@ -62,6 +63,7 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
           </select>
         </label>
         <div className={styles.connectionActions}>
+          <GuideLink topic="connect" label="连接教程"/>
           {active
             ? <button type="button" className={mapping ? 'danger-btn' : 'secondary-btn'} disabled={busy} onClick={onStop}>
               <StudioIcon name="stop" size={16} />{stopLabel}

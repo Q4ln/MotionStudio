@@ -1,3 +1,5 @@
+import {cloud,extractCode,isCloudCode} from '../cloud-share';
+import {parseFilter,type FilterPackage} from './filter-package';
 import {useEffect, useState} from 'react';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
 import {invoke} from '@tauri-apps/api/core';
@@ -15,6 +17,7 @@ import gameStyles from './GameGroups.module.css';
 
 type Lookup = {path: string} | {code: string} | {kind: 'legacy'; content: string} | {entry: CommunityProfile};
 type Result =
+  | {kind:'filter';filter:FilterPackage}
   | {kind: 'profile'; source: SharedSource; preview: SharedPreview; entry?: CommunityProfile}
   | {kind: 'game'; code: string; preview: SharedGamePreview};
 
@@ -22,6 +25,13 @@ async function inspect(lookup: Lookup, signal: AbortSignal): Promise<Result> {
   if ('path' in lookup) {
     lookup = await readStudioConfig(lookup.path);
     signal.throwIfAborted();
+  }
+  if('code' in lookup&&isCloudCode(lookup.code)){
+    const data=await cloud<string>('get',{code:lookup.code});
+    signal.throwIfAborted();
+    if(data.startsWith('{'))return {kind:'filter',filter:parseFilter(JSON.parse(data))};
+    if(!data.startsWith('MS1.')&&!data.startsWith(gameCodePrefix))throw Error('分享数据格式无效。');
+    lookup={code:data};
   }
   if ('code' in lookup && lookup.code.startsWith(gameCodePrefix)) {
     const preview = await invoke<SharedGamePreview>('preview_shared_game', {code: lookup.code});
@@ -79,7 +89,8 @@ function ProfilePreview({profile}: {profile: Profile}) {
   </>;
 }
 
-export function ProfileShareDialog({community, incomingFile, onClaimFile, onClose, onImport, onImportGame, games, initialGame}: {
+export function ProfileShareDialog({onImportFilter, community, incomingFile, onClaimFile, onClose, onImport, onImportGame, games, initialGame}: {
+  onImportFilter?:(filter:FilterPackage)=>Promise<void>;
   community?: CommunityProfile;
   incomingFile?: string;
   onClaimFile: (file: string) => void;
@@ -129,8 +140,9 @@ export function ProfileShareDialog({community, incomingFile, onClaimFile, onClos
   }, [incomingFile, community, processing, result, lookup, code, onClaimFile]);
 
   function startLookup(value: string) {
-    const trimmed = value.trim();
-    if (!trimmed.startsWith('MS1.') && !trimmed.startsWith(gameCodePrefix) && !(communityProfilesEnabled && /^MS-[a-f0-9]{8}$/i.test(trimmed))) {
+    let trimmed:string;
+    try{trimmed=extractCode(value)}catch(e){setError(String(e));return}
+    if (!isCloudCode(trimmed) && !trimmed.startsWith('MS1.') && !trimmed.startsWith(gameCodePrefix) && !(communityProfilesEnabled && /^MS-[a-f0-9]{8}$/i.test(trimmed))) {
       setError('请输入有效的配置码');
       return;
     }
@@ -182,7 +194,11 @@ export function ProfileShareDialog({community, incomingFile, onClaimFile, onClos
     setOperation('save');
     setError('');
     try {
-      if (result.kind === 'game') await onImportGame(result.code, gameName);
+      if(result.kind==='filter'){
+        if(!onImportFilter)throw Error('请先安装并启用滤波实验室。');
+        await onImportFilter(result.filter);
+      }
+      else if (result.kind === 'game') await onImportGame(result.code, gameName);
       else await onImport(result.source, game, gameName);
       onClose();
     } catch (error) {
@@ -203,15 +219,15 @@ export function ProfileShareDialog({community, incomingFile, onClaimFile, onClos
   }
 
   const close = () => { if (operation !== 'save') onClose(); };
-  return <Dialog title={result?.kind === 'game' ? '预览整组配置' : community || result ? '预览配置' : '导入配置'} onClose={close} onSubmit={() => void submit()} error={error}
-    description={result ? '导入后可在「配置列表」中编辑和启用，不会覆盖现有配置。' :
-      community ? undefined : communityProfilesEnabled ? '粘贴朋友发来的单份或整组配置码，也可以直接输社区短码。' : '选择或拖入 .msconfig 文件，也可以粘贴单份或整组配置码。'}
+  return <Dialog title={result?.kind==='filter'?'预览滤波器':result?.kind === 'game' ? '预览整组配置' : community || result ? '预览配置' : '导入配置'} onClose={close} onSubmit={() => void submit()} error={error}
+    description={result?.kind==='filter'?'仅存入滤波器库，不会启用或修改当前配置。':result ? '导入后可在「配置列表」中编辑和启用，不会覆盖现有配置。' :
+      community ? undefined : communityProfilesEnabled ? '粘贴朋友发来的单份或整组配置码，也可以直接输社区短码。' : '粘贴分享码、链接或整段分享文案，也可以导入 .msconfig 文件和离线码。'}
     actions={<>
       <button type="button" className="secondary-btn" disabled={operation === 'save'} onClick={close}>取消</button>
       {result && !community && <button type="button" className="secondary-btn" disabled={processing}
         onClick={() => { setLookup(null); setResult(null); setCode(''); setError(''); }}>更换配置</button>}
-      {(community || result || !!code.trim()) && <button type="submit" className="primary-btn" disabled={processing || (needsName && !gameName.trim()) || duplicateGame}>
-        {result?.kind === 'game' ? '导入整组配置' : result ? '添加到本地' : community ? '重试' : '预览配置'}
+      {(community || result || !!code.trim()) && <button type="submit" className="primary-btn" disabled={processing || (result?.kind==='filter'&&!onImportFilter) || (needsName && !gameName.trim()) || duplicateGame}>
+        {result?.kind==='filter'?'存入滤波器库':result?.kind === 'game' ? '导入整组配置' : result ? '添加到本地' : community ? '重试' : '预览配置'}
       </button>}
     </>}>
     {!community && !result && <div className={styles.codeField}>
@@ -219,10 +235,10 @@ export function ProfileShareDialog({community, incomingFile, onClaimFile, onClos
         <button type="button" className="primary-btn" disabled={processing} onClick={() => void chooseFile()}>选择配置文件</button>
         <button type="button" className="secondary-btn" disabled={processing} onClick={() => void paste()}>粘贴并预览</button>
       </div>
-      <details>
-        <summary>输入配置码</summary>
+      <details open>
+        <summary>输入分享码或离线码</summary>
         <textarea aria-label="配置码" value={code} maxLength={maxShareCodeLength} spellCheck={false}
-          placeholder="MS1.… / MSG1.…" disabled={processing} onChange={event => { setCode(event.target.value); setError(''); }}/>
+          placeholder="MS-7K3P-9X2A / MS1.… / MSG1.…" disabled={processing} onChange={event => { setCode(event.target.value); setError(''); }}/>
       </details>
     </div>}
     {lookup && 'path' in lookup && <p className="studio-note" translate="no" style={{overflowWrap:'anywhere'}}>{lookup.path.split(/[\\/]/).pop()}</p>}
@@ -258,7 +274,12 @@ export function ProfileShareDialog({community, incomingFile, onClaimFile, onClos
       </div>}
       <ProfilePreview profile={result.preview.profile}/>
     </>}
-    {result && result.preview.custom_filters > 0 && <p className="studio-note">
+    {result?.kind==='filter'&&<>
+      <strong translate="no">{result.filter.name} · v{result.filter.version} · {result.filter.stage}</strong>
+      {!onImportFilter&&<p role="alert">请先安装并启用滤波实验室。</p>}
+      <pre translate="no" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:280,overflow:'auto'}}>{JSON.stringify(result.filter.params,null,2)}{'\n'}{result.filter.source}</pre>
+    </>}
+    {result && result.kind!=='filter' && result.preview.custom_filters > 0 && <p className="studio-note">
       这份配置带有自定义滤波脚本。为安全起见，导入后默认关闭，确认无误再手动开启。
     </p>}
   </Dialog>;

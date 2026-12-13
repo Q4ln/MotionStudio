@@ -1,6 +1,6 @@
 {
   "name": "motion-studio",
-  "version": "0.21.3",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "release:local": "node scripts/release-local.mjs",
     "release:both": "node scripts/release-local.mjs --sealos",
     "website:publish": "node scripts/publish-website.mjs",
+    "test:sharing": "node --test tests/cloud-service.test.mjs tests/cloud-share.test.mjs && cargo test --locked -p motion-studio -- cloud_share:: profile_share:: game_share::",
     "test:release": "node --test tests/release.test.mjs tests/portable.test.mjs tests/system-tabs.test.mjs tests/mapping-checks.test.mjs",
     "test:mapping": "node scripts/check-mapping.mjs",
     "test:plugins": "node scripts/build-plugins.mjs && node tests/plugin-signature.mjs && node --test tests/user-plugin.test.mjs tests/overlay-package.mjs tests/system-tabs.test.mjs tests/release.test.mjs tests/keymouse-overlay.test.mjs tests/ui-mode.test.mjs",

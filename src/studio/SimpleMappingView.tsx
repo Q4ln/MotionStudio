@@ -539,6 +539,7 @@ export function SimpleMappingView({
                       key={item.control}
                       type="button"
                       className={styles.quickItem}
+                      title={controlHints.get(item.control)}
                       disabled={locked}
                       onMouseEnter={() => setHovered(item.control)}
                       onMouseLeave={() => setHovered(current => (current === item.control ? null : current))}
