@@ -332,13 +332,22 @@ function ensureGamepadList(draft: Profile): GamepadBinding[] {
 }
 
 export function convertGamepadToAction(draft: Profile, gamepadIndex: number, overrides: Partial<Action> = {}): Action | null {
+  const action = takeGamepadBinding(draft, gamepadIndex, overrides);
+  if (action) {
+    sanitizeActionForSave(action, draft.virtual_gamepad, draft.layers);
+    draft.actions.push(action);
+  }
+  return action;
+}
+
+function takeGamepadBinding(draft: Profile, gamepadIndex: number, overrides: Partial<Action>): Action | null {
   const list = ensureGamepadList(draft);
   const current = list[gamepadIndex];
   if (!current) return null;
   list.splice(gamepadIndex, 1);
   const output = overrides.output ?? ('pad:' + current.output);
   const cycle = overrides.cycle ?? false;
-  const action: Action = {
+  return {
     name: overrides.name ?? autoActionName(output, draft.virtual_gamepad, draft.layers, cycle),
     input: current.input,
     output,
@@ -353,14 +362,86 @@ export function convertGamepadToAction(draft: Profile, gamepadIndex: number, ove
     threshold: current.threshold ?? 0.5,
     ...overrides,
   };
-  sanitizeActionForSave(action, draft.virtual_gamepad, draft.layers);
-  draft.actions.push(action);
-  return action;
+}
+
+type NewCommand = {kind: 'new'; input: string; trigger?: TriggerSettings['trigger']; trigger_ms?: number};
+
+function createDigitalAction(draft: Profile, ref: NewCommand, output: Pick<Action, 'name' | 'output' | 'cycle' | 'repeat_ms'>): Action {
+  // If replacing a default passthrough on this exact input when creating the first custom binding
+  if (draft.virtual_gamepad !== 'none' && chordParts(ref.input).length === 1 && (ref.trigger ?? 'down') === 'down') {
+    const list = ensureGamepadList(draft);
+    const passIdx = list.findIndex(
+      item =>
+        item.input === ref.input &&
+        item.output === ref.input &&
+        (item.trigger ?? 'down') === 'down' &&
+        !item.toggle &&
+        item.turbo_ms == null,
+    );
+    const preserveTrigger = passIdx >= 0 && isAnalogGamepadBinding(list[passIdx]) &&
+      chordParts(output.output).some(part => !!triggerOutput(part));
+    if (passIdx >= 0 && !preserveTrigger && !draft.actions.some(a => a.input === ref.input)) {
+      list.splice(passIdx, 1);
+    }
+  }
+  const trigger = ref.trigger ?? 'down';
+  return {
+    name: output.name,
+    input: ref.input,
+    output: output.output,
+    trigger,
+    trigger_ms: ref.trigger_ms ?? (trigger === 'on_press' || trigger === 'on_release' ? 50 : trigger === 'down' ? undefined : 250),
+    threshold: ref.input.includes('_stick_') ? 0.35 : 0.5,
+    cycle: output.cycle,
+    repeat_ms: output.repeat_ms ?? null,
+  };
+}
+
+type OutputCommandRef = CommandRef | NewCommand;
+
+// A game action is a profile row, not an output token. Consume an unassigned
+// row once. A second binding gets its own identity and independent output.
+export function applyGameAction(draft: Profile, ref: OutputCommandRef, sourceIndex: number) {
+  const source = draft.actions[sourceIndex];
+  if (!source?.output.trim() || source.output.includes('layer:') ||
+      (ref.kind === 'action' && ref.index === sourceIndex)) return;
+  const pending = !source.input.trim();
+  const output = {
+    name: source.name, output: source.output, cycle: !!source.cycle, repeat_ms: source.repeat_ms ?? null,
+  };
+  if (ref.kind === 'action') {
+    const current = draft.actions[ref.index];
+    if (!current) return;
+    Object.assign(current, output);
+    sanitizeActionForSave(current, draft.virtual_gamepad, draft.layers);
+    if (pending) {
+      if (!current.id && source.id) current.id = source.id;
+      draft.actions.splice(sourceIndex, 1);
+    }
+    return;
+  }
+
+  const binding = ref.kind === 'gamepad'
+    ? takeGamepadBinding(draft, ref.index, output)
+    : createDigitalAction(draft, ref, output);
+  if (!binding) return;
+  if (pending) {
+    // Keep the original row and ID (including layer references).
+    if (ref.kind === 'new' && (ref.trigger ?? 'down') === 'down') {
+      source.input = binding.input;
+    } else {
+      Object.assign(source, binding);
+    }
+    sanitizeActionForSave(source, draft.virtual_gamepad, draft.layers);
+  } else {
+    sanitizeActionForSave(binding, draft.virtual_gamepad, draft.layers);
+    draft.actions.push(binding);
+  }
 }
 
 export function applyOutputToCommand(
   draft: Profile,
-  ref: CommandRef | {kind: 'new'; input: string; trigger?: TriggerSettings['trigger']; trigger_ms?: number},
+  ref: OutputCommandRef,
   nextOutput: string,
   options: {cycle?: boolean; continuousAnalog?: boolean; repeat_ms?: number | null} = {},
 ) {
@@ -391,32 +472,10 @@ export function applyOutputToCommand(
       }
       return;
     }
-    // If replacing a default passthrough on this exact input when creating the first custom binding
-    if (virtual && chordParts(ref.input).length === 1 && (ref.trigger ?? 'down') === 'down') {
-      const list = ensureGamepadList(draft);
-      const passIdx = list.findIndex(
-        item =>
-          item.input === ref.input &&
-          item.output === ref.input &&
-          (item.trigger ?? 'down') === 'down' &&
-          !item.toggle &&
-          item.turbo_ms == null,
-      );
-      if (passIdx >= 0 && !(hasTrigger && isAnalogGamepadBinding(list[passIdx])) && !draft.actions.some(a => a.input === ref.input)) {
-        list.splice(passIdx, 1);
-      }
-    }
-    const trigger = ref.trigger ?? 'down';
-    const action: Action = {
+    const action = createDigitalAction(draft, ref, {
       name: autoActionName(nextOutput, draft.virtual_gamepad, draft.layers, !!options.cycle),
-      input: ref.input,
-      output: nextOutput,
-      trigger,
-      trigger_ms: ref.trigger_ms ?? (trigger === 'on_press' || trigger === 'on_release' ? 50 : trigger === 'down' ? undefined : 250),
-      threshold: ref.input.includes('_stick_') ? 0.35 : 0.5,
-      cycle: options.cycle,
-      repeat_ms: options.repeat_ms ?? null,
-    };
+      output: nextOutput, cycle: options.cycle, repeat_ms: options.repeat_ms,
+    });
     sanitizeActionForSave(action, draft.virtual_gamepad, draft.layers);
     draft.actions.push(action);
     return;

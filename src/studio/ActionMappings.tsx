@@ -22,6 +22,7 @@ export type CaptureKind = 'key' | 'pad';
 export type Capture = {kind: CaptureKind; index: number | null; preview?: string[]; outerRing?: boolean; replaceOutput?: boolean};
 
 export type ActionMappingsProps = {
+  initialStick?: 'left' | 'right';
   view: 'actions' | 'gameActions';
   profileId?: string;
   profile: Profile;
@@ -48,6 +49,7 @@ export type ActionMappingsProps = {
 };
 
 export function ActionMappings({
+  initialStick,
   view,
   profile,
   baseProfile,
@@ -246,7 +248,7 @@ export function ActionMappings({
       {view === 'actions' ? (
         <section aria-label="手柄映射概览" data-pad-zone="mapping-overview">
           {uiMode === 'pro' && <MappingStatusPanel status={status} profileId={profileId} />}
-          <SimpleMappingView
+          <SimpleMappingView initialStick={initialStick}
             profile={overview.profile}
             baseProfile={overviewBase}
             layerId={layerId}

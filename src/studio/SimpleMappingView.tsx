@@ -1,3 +1,4 @@
+import {useStickZones} from './StickZones';
 import {useMemo, useState} from 'react';
 import {flickOutput} from '../motion-presets';
 import {isSensorOutput, sensorOutputLabel} from '../sensor-passthrough';
@@ -30,6 +31,7 @@ import styles from './SimpleMappingView.module.css';
 import cmdStyles from './ControlCommandList.module.css';
 
 type Props = {
+  initialStick?: 'left' | 'right';
   profile: Profile;
   baseProfile: Profile;
   layerId: string;
@@ -89,6 +91,7 @@ function entryInputs(entry: OverviewEntry): string[] {
 }
 
 export function SimpleMappingView({
+  initialStick,
   profile,
   baseProfile,
   layerId,
@@ -120,7 +123,7 @@ export function SimpleMappingView({
   onAssignEscape,
 }: Props) {
   const layout = useControllerLayout(device);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialStick ? initialStick+'_stick_inner' : null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [assigningIndex, setAssigningIndex] = useState<number | null>(null);
   const [showExtensions, setShowExtensions] = useState(false);
@@ -204,6 +207,7 @@ export function SimpleMappingView({
   const selectedStick = physical && padLayout.sticks.includes(physical) ? physical : null;
   const selectedTrigger = physical && padLayout.triggers.includes(physical) ? physical : null;
   const selectedTouchpad = physical === 'touchpad';
+  const zoneReadings = useStickZones(profile, selectedStick ? status?.axes : undefined);
   const wholeStick = !!selectedStick && selected === selectedStick;
 
   // Map exact sub-inputs for sticks, triggers, and touchpad.
@@ -305,9 +309,10 @@ export function SimpleMappingView({
     const isLeft = input.startsWith('left_stick');
     const x = status.axes[isLeft ? 0 : 2] ?? 0;
     const y = status.axes[isLeft ? 1 : 3] ?? 0;
-    const mag = Math.hypot(x, y);
-    if (input.endsWith('_inner')) return mag > 0.15 && mag < 0.7;
-    if (input.endsWith('_outer')) return mag >= 0.7;
+    if (input.includes('_inner') || input.includes('_outer')) {
+      const zone = zoneReadings?.[isLeft ? 0 : 1];
+      return !!zone && (zone.sector === input || input.endsWith('_'+zone.region));
+    }
     if (input.endsWith('_up')) return y < -0.35;
     if (input.endsWith('_down')) return y > 0.35;
     if (input.endsWith('_left')) return x < -0.35;
@@ -622,8 +627,7 @@ export function SimpleMappingView({
             )}
 
             {selectedStick && (() => {
-              const hasRingMappings = [...subInputMap.keys()].some(key => key.includes('_outer') || key.endsWith('_inner'));
-              const showRings = uiMode === 'pro' || hasRingMappings;
+              const hasRingMappings = [...subInputMap.keys()].some(key => key.includes('_outer') || key.includes('_inner'));
               const showWholeBtn = !activeAssigning && (virtual || subInputMap.has(selectedStick));
               const hasDirectionMappings = ['up', 'down', 'left', 'right'].some(dir => subInputMap.has(`${selectedStick}_${dir}`));
               const clickShort = layout === 'ps'
@@ -658,35 +662,35 @@ export function SimpleMappingView({
                       </button>
                     </div>
                   )}
-                  {(showWholeBtn || showRings) && (
-                    <div className={styles.stickOptions}>
-                      {showWholeBtn && (
-                        <button
-                          type="button"
-                          className={styles.extensionPill}
-                          aria-pressed={wholeStick}
-                          disabled={locked}
-                          onClick={() => setSelected(selectedStick)}
-                        >
-                          {t('整杆映射')}
-                        </button>
-                      )}
-                      {showRings && (
-                        <details className={styles.stickRings} key={selectedStick}>
-                          <summary>
-                            {t('内圈与外圈')}
-                            {hasRingMappings && <span className={styles.pillDot} aria-label={t('已映射')} />}
-                          </summary>
-                          <div className={styles.ringButtons}>
-                            {stickButton(selectedStick + '_inner', t('内圈'))}
-                            {stickButton(selectedStick + '_outer', t('外圈'))}
-                            {stickButtons.map(([part, arrow]) => part !== 'click' &&
-                              stickButton(selectedStick + '_outer_' + part, t('外圈') + ' ' + arrow))}
-                          </div>
-                        </details>
-                      )}
-                    </div>
-                  )}
+                  <div className={styles.stickOptions}>
+                    {showWholeBtn && (
+                      <button
+                        type="button"
+                        className={styles.extensionPill}
+                        aria-pressed={wholeStick}
+                        disabled={locked}
+                        onClick={() => setSelected(selectedStick)}
+                      >
+                        {t('整杆映射')}
+                      </button>
+                    )}
+
+                    <details className={styles.stickRings} key={selectedStick}
+                      open={selected?.includes('_inner') || selected?.includes('_outer') || hasRingMappings || uiMode==='pro'}>
+                      <summary>
+                        {t('内圈与外圈')}
+                        {hasRingMappings && <span className={styles.pillDot} aria-label={t('已映射')} />}
+                      </summary>
+                      {(['inner','outer'] as const).map(ring=>
+                        <div className={styles.ringButtons} key={ring}>
+                          {stickButton(selectedStick+'_'+ring, t(ring==='inner'?'内圈':'外圈'))}
+                          {stickButtons.map(([part,arrow])=>part!=='click' &&
+                            stickButton(selectedStick+'_'+ring+'_'+part, arrow))}
+                        </div>)}
+                      {onOverviewSetting && <button type="button" className="ghost-btn" disabled={locked}
+                        onClick={()=>onOverviewSetting('sticks')}>调整内外圈范围</button>}
+                    </details>
+                  </div>
                 </div>
               );
             })()}

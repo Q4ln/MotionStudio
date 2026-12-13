@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.21.2';
+export const RELEASE_NOTES_VERSION = '0.21.3';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,14 +37,15 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>体感训练场新增 20 秒和 60 秒计分挑战，实时显示得分，结束后可对比相同条件下的历史成绩。</li>
-            <li>按键和组合键可以输出 LT / RT 或 L2 / R2，左右扳机的输出力度可分别设置为 1% 到 100%。</li>
-            <li>保留实体扳机直通时，多个输入同时生效取最大力度，松开按键后恢复其余输入的力度。</li>
+            <li>在「按键映射」选择输出时，可搜索并绑定「游戏动作」。已绑定的动作可复制到其他按键，原按键保持不变。</li>
+            <li>左右摇杆都能单独调整内圈和外圈。在「摇杆」的圆形预览中拖动蓝点和绿点即可调整范围。</li>
+            <li>选择摇杆并展开「内圈与外圈」，可为轻推和重推的上下左右分别设置动作。</li>
+            <li>修复分享分布图预览破图和 PNG 导出失败，优化弹窗布局与长文字显示。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>如何开启计分</h3>
-          <p>在插件列表中点击「检查插件更新」，将「体感训练场」安装或更新至 v1.1.0，再进入训练场点击「开始计分」。</p>
+          <h3>旧配置保留原触发位置</h3>
+          <p>旧配置的内圈仍跟随外圈。现在按包含死区的完整行程显示百分比，数值可能与旧版不同。</p>
         </section>
       </div>
     </Dialog>

@@ -194,6 +194,30 @@
   align-content: start;
 }
 
+.actionSearch {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: var(--bg-1);
+  color: var(--text-strong);
+  font: inherit;
+}
+
+.actionOutput {
+  color: var(--accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actionGrid .choiceCard {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+  gap: 6px;
+}
+
 /* Spatial Gamepad Output Picker (Steam Input inspired) */
 .padStage {
   display: grid;

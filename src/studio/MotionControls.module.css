@@ -273,7 +273,15 @@ dialog.stickCurveDialog { width: min(580px, calc(100vw - 40px)); }
 .deadzonePair > div { min-width:0; padding:14px 16px; border:1px solid var(--panel-border); border-radius:var(--section-radius); container-type:inline-size; }
 .stickTuning { display:grid; align-items:center; gap:12px; margin-top:8px; }
 @container (min-width: 26rem) { .stickTuning { grid-template-columns:minmax(150px, 2fr) minmax(0, 3fr); } }
-.stickPreview { display:grid; justify-items:center; gap:4px; color:var(--text-strong); font-size:13px; font-variant-numeric:tabular-nums; }
-.stickPreview svg { width:min(100%,220px); }
-.stickPreview[data-outside="true"] { color:var(--accent); }
+.stickPreview { --zone-blue: #468fe7; display:grid; justify-items:center; gap:4px; color:var(--text-strong); font-size:13px; font-variant-numeric:tabular-nums; }
+.stickPreview svg { width:min(100%,245px); overflow:visible; }
+.zoneHandle { cursor:ew-resize; touch-action:none; }
+.zoneHandle:hover circle:last-child { stroke:var(--text-strong); }
+.zoneSliders { min-width:0; display:grid; gap:8px; }
+.zoneSliders small { font-size:12px; color:var(--text-muted); }
+.zoneLegend { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 10px; margin-bottom:6px; }
+.zoneLegend span::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--text-muted); margin-right:4px; }
+.zoneLegend span:nth-child(2)::before { background:var(--zone-blue); }
+.zoneLegend span:nth-child(3):not(:last-child)::before { background:var(--bg-1); outline:1px solid var(--text-muted); }
+.zoneLegend span:last-child::before { background:var(--accent); }
 .stickPreview span { color:var(--text-muted); font-size:12px; }

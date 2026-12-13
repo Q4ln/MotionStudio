@@ -20,6 +20,7 @@ import type {OverviewEntry} from './controller-mapping-overview';
 import {actionOutputLabel, gamepadControlLabel, virtualGamepadControls} from './GamepadBindingEditor';
 import {
   applyCameraSelection,
+  applyGameAction,
   applyOutputToCommand,
   cameraBindingsForInput,
   isAutoNamed,
@@ -92,7 +93,7 @@ export function ControlCommandList({
   activeInput,
   entries,
   profile,
-  baseProfile: _baseProfile,
+  baseProfile,
   layerId,
   layout,
   split,
@@ -119,7 +120,8 @@ export function ControlCommandList({
   const virtual = profile.virtual_gamepad !== 'none';
   const padOutputs = useMemo(() => virtualGamepadControls(profile.virtual_gamepad), [profile.virtual_gamepad]);
   const wholeStick = padLayout.sticks.includes(activeInput);
-  const isLegacyLayer = !!layerId && !profile.layers?.find(l => l.id === layerId)?.patch;
+  const editingLayer = profile.layers?.find(l => l.id === layerId);
+  const isLegacyLayer = !!layerId && !editingLayer?.patch;
   const recordingKey = capture?.kind === 'key';
   const locked = blocked || (!!capture && !picker);
 
@@ -280,6 +282,9 @@ export function ControlCommandList({
   }, [bindingEntries, profile]);
 
   const totalCount = bindingEntries.length + turnEntries.length + cameraEntries.length + settingEntries.length;
+  const actionCount = baseProfile.actions.length + (baseProfile.layers ?? []).reduce((n, layer) => n + layer.actions.length, 0);
+  const inheritedCount = editingLayer?.patch ? profile.actions.length - editingLayer.actions.length : 0;
+  const currentIndex = picker?.kind === 'existing' && picker.ref.kind === 'action' ? picker.ref.index : undefined;
   const capturePreviewText = recordingKey && capture?.preview?.length ? outputLabel(capture.preview.join('+')) : '';
 
   return (
@@ -762,6 +767,15 @@ export function ControlCommandList({
           currentContinuousAnalog={picker.kind === 'existing' ? picker.currentAnalog : wholeStick}
           mode={picker.kind === 'existing' ? picker.mode : 'replace'}
           initialTab={picker.initialTab}
+          gameActions={!wholeStick && (picker.kind === 'new' || picker.mode === 'replace') ? {
+            currentIndex,
+            inheritedCount,
+            allowCopy: actionCount < 128 || (currentIndex !== undefined && currentIndex >= inheritedCount),
+            inputLabel: inputName,
+            onPick: index => onUpdate(draft => {
+              applyGameAction(draft, picker.kind === 'new' ? picker : picker.ref, index);
+            }),
+          } : undefined}
           occupiedPadOutputs={occupiedAnalogOutputs(
             picker.kind === 'existing' && picker.ref.kind === 'gamepad' ? picker.ref.index : undefined,
           )}

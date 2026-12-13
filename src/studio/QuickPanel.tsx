@@ -3,7 +3,7 @@ import {invoke} from '@tauri-apps/api/core';
 import {setLanguage,useLanguage,t,type Language} from '../i18n';
 import {setSmoothingPreset,smoothingPreset,smoothingPresets} from '../motion-presets';
 import type {Entry,Gyro} from '../types';
-import {buildActionMapSvg} from './action-map-card';
+import {actionMapImageUrl,buildActionMapSvg} from './action-map-card';
 import s from './Lab.module.css';
 
 type Panel={key:string;entry:Entry;language:Language;revision:number;layers:string[];sony:boolean};
@@ -37,7 +37,7 @@ export default function QuickPanel({map}:{map:boolean}){
     const svg=buildActionMapSvg(data.entry.profile,{layout:data.sony?'ps':'xbox',theme:'dark',
       showOutputs:true,layerName:data.layers.join(' · ')});
     // The Studio image policy allows inline SVG data, but blocks blob URLs.
-    setUrl('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));
+    setUrl(actionMapImageUrl(svg));
   },[map,data]);
   if(!data||!draft)return <p>{error}</p>;
   if(map)return <main className={s.map}>{url&&<img src={url} alt={t('动作分布图')}/>}<small>Ctrl + Alt + M</small></main>;

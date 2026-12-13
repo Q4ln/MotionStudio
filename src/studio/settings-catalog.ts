@@ -85,7 +85,8 @@ export const settingsCatalog: SettingTarget[] = [
   ]),
   ...group('sticks','stick-zones','input.',[['lstick_directions','左摇杆方向判定'], ['lstick_overlap_degrees','左摇杆斜向重叠角度'], ['rstick_directions','右摇杆方向判定'], ['rstick_overlap_degrees','右摇杆斜向重叠角度']]),
   ...group('sticks','stick-calibration','input.',[['lstick_center','左摇杆中心偏移'], ['rstick_center','右摇杆中心偏移'], ['lstick_radial','左摇杆圆周倍率'], ['rstick_radial','右摇杆圆周倍率']]),
-  ...group('sticks','stick-zones','stick_zones.',[['left_outer','左摇杆外圈阈值'], ['right_outer','右摇杆外圈阈值'], ['hysteresis','切换防抖缓冲','区域切换回差']]),
+  ...group('sticks','stick-deadzone','stick_zones.',[['left_inner','左摇杆内圈上限'], ['right_inner','右摇杆内圈上限'], ['left_outer','左摇杆外圈阈值'], ['right_outer','右摇杆外圈阈值']]),
+  ...group('sticks','stick-zones','stick_zones.',[['hysteresis','切换防抖缓冲','区域切换回差']]),
   ...group('sticks','stick-deadzone','stick_curves.',[
     ['left.tuning.sensitivity','左摇杆灵敏度'],['left.tuning.vertical_ratio','左摇杆垂直比例'],['left.tuning.preserve_max','推到底强制满速（100%）','左摇杆 保留满杆输出'],
     ['right.tuning.sensitivity','右摇杆灵敏度'],['right.tuning.vertical_ratio','右摇杆垂直比例'],['right.tuning.preserve_max','推到底强制满速（100%）','右摇杆 保留满杆输出'],

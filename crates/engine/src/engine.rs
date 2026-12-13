@@ -39,38 +39,89 @@ const GYRO_AIM: &str = "aim_output";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StickPosition {
     pub region: StickRegion,
+    pub inner_sector: Option<&'static str>,
     pub outer_sector: Option<&'static str>,
 }
 
 impl StickPosition {
-    fn pressed(self, side: usize, pin: &str) -> bool {
-        self.region.input(side) == Some(pin) || self.outer_sector == Some(pin)
+    pub fn sector(self) -> Option<&'static str> {
+        self.inner_sector.or(self.outer_sector)
     }
+
+    fn pressed(self, side: usize, pin: &str) -> bool {
+        self.region.input(side) == Some(pin) || self.sector() == Some(pin)
+    }
+}
+
+fn zone_layout() -> flexinput_core::area::AreaLayout {
+    use flexinput_core::area::{AreaLayout, Border};
+    let mut layout = AreaLayout::circle_ways(4);
+    // Reuse FlexInput's exact cuts and numbering on both sides of the blank band.
+    layout.bands.insert(0, layout.bands[1].clone());
+    layout.edges.insert(0, Border::hard(0.3));
+    layout
 }
 
 fn stick_position(
     layout: &mut flexinput_core::area::AreaLayout,
     side: usize,
     value: Vec2,
-    boundary: f32,
+    boundaries: [f32; 2],
 ) -> StickPosition {
     if value == Vec2::ZERO {
         return StickPosition::default();
     }
-    layout.edges[0].pos = boundary;
-    // circle_ways(4) numbers up/right/down/left 1/3/5/7, with 0 in the disc.
-    let cell = layout.locate_id(value.x, value.y);
-    let outer_sector = match cell {
-        1 => Some(STICK_ZONE_PINS[side][2]),
-        3 => Some(STICK_ZONE_PINS[side][3]),
-        5 => Some(STICK_ZONE_PINS[side][4]),
-        7 => Some(STICK_ZONE_PINS[side][5]),
-        _ => None,
-    };
-    StickPosition {
-        region: if outer_sector.is_some() { StickRegion::Outer } else { StickRegion::Inner },
-        outer_sector,
+    layout.edges[0].pos = boundaries[0];
+    layout.edges[1].pos = boundaries[1];
+    let (band, cell) = layout.locate(value.x, value.y);
+    // Native directional ids are 1, 3, 5, 7 (up, right, down, left).
+    let direction = layout.bands[band].cells[cell] as usize / 2;
+    let pins = &STICK_ZONE_PINS[side];
+    match band {
+        0 => StickPosition {
+            region: StickRegion::Inner,
+            inner_sector: Some(pins[6 + direction]),
+            outer_sector: None,
+        },
+        2 => StickPosition {
+            region: StickRegion::Outer,
+            outer_sector: Some(pins[2 + direction]),
+            inner_sector: None,
+        },
+        _ => StickPosition { region: StickRegion::Normal, ..Default::default() },
     }
+}
+
+#[derive(Serialize)]
+pub struct ZonePreview {
+    point: [f32; 2],
+    region: StickRegion,
+    sector: Option<&'static str>,
+}
+
+/// Evaluate the unsaved draft off the mapping thread using the physical source calibration.
+pub fn preview_stick_zones(
+    zones: &StickZones,
+    input: &crate::controller_input::InputConfig,
+    deadzones: [f32; 2],
+    axes: [f32; 4],
+    previous: [StickRegion; 2],
+) -> [ZonePreview; 2] {
+    use flexinput_engine::eval::{preview_stick, STICK_RADIAL_BUCKETS};
+    let mut layout = zone_layout();
+    std::array::from_fn(|i| {
+        let (center, radial) = if i == 0 { (input.lstick_center, &input.lstick_radial) }
+            else { (input.rstick_center, &input.rstick_radial) };
+        let (calibrated, active) = preview_stick(
+            Vec2::new(axes[i * 2], -axes[i * 2 + 1]), center.into(),
+            radial.as_slice().try_into().unwrap_or(&[1.; STICK_RADIAL_BUCKETS]), deadzones[i],
+        );
+        let position = stick_position(&mut layout, i, active, zones.boundaries(i, previous[i]));
+        ZonePreview {
+            point: [calibrated.x, -calibrated.y],
+            region: position.region, sector: position.sector(),
+        }
+    })
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -747,6 +798,7 @@ pub struct Engine {
     raw_sticks: [Vec2; 2],
     zone_layout: flexinput_core::area::AreaLayout,
     base_zone_settings: StickZones,
+    positions: [StickPosition; 2],
     base_positions: [StickPosition; 2],
     stick_time: f64,
     handoff_blocked: BTreeSet<String>,
@@ -1022,7 +1074,8 @@ impl Engine {
             raw_sticks: [Vec2::ZERO; 2],
             stick_time: 0.,
             handoff_blocked: BTreeSet::new(),
-            zone_layout: flexinput_core::area::AreaLayout::circle_ways(4),
+            zone_layout: zone_layout(),
+            positions: Default::default(),
             base_positions: Default::default(),
         };
         this.refresh_sticks(0., false);
@@ -1292,11 +1345,6 @@ impl Engine {
         let time = self.stick_time.max(time);
         let dt = (time - self.stick_time).clamp(0., 0.05) as f32;
         self.stick_time = time;
-        let previous: [bool; 2] = ["left_stick_outer", "right_stick_outer"].map(|pin| {
-            self.signals
-                .get_pin(SOURCE, pin)
-                .is_some_and(|s| s.as_bool())
-        });
         const STICKS: [&str; 2] = ["left_stick", "right_stick"];
         for (i, pin) in STICKS.into_iter().enumerate() {
             self.raw_signals
@@ -1366,14 +1414,15 @@ impl Engine {
                     Signal::Float(value),
                 );
             }
-            let boundary = self.profile.stick_zones.boundary(i, previous[i]);
+            let boundary = self.profile.stick_zones.boundaries(i, self.positions[i].region);
             let position = stick_position(&mut self.zone_layout, i, value, boundary);
+            self.positions[i] = position;
             for zone in STICK_ZONE_PINS[i] {
                 self.signals.set_pin(SOURCE, zone, Signal::Bool(position.pressed(i, zone)));
             }
             let base_value = self.base_source().stick(pin);
             let base_boundary = self.base_zone_settings
-                .boundary(i, self.base_positions[i].region == StickRegion::Outer);
+                .boundaries(i, self.base_positions[i].region);
             self.base_positions[i] = if base_value == value && base_boundary == boundary {
                 position
             } else {
@@ -1411,6 +1460,8 @@ impl Engine {
         self.pending_haptic = Default::default();
         self.mouse_gyro_enabled_at = None;
         self.touchpad.reset();
+        self.positions = Default::default();
+        self.base_positions = Default::default();
         self.stick_time = 0.;
         self.action_time_ns = 0;
         self.input.reset();

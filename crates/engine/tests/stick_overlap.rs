@@ -59,6 +59,54 @@ fn held(e: &Engine, keys: &[&str]) {
 }
 
 #[test]
+fn independent_rings_keep_the_middle_free_and_use_native_cardinal_sectors() {
+    let mut p = profile();
+    p.stick_zones.left_inner = Some(0.4);
+    p.stick_zones.right_inner = Some(0.7);
+    p.stick_zones.right_outer = 0.9;
+    p.actions = serde_json::from_value(json!([
+        {"name":"Slow","input":"left_stick_inner","output":"key:CTRL"},
+        {"name":"Up","input":"left_stick_inner_up","output":"key:W"},
+        {"name":"Right","input":"right_stick_inner_right","output":"key:D"}
+    ])).unwrap();
+    let mut e = Engine::new(p.clone()).unwrap();
+    stick(&mut e, 0, 0, -8000, 1);
+    held(&e, &["CTRL", "W"]);
+    stick(&mut e, 0, 8000, 0, 2);
+    assert_eq!(e.input_value("left_stick_inner_right"), 1.);
+    held(&e, &["CTRL"]);
+    stick(&mut e, 0, 18000, 0, 3);
+    stick(&mut e, 1, 18000, 0, 4);
+    held(&e, &["D"]);
+    assert_eq!(e.input_value("left_stick_outer"), 0.);
+    assert_eq!(e.input_value("left_stick_inner_right"), 0.);
+    stick(&mut e, 0, 12500, 0, 5);
+    held(&e, &["D"]);
+    stick(&mut e, 0, 10500, 0, 6);
+    held(&e, &["CTRL", "D"]);
+    stick(&mut e, 0, -32000, 0, 7);
+    assert_eq!(e.input_value("left_stick_outer_left"), 1.);
+    assert_eq!(e.input_value("left_stick_inner_left"), 0.);
+    stick(&mut e, 1, 0, 0, 8);
+    held(&e, &[]);
+    p.stick_zones.left_inner = Some(0.95);
+    assert!(p.validate().is_err());
+}
+
+#[test]
+fn omitted_inner_limit_retains_the_legacy_shared_edge_and_hysteresis() {
+    let p = profile();
+    assert!(serde_json::to_value(&p.stick_zones).unwrap().get("left_inner").is_none());
+    let mut e = Engine::new(p).unwrap();
+    for (ms, x, inner, outer) in [(1, 27000, 1., 0.), (2, 29000, 0., 1.),
+        (3, 27000, 0., 1.), (4, 25000, 1., 0.), (5, 0, 0., 0.)] {
+        stick(&mut e, 0, x, 0, ms);
+        assert_eq!(e.input_value("left_stick_inner"), inner);
+        assert_eq!(e.input_value("left_stick_outer"), outer);
+    }
+}
+
+#[test]
 fn outer_sectors_share_the_ring_and_switch_without_recentering() {
     let mut p = profile();
     p.actions = serde_json::from_value(json!([

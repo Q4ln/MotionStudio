@@ -863,6 +863,7 @@ impl Runtime {
         self.status.stick_regions = Default::default();
         self.status.pad_region_capture = Default::default();
         self.status.pad_outer_capture = Default::default();
+        self.status.pad_inner_capture = Default::default();
         self.status.calibration_progress = 0.0;
         self.status.motion = Default::default();
         result
@@ -1165,6 +1166,7 @@ impl Runtime {
         self.status.stick_regions = Default::default();
         self.status.pad_region_capture = Default::default();
         self.status.pad_outer_capture = Default::default();
+        self.status.pad_inner_capture = Default::default();
         self.status.touches = Default::default();
         let snapshot = if let Some(sdl) = &mut self.sdl {
             let snapshot = sdl.start(
@@ -1932,6 +1934,7 @@ impl Runtime {
         self.status.stick_regions = Default::default();
         self.status.pad_region_capture = Default::default();
         self.status.pad_outer_capture = Default::default();
+        self.status.pad_inner_capture = Default::default();
         self.status.reconnects += 1;
         self.navigation.reset();
         self.status.navigation_events.clear();
@@ -2320,7 +2323,10 @@ impl Runtime {
         let entered_sector = previous.iter().zip(positions).any(|(old, new)| {
             new.outer_sector.is_some() && old.outer_sector != new.outer_sector
         });
-        if !entered_region && !entered_sector && !non_stick_press {
+        let entered_inner = previous.iter().zip(positions).any(|(old, new)| {
+            new.inner_sector.is_some() && old.inner_sector != new.inner_sector
+        });
+        if !entered_region && !entered_sector && !entered_inner && !non_stick_press {
             return;
         }
         let mut held = pressed_inputs(&self.status.buttons, &self.status.axes, 0.6);
@@ -2338,6 +2344,11 @@ impl Runtime {
         if entered_region || non_stick_press {
             let regions = [positions[0].region.input(0), positions[1].region.input(1)];
             record(&mut self.status.pad_region_capture, regions, false);
+        }
+        let inner = positions.map(|position| position.inner_sector);
+        if entered_inner || (non_stick_press && inner.iter().any(Option::is_some)) {
+            let continuing = previous.iter().any(|position| position.inner_sector.is_some());
+            record(&mut self.status.pad_inner_capture, inner, continuing);
         }
         let sectors = positions.map(|position| position.outer_sector);
         if entered_sector || (non_stick_press && sectors.iter().any(Option::is_some)) {
@@ -2363,7 +2374,7 @@ impl Runtime {
             .map(Engine::base_trigger_inputs)
             .unwrap_or_default();
         let extra = [
-            left.region.input(0), right.region.input(1), left.outer_sector, right.outer_sector,
+            left.region.input(0), right.region.input(1), left.sector(), right.sector(),
             touch1, touch2, lt_soft, lt_full, rt_soft, rt_full,
         ];
         let enabled = matches!(self.status.state.as_str(), "running" | "observing")
@@ -2397,7 +2408,7 @@ impl Runtime {
                 // Equally specific rules keep their saved order.
                 let specificity = (
                     binding.input.split('+').count(),
-                    binding.input.split('+').filter(|pin| pin.contains("_stick_outer_")).count(),
+                    binding.input.split('+').filter(|pin| pin.contains("_stick_outer_") || pin.contains("_stick_inner_")).count(),
                 );
                 if matched.is_none_or(|(_, best)| specificity > best) {
                     matched = Some((index, specificity));
@@ -2505,6 +2516,7 @@ impl Runtime {
                 self.reset_layer_activation()?;
                 self.status.pad_region_capture = Default::default();
                 self.status.pad_outer_capture = Default::default();
+                self.status.pad_inner_capture = Default::default();
                 if let Some(engine) = &mut self.engine {
                     engine.reset();
                     if self.sdl.is_some() {

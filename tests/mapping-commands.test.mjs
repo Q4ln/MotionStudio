@@ -27,6 +27,7 @@ const compiled = await build({
 
 const {
   applyCameraSelection,
+  applyGameAction,
   applyOutputToCommand,
   cameraBindingsForInput,
   cameraControlEntries,
@@ -130,6 +131,39 @@ test('suggestedNextTrigger progresses cleanly across unused activators', () => {
   assert.equal(suggestedNextTrigger(['down']), 'long');
   assert.equal(suggestedNextTrigger(['down', 'long']), 'double');
   assert.equal(suggestedNextTrigger(['down', 'long', 'double']), 'short');
+});
+
+test('game action assignment consumes pending rows and copies bound outputs without copying IDs', () => {
+  const p = makeProfile('xbox_360');
+  p.gamepad_bindings = [{input:'south', output:'south'}, {input:'east', output:'east'}];
+  p.actions.push({id:'jump', name:'Jump', input:'', output:'key:SPACE', threshold:0.5});
+  applyGameAction(p, {kind:'gamepad', index:0}, 0);
+  assert.deepEqual(p.gamepad_bindings, [{input:'east', output:'east'}]);
+  assert.equal(p.actions.length, 1);
+  assert.equal(p.actions[0].id, 'jump');
+  assert.equal(p.actions[0].input, 'south');
+  applyGameAction(p, {kind:'new', input:'east', trigger:'long'}, 0);
+  assert.equal(p.actions[0].input, 'south');
+  assert.equal(p.actions[1].id, undefined);
+  assert.equal(p.actions[1].name, 'Jump');
+  assert.equal(p.actions[1].output, 'key:SPACE');
+  assert.equal(p.actions[1].trigger, 'long');
+  assert.equal(p.gamepad_bindings.length, 1);
+});
+
+test('game action replacement keeps the target chord, activation and identity', () => {
+  const p = makeProfile();
+  p.actions.push(
+    {name:'Swap', input:'', output:'key:1+key:2', cycle:true, threshold:0.5},
+    {id:'target', name:'Old', input:'south+east', output:'key:X', trigger:'double', threshold:0.5},
+  );
+  applyGameAction(p, {kind:'action', index:1}, 0);
+  assert.equal(p.actions.length, 1);
+  assert.equal(p.actions[0].id, 'target');
+  assert.equal(p.actions[0].input, 'south+east');
+  assert.equal(p.actions[0].trigger, 'double');
+  assert.equal(p.actions[0].name, 'Swap');
+  assert.equal(p.actions[0].cycle, true);
 });
 
 test('fixed-depth outputs remain actions alongside continuous trigger passthrough', () => {
@@ -260,7 +294,7 @@ const cardCompiled = await build({
   ],
 });
 
-const {buildActionMapData, buildActionMapSvg} = await import(
+const {actionMapImageUrl, buildActionMapData, buildActionMapSvg} = await import(
   'data:text/javascript;base64,' + Buffer.from(cardCompiled.outputFiles[0].text).toString('base64')
 );
 
@@ -291,6 +325,9 @@ test('action-map share card groups actions, chords, and gyro controls into a val
 
   const svgDark = buildActionMapSvg(p, {layout: 'xbox', theme: 'dark', showOutputs: true});
   assert.ok(svgDark.startsWith('<?xml version="1.0"'));
+  const src = actionMapImageUrl(svgDark);
+  assert.ok(src.startsWith('data:image/svg+xml;charset=utf-8,'));
+  assert.equal(decodeURIComponent(src.slice(src.indexOf(',') + 1)), svgDark);
   assert.ok(svgDark.includes('Silksong'));
   assert.ok(svgDark.includes('跳跃'));
   assert.ok(svgDark.includes('空格'));

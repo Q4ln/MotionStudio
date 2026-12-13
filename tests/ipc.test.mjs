@@ -65,7 +65,7 @@ test('worker handles discovery, pinned reconnect, valid/invalid reload, switch a
   const write=(name,target)=>writeFileSync(file,'schema_version = 1\nname = "'+name+'"\nvirtual_gamepad = '+target+'\n');
   write('Initial','true');
   const app=host();t.after(async()=>{await app.close();rmSync(directory,{recursive:true,force:true})});
-  assert.equal((await app.wait(e=>e.type==='hello')).protocol,49);
+  assert.equal((await app.wait(e=>e.type==='hello')).protocol,50);
   const train={token:123,revision:0,profile:{...profile('Preview'),gyro:{enabled:true}}};
   assert.equal((await app.request('train',train)).ok,false,'preview requires an observing session');
   assert.equal((await app.request('train',{...train,profile:null})).ok,true,'preview cleanup is idempotent');

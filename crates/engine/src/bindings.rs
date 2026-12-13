@@ -46,10 +46,12 @@ pub(crate) fn compatible_inputs(p: &[&str]) -> bool {
             return false;
         }
     }
-    // The whole outer ring can be held together with its active sector.
+    // A whole ring can be held together with its active sector.
     for zones in &crate::profile::STICK_ZONE_PINS {
         let sectors = zones[2..].iter().filter(|pin| p.contains(pin)).count();
-        if sectors > 1 || (p.contains(&zones[0]) && (sectors > 0 || p.contains(&zones[1]))) {
+        let inner = p.contains(&zones[0]) || zones[6..].iter().any(|pin| p.contains(pin));
+        let outer = p.contains(&zones[1]) || zones[2..6].iter().any(|pin| p.contains(pin));
+        if sectors > 1 || (inner && outer) {
             return false;
         }
     }

@@ -1,15 +1,16 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {invoke, isTauri} from '@tauri-apps/api/core';
 import {t} from '../i18n';
 import type {Profile} from '../types';
 import {
+  actionMapImageUrl,
   buildActionMapSvg,
   renderActionMapPng,
   type ActionMapCardLayout,
   type ActionMapCardTheme,
 } from './action-map-card';
 import type {ControllerLayout} from './controller-layout';
-import {Dialog, Toggle} from './Controls';
+import {Dialog} from './Controls';
 import styles from './ActionMapShareDialog.module.css';
 
 export type ActionMapShareDialogProps = {
@@ -41,14 +42,9 @@ export function ActionMapShareDialog({
     [profile, layout, theme, showOutputs, layerName, split],
   );
 
-  const preview = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    if (!preview.current) return;
-    const blob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    preview.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [svg]);
+  const preview = useMemo(() => actionMapImageUrl(svg), [svg]);
+  const [failedPreview, setFailedPreview] = useState<string>();
+  const failed = failedPreview === preview;
 
   async function handleCopy() {
     if (busy) return;
@@ -123,7 +119,7 @@ export function ActionMapShareDialog({
     <Dialog
       title="分享手柄动作分布图"
       className={styles.dialog}
-      error={error}
+      error={failed ? t('分布图生成失败，请检查配置内容后重试。') : error}
       onClose={onClose}
       actions={
         <>
@@ -134,7 +130,7 @@ export function ActionMapShareDialog({
           <button
             type="button"
             className="secondary-btn"
-            disabled={!!busy}
+            disabled={!!busy || failed}
             onClick={() => void handleDownload()}
           >
             {busy === 'download' ? '正在生成…' : '下载 PNG 图片'}
@@ -142,7 +138,7 @@ export function ActionMapShareDialog({
           <button
             type="button"
             className="primary-btn"
-            disabled={!!busy}
+            disabled={!!busy || failed}
             onClick={() => void handleCopy()}
           >
             {busy === 'copy' ? '正在复制…' : '复制图片'}
@@ -150,7 +146,7 @@ export function ActionMapShareDialog({
         </>
       }
     >
-      <div className={styles.controls}>
+      <fieldset disabled={!!busy} className={styles.controls}>
         <div className={styles.controlGroup}>
           <span>主题风格</span>
           <div className={styles.pills} role="group" aria-label="主题风格">
@@ -182,16 +178,19 @@ export function ActionMapShareDialog({
           </div>
         </div>
 
-        <Toggle
-          label="显示对应输出键位"
-          value={showOutputs}
-          onChange={setShowOutputs}
-        />
-      </div>
+        <button type="button" className={styles.outputToggle} aria-pressed={showOutputs}
+          onClick={() => setShowOutputs(value => !value)}>
+          <span aria-hidden="true">{showOutputs ? '✓' : ''}</span>
+          显示对应输出键位
+        </button>
+      </fieldset>
 
       <div className={styles.previewFrame}>
         <img
-          ref={preview}
+          src={preview}
+          onLoad={()=>setFailedPreview(undefined)}
+          onError={()=>setFailedPreview(preview)}
+          hidden={failed}
           alt={t('手柄动作分布图预览')}
           className={styles.previewImg}
         />

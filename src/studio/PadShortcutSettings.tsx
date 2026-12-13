@@ -8,12 +8,13 @@ import {padInputLabel} from './binding-choices';
 import {PadInputRow, PadInputValue} from './PadInputPicker';
 import styles from './CursorSwitchPanel.module.css';
 
-const modes = [['controls', '按键与方向'], ['regions', '摇杆内外圈'], ['outer', '四向外圈']] as const;
+const modes = [['controls', '按键与方向'], ['regions', '摇杆内外圈'], ['inner', '四向内圈'], ['outer', '四向外圈']] as const;
 type Mode = (typeof modes)[number][0];
 
 const isNeutral = (status: Status, mode: Mode) => mode === 'outer' ? outerRingNeutral(status) :
-  padInputNeutral(status) && (mode !== 'regions' || (status.stick_regions ?? []).every(region => region === 'center'));
+  padInputNeutral(status) && ((mode !== 'regions' && mode !== 'inner') || (status.stick_regions ?? []).every(region => region === 'center'));
 const inputSerial = (status: Status, mode: Mode) =>
+  mode === 'inner' ? status.pad_inner_capture?.serial ?? 0 :
   mode === 'outer' ? status.pad_outer_capture?.serial ?? 0 :
   mode === 'regions' ? status.pad_region_capture?.serial ?? 0 : status.input_serial;
 const outerCount = (parts: string[]) => parts.filter(part => part.endsWith('_outer')).length;
@@ -101,7 +102,8 @@ export function PadShortcutSettings({input, status, busy, onChange, onPrepare, o
     }
     if (nextSerial > serial.current) {
       serial.current = nextSerial;
-      const raw = mode === 'outer' ? status.pad_outer_capture?.chord ?? [] :
+      const raw = mode === 'inner' ? status.pad_inner_capture?.chord ?? [] :
+        mode === 'outer' ? status.pad_outer_capture?.chord ?? [] :
         mode === 'regions' ? status.pad_region_capture?.chord ?? [] :
         status.input_chord?.length ? status.input_chord : status.last_input ? [status.last_input] : [];
       const next = padBindingCandidates(raw, split);
@@ -177,12 +179,13 @@ export function PadShortcutSettings({input, status, busy, onChange, onPrepare, o
         onClick={() => changeDraft('')}>清除手柄快捷键</button>
     </div>}
     {recording && <p className={styles.hint} role="status">
-      {candidate.length ? <strong translate="no">{label(candidate)}</strong> : mode === 'outer' ?
+      {candidate.length ? <strong translate="no">{label(candidate)}</strong> : mode === 'inner' ?
+        '轻推到要录入的内圈方向，再松开摇杆。' : mode === 'outer' ?
         '推到要录入的外圈方向，再松开摇杆。' : mode === 'regions' ?
         '请让摇杆回中，再推到要录入的区域并松开。' : '请先松开已有按键，再按住所需组合并全部松开。'}
       <br/>录入期间暂停游戏输出，手柄保持连接。Esc 取消，录入后点击保存。
     </p>}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <p className={styles.hint}>摇杆内外圈使用当前运行配置基础层的死区和外圈设置。</p>
+    <p className={styles.hint}>摇杆内外圈使用当前运行配置基础层的死区和内外圈设置。</p>
   </section>;
 }

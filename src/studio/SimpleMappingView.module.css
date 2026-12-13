@@ -384,6 +384,7 @@
 }
 
 .ringButtons {
+  grid-template-columns: minmax(0,1.3fr) repeat(4,minmax(0,1fr));
   margin-top: 6px;
 }
 

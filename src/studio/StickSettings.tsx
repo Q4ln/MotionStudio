@@ -171,14 +171,9 @@ export const StickSettings = memo(function StickSettings({profile,update,onMappi
       </>}
     </SettingSection>
     {pro && <>
-      <SettingSection id="stick-zones" title="区域与方向判定" summary={<>外圈 左 {Math.round(zones.left_outer*100)}% · 右 {Math.round(zones.right_outer*100)}%</>}>
-        <h4 className={styles.subGroupTitle}>内外圈阈值</h4>
-        <div className={settingStyles.fieldGrid}>
-          <Range label="左摇杆外圈阈值" value={zones.left_outer} min={0.1} max={1} step={0.01} onChange={value=>update(p=>{p.stick_zones={...zones,left_outer:value};})}/>
-          <Range label="右摇杆外圈阈值" value={zones.right_outer} min={0.1} max={1} step={0.01} onChange={value=>update(p=>{p.stick_zones={...zones,right_outer:value};})}/>
-        </div>
-        <Range label="切换防抖缓冲" settingPath="stick_zones.hysteresis" value={zones.hysteresis} min={0} max={0.09} step={0.01} onChange={value=>update(p=>{p.stick_zones={...zones,hysteresis:value};})}/>
-        <p className={styles.hint}>可在「按键映射」里绑定整个外圈（比如推到底自动冲刺），或分别绑定上下左右四个外圈方向。内圈从中心死区之外开始算。</p>
+      <SettingSection id="stick-zones" title="区域与方向判定" summary={<>切换防抖缓冲 {Math.round(zones.hysteresis*100)}%</>}>
+        <Range label="切换防抖缓冲" settingPath="stick_zones.hysteresis" value={Math.round(zones.hysteresis*100)} min={0} max={9} step={1} unit="%" onChange={value=>update(p=>{p.stick_zones={...zones,hysteresis:value/100};})}/>
+        <p className={styles.hint}>内圈和外圈都可绑定整圈或上下左右四个方向。切换防抖缓冲用于防止在边界附近反复触发。</p>
         <StickDirectionContent profile={profile} update={update}/>
         <button type="button" className="ghost-btn" onClick={onMappings}>前往按键映射</button>
       </SettingSection>

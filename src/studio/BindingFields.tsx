@@ -17,7 +17,7 @@ export function inputConflict(a: string, b: string) {
   const ring = /^(left|right)_stick_(inner|outer)(?:_(up|down|left|right))?$/;
   const first = ring.exec(a), second = ring.exec(b);
   if (!first || !second || first[1] !== second[1]) return false;
-  return first[2] === 'inner' || second[2] === 'inner' || Boolean(first[3] && second[3]);
+  return first[2] !== second[2] || Boolean(first[3] && second[3]);
 }
 export function InputCaptureButton({value, recording, disabled, hint, onClick}: {
   value: string;

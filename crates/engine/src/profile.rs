@@ -77,14 +77,18 @@ pub const DIRECTIONS: &[&str] = &[
     "right_stick_down",
 ];
 /// Inner disc, whole outer ring, then its four native sectors clockwise from up.
-pub const STICK_ZONE_PINS: [[&str; 6]; 2] = [
+pub const STICK_ZONE_PINS: [[&str; 10]; 2] = [
     [
         "left_stick_inner", "left_stick_outer", "left_stick_outer_up",
         "left_stick_outer_right", "left_stick_outer_down", "left_stick_outer_left",
+        "left_stick_inner_up", "left_stick_inner_right",
+        "left_stick_inner_down", "left_stick_inner_left",
     ],
     [
         "right_stick_inner", "right_stick_outer", "right_stick_outer_up",
         "right_stick_outer_right", "right_stick_outer_down", "right_stick_outer_left",
+        "right_stick_inner_up", "right_stick_inner_right",
+        "right_stick_inner_down", "right_stick_inner_left",
     ],
 ];
 pub const TOUCH_PINS: &[&str] = &["touch1_active", "touch2_active"];
@@ -206,6 +210,11 @@ pub struct Profile {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StickZones {
+    // None keeps the pre-0.21.3 shared boundary, including its release hysteresis.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_inner: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right_inner: Option<f32>,
     pub left_outer: f32,
     pub right_outer: f32,
     pub hysteresis: f32,
@@ -213,6 +222,8 @@ pub struct StickZones {
 impl Default for StickZones {
     fn default() -> Self {
         Self {
+            left_inner: None,
+            right_inner: None,
             left_outer: 0.85,
             right_outer: 0.85,
             hysteresis: 0.05,
@@ -220,8 +231,20 @@ impl Default for StickZones {
     }
 }
 impl StickZones {
-    pub(crate) fn boundary(&self, side: usize, was_outer: bool) -> f32 {
-        [self.left_outer, self.right_outer][side] - if was_outer { self.hysteresis } else { 0. }
+    pub(crate) fn boundaries(&self, side: usize, previous: StickRegion) -> [f32; 2] {
+        let outer = [self.left_outer, self.right_outer][side];
+        let inner = [self.left_inner, self.right_inner][side].unwrap_or(outer);
+        let exit = if previous == StickRegion::Outer { outer - self.hysteresis } else { outer };
+        if inner >= outer {
+            return [exit, exit];
+        }
+        // Keep the neutral band reachable even if narrower than the configured buffer.
+        let hi = exit.max(inner);
+        let lo = match previous {
+            StickRegion::Outer | StickRegion::Normal => inner - self.hysteresis.min(inner * 0.5),
+            _ => inner,
+        };
+        [lo, hi]
     }
 }
 
@@ -230,6 +253,7 @@ impl StickZones {
 pub enum StickRegion {
     #[default]
     Center,
+    Normal,
     Inner,
     Outer,
 }
@@ -237,7 +261,7 @@ impl StickRegion {
     pub fn input(self, side: usize) -> Option<&'static str> {
         let pins = STICK_ZONE_PINS.get(side)?;
         match self {
-            Self::Center => None,
+            Self::Center | Self::Normal => None,
             Self::Inner => Some(pins[0]),
             Self::Outer => Some(pins[1]),
         }
@@ -772,11 +796,13 @@ impl Profile {
         if [z.left_outer, z.right_outer]
             .iter()
             .any(|v| !v.is_finite() || !(0.1..=1.).contains(v))
+            || [(z.left_inner, z.left_outer), (z.right_inner, z.right_outer)]
+                .iter().any(|(inner, outer)| inner.is_some_and(|v| !(0.0..=*outer).contains(&v)))
             || !z.hysteresis.is_finite()
             || !(0.0..=0.2).contains(&z.hysteresis)
             || z.hysteresis >= z.left_outer.min(z.right_outer)
         {
-            bail!("摇杆外圈阈值或回差无效");
+            bail!("摇杆内外圈阈值或回差无效");
         }
         let mut action_ids = std::collections::HashSet::new();
         for action in &self.actions {

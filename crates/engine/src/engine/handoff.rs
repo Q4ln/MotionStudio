@@ -113,7 +113,7 @@ impl PressHandoff {
     }
 }
 fn held(engine: &Engine, input: &str, threshold: f32) -> bool {
-    if input.contains("_stick_outer_") {
+    if input.contains("_stick_outer_") || input.contains("_stick_inner_") {
         return engine.input_value(input) > threshold;
     }
     for side in ["left", "right"] {

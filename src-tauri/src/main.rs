@@ -814,6 +814,16 @@ fn preview_bezier_travel(points: Vec<[f32; 2]>, target_percent: f32) -> Result<f
     Ok(100. * motion_core::bezier::sample(&points, target_percent / 100., 1))
 }
 #[tauri::command]
+fn preview_stick_zones(
+    zones: motion_core::profile::StickZones,
+    input: motion_core::controller_input::InputConfig,
+    deadzones: [f32; 2],
+    axes: [f32; 4],
+    previous: [motion_core::profile::StickRegion; 2],
+) -> [motion_core::engine::ZonePreview; 2] {
+    motion_core::engine::preview_stick_zones(&zones, &input, deadzones, axes, previous)
+}
+#[tauri::command]
 fn preview_flick(
     flick: motion_core::motion_config::Flick,
     point: [f32; 2],
@@ -1259,6 +1269,7 @@ fn main() {
             split_bezier_curve,
             preview_bezier_travel,
             preview_flick_release,
+            preview_stick_zones,
             preview_flick,
             save_sensor_calibration,
             restore_backup,

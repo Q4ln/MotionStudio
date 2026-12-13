@@ -62,22 +62,37 @@ export type ActionMapData = {
 
 function esc(value: string): string {
   return value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\uFFFE\uFFFF]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
 
-function truncate(text: string, maxUnits: number): string {
-  let units = 0;
-  let out = '';
-  for (const ch of text) {
-    const w = /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1.85 : 1;
-    if (units + w > maxUnits) return out.trimEnd() + '…';
-    units += w;
-    out += ch;
-  }
-  return out;
+const font = "system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif";
+let measureContext: CanvasRenderingContext2D | null | undefined;
+
+function textMetrics(size: number, weight: number) {
+  if (typeof document !== 'undefined') measureContext ??= document.createElement('canvas').getContext('2d');
+  const ctx = measureContext;
+  const style = weight + ' ' + size + 'px ' + font;
+  const width = (text: string) => {
+    if (!ctx) return Array.from(text).reduce((sum, ch) => sum + (ch.charCodeAt(0) < 128 ? 0.65 : 1), 0) * size;
+    ctx.font = style;
+    return ctx.measureText(text).width;
+  };
+  const fit = (text: string, available: number) => {
+    if (width(text) <= available) return text;
+    const chars = Array.from(text);
+    let lo = 0, hi = chars.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (width(chars.slice(0, mid).join('') + '…') <= available) lo = mid;
+      else hi = mid - 1;
+    }
+    return chars.slice(0, lo).join('').trimEnd() + '…';
+  };
+  return {width, fit};
 }
 
 function shortInputBadge(input: string, layout: ActionMapCardLayout, split: boolean): string {
@@ -137,7 +152,11 @@ function shortInputBadge(input: string, layout: ActionMapCardLayout, split: bool
     misc6: 'M6',
   };
   return chordParts(input)
-    .map(part => map[part] ?? controllerInputLabel(part, layout, split))
+    .map(part => {
+      const ring = /^(left|right)_stick_(inner|outer)_(up|down|left|right)$/.exec(part);
+      if (ring) return map[ring[1]+'_stick_'+ring[2]]+' '+map['dpad_'+ring[3]];
+      return map[part] ?? controllerInputLabel(part, layout, split);
+    })
     .join('+');
 }
 
@@ -459,31 +478,33 @@ export function buildActionMapSvg(profile: Profile, options: ActionMapCardOption
   }
 
   const H = Math.ceil(bottomEnd + 46);
-  const font = "system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif";
+  const badge = textMetrics(12, 700);
+  const label = textMetrics(14, 600);
+  const output = textMetrics(12, 600);
 
   const renderCard = (box: {group: ActionMapGroup; x: number; y: number; w: number; h: number}) => {
     const {group, x, y, w, h} = box;
+    // Align the input and output columns within each group, including CJK labels.
+    const badgeW = Math.min(118, group.rows.reduce((w, row) =>
+      Math.max(w, Math.ceil(badge.width(row.badge)) + 18), 46));
+    const outW = Math.min(120, group.rows.reduce((w, row) =>
+      row.output ? Math.max(w, 42, Math.ceil(output.width(row.output)) + 18) : w, 0));
+    const actionW = w - 24 - badgeW - 12 - (outW ? outW + 12 : 0);
     const rowsSvg = group.rows.length
       ? group.rows
           .map((row, idx) => {
             const ry = y + CARD_HEADER_H + idx * ROW_H;
-            const badgeText = truncate(row.badge, 12);
-            const badgeW = Math.min(118, Math.max(46, Math.round(badgeText.length * 8.5 + 18)));
-            const outText = row.output ? truncate(row.output, 14) : '';
-            const outW = outText ? Math.min(114, Math.max(42, Math.round(outText.length * 8 + 16))) : 0;
-            const actionMaxW = Math.max(10, Math.floor((w - 28 - badgeW - (outW ? outW + 10 : 0)) / 8.2));
-            const labelText = truncate(
-              row.triggerTag ? `${row.action} (${row.triggerTag})` : row.action,
-              actionMaxW,
-            );
+            const badgeText = badge.fit(row.badge, badgeW - 14);
+            const outText = row.output ? output.fit(row.output, outW - 14) : '';
+            const labelText = label.fit(row.triggerTag ? row.triggerTag + ' · ' + row.action : row.action, actionW);
             return `
               <rect x="${x + 12}" y="${ry + 3}" width="${badgeW}" height="22" rx="6" fill="${palette.accentSoft}" stroke="${palette.accent}" stroke-opacity="0.45" stroke-width="1" />
-              <text x="${x + 12 + badgeW / 2}" y="${ry + 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${palette.accentText}">${esc(badgeText)}</text>
-              <text x="${x + 12 + badgeW + 10}" y="${ry + 18.5}" font-size="13.5" font-weight="600" fill="${palette.textStrong}">${esc(labelText)}</text>
+              <text x="${x + 12 + badgeW / 2}" y="${ry + 18}" text-anchor="middle" font-size="12" font-weight="700" fill="${palette.accentText}">${esc(badgeText)}</text>
+              <text x="${x + 12 + badgeW + 10}" y="${ry + 18.5}" font-size="14" font-weight="600" fill="${palette.textStrong}">${esc(labelText)}</text>
               ${
                 outText
                   ? `<rect x="${x + w - 12 - outW}" y="${ry + 3}" width="${outW}" height="22" rx="5" fill="${palette.outputBg}" stroke="${palette.badgeBorder}" stroke-width="1" />
-                     <text x="${x + w - 12 - outW / 2}" y="${ry + 17.5}" text-anchor="middle" font-size="11" font-weight="600" fill="${palette.textMid}">${esc(outText)}</text>`
+                     <text x="${x + w - 12 - outW / 2}" y="${ry + 17.5}" text-anchor="middle" font-size="12" font-weight="600" fill="${palette.textMid}">${esc(outText)}</text>`
                   : ''
               }
             `;
@@ -527,8 +548,8 @@ export function buildActionMapSvg(profile: Profile, options: ActionMapCardOption
   <rect width="${W}" height="${H}" fill="url(#msCardBg)" />
 
   <!-- Header -->
-  <text x="${PAD_X}" y="46" font-size="28" font-weight="750" fill="${palette.textStrong}">${esc(truncate(data.title, 34))}</text>
-  <text x="${PAD_X}" y="72" font-size="13.5" font-weight="500" fill="${palette.textMid}">${esc(data.subtitle)} · ${esc(data.gyroSummary)}</text>
+  <text x="${PAD_X}" y="46" font-size="28" font-weight="750" fill="${palette.textStrong}">${esc(textMetrics(28, 750).fit(data.title, W - PAD_X * 2 - 190))}</text>
+  <text x="${PAD_X}" y="72" font-size="13.5" font-weight="500" fill="${palette.textMid}">${esc(textMetrics(13.5, 500).fit(data.subtitle + ' · ' + data.gyroSummary, W - PAD_X * 2 - 190))}</text>
   <rect x="${W - PAD_X - 166}" y="28" width="166" height="34" rx="17" fill="${palette.cardBg}" stroke="${palette.cardBorder}" stroke-width="1.2" />
   <circle cx="${W - PAD_X - 146}" cy="45" r="5" fill="${palette.accent}" />
   <text x="${W - PAD_X - 132}" y="50" font-size="13" font-weight="700" fill="${palette.textStrong}">Motion Studio</text>
@@ -553,32 +574,32 @@ export function buildActionMapSvg(profile: Profile, options: ActionMapCardOption
 </svg>`;
 }
 
+// Standalone images in the packaged WebView must use img-src data:.
+// The same image source is used for preview, quick view and canvas export.
+export function actionMapImageUrl(svg: string) {
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
 export async function renderActionMapPng(svgMarkup: string, scale = 2): Promise<Blob> {
   const widthMatch = svgMarkup.match(/width="(\d+)"/);
   const heightMatch = svgMarkup.match(/height="(\d+)"/);
   const width = widthMatch ? Number(widthMatch[1]) : 1440;
   const height = heightMatch ? Number(heightMatch[1]) : 840;
 
-  const svgBlob = new Blob([svgMarkup], {type: 'image/svg+xml;charset=utf-8'});
-  const url = URL.createObjectURL(svgBlob);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Failed to render share image'));
-      el.src = url;
-    });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D context unavailable');
-    ctx.scale(scale, scale);
-    ctx.drawImage(img, 0, 0, width, height);
-    return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Failed to encode PNG'))), 'image/png');
-    });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error(t('分布图生成失败，请检查配置内容后重试。')));
+    el.src = actionMapImageUrl(svgMarkup);
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0, width, height);
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Failed to encode PNG'))), 'image/png');
+  });
 }

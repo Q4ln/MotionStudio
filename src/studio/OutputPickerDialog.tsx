@@ -26,7 +26,63 @@ import {
 import {OptionPicker} from './OptionPicker';
 import styles from './OutputPickerDialog.module.css';
 
-export type OutputPickerTab = 'keyboard' | 'mouse' | 'pad' | 'layer' | 'camera';
+export type OutputPickerTab = 'keyboard' | 'mouse' | 'pad' | 'layer' | 'camera' | 'actions';
+
+type GameActionPicker = {
+  currentIndex?: number;
+  inheritedCount: number;
+  allowCopy: boolean;
+  inputLabel: (input: string) => string;
+  onPick: (index: number) => void;
+};
+
+function GameActionChoices({profile, picker, query, onClose}: {
+  profile: Profile;
+  picker: GameActionPicker;
+  query: string;
+  onClose: () => void;
+}) {
+  const search = query.trim().toLowerCase();
+  const rows = profile.actions.flatMap((action, index) => {
+    if (!action.output.trim() || action.output.includes('layer:')) return [];
+    // Binding an inherited pending row here would leave the base unbound and prevent saving.
+    if (index < picker.inheritedCount && !action.input.trim()) return [];
+    const output = actionOutputLabel(action.output, profile.virtual_gamepad, profile.layers, action.cycle);
+    const input = action.input.trim() ? picker.inputLabel(action.input) : '';
+    if (search && ![action.name, input, output, action.output].some(s => s.toLowerCase().includes(search))) return [];
+    return [{index, name: action.name, input, output}];
+  });
+  return <>
+    <p className={styles.hint}>{picker.currentIndex === undefined
+      ? t('点击即可绑定。已绑定的动作会复制名称和输出，原按键不变，之后可分别编辑。')
+      : t('点击替换当前动作的名称和输出，保留手柄输入和触发方式。原按键上的其他动作不变。')}</p>
+    {!rows.length && <p role="status" className={styles.hint}>
+      {search ? t('没有匹配的游戏动作') : t('还没有可用动作。请先在「游戏动作」中添加动作并设置输出。')}
+    </p>}
+    {[false, true].map(bound => {
+      const group = rows.filter(row => !!row.input === bound);
+      if (!group.length) return null;
+      return <div key={String(bound)} className={styles.sectionBlock}>
+        <strong className={styles.sectionTitle}>
+          {bound ? t('已绑定 · 复制输出') : t('待绑定手柄')} · {group.length}
+        </strong>
+        {bound && !picker.allowCopy && <small>{t('每个配置最多支持 128 个动作')}</small>}
+        <div className={`${styles.cardGrid} ${styles.actionGrid}`}>
+          {group.map(row => {
+            const current = row.index === picker.currentIndex;
+            return <button type="button" key={row.index} className={styles.choiceCard}
+              aria-pressed={current} disabled={bound && !picker.allowCopy}
+              onClick={() => { if (!current) picker.onPick(row.index); onClose(); }}>
+              <strong translate="no">{row.name}</strong>
+              <span className={styles.actionOutput} translate="no">{row.output}</span>
+              {bound && <small>{current ? t('当前动作') : row.input}</small>}
+            </button>;
+          })}
+        </div>
+      </div>;
+    })}
+  </>;
+}
 
 const primaryModifiers = ['key:CTRL', 'key:ALT', 'key:SHIFT'];
 const keyboardRows = [
@@ -79,6 +135,7 @@ export type OutputPickerDialogProps = {
   initialTab?: OutputPickerTab;
   occupiedPadOutputs?: string[];
   allowCamera?: boolean;
+  gameActions?: GameActionPicker;
   capture: Capture | null;
   onCaptureOutput: (onOutput: (output: string) => void) => void;
   onCancelCapture: () => void;
@@ -104,6 +161,7 @@ export function OutputPickerDialog({
   initialTab,
   occupiedPadOutputs = [],
   allowCamera = false,
+  gameActions,
   capture,
   onCaptureOutput,
   onCancelCapture,
@@ -128,6 +186,7 @@ export function OutputPickerDialog({
   const [repeatMs, setRepeatMs] = useState<number | null>(currentRepeatMs);
   const [continuousAnalog, setContinuousAnalog] = useState<boolean>(currentContinuousAnalog);
   const [tab, setTab] = useState<OutputPickerTab>(() => initialTab ?? defaultTabFor(currentOutput, virtual));
+  const [actionQuery, setActionQuery] = useState('');
   const [keyboardSection, setKeyboardSection] = useState<KeyboardSection>(() => sectionForOutput(currentOutput));
   const [layerOp, setLayerOp] = useState<string>(
     () => chordParts(currentOutput).find(part => part.startsWith('layer:'))?.split(':')[1] ?? 'hold',
@@ -229,6 +288,7 @@ export function OutputPickerDialog({
   }
 
   const canConfirm =
+    tab !== 'actions' &&
     selected.length > 0 &&
     selected.length <= 4 &&
     (outputMode !== 'cycle' || (selected.length >= 2 && !selected.some(p => p.startsWith('layer:'))));
@@ -259,6 +319,7 @@ export function OutputPickerDialog({
     {id: 'keyboard', label: '键盘'},
     {id: 'mouse', label: '鼠标'},
     {id: 'pad', label: '手柄', disabled: !virtual},
+    ...(gameActions ? [{id: 'actions' as const, label: '游戏动作'}] : []),
     {id: 'layer', label: '配置层', disabled: outputMode === 'cycle'},
     ...(allowCamera && onApplyCamera ? [{id: 'camera' as const, label: '体感与视角', disabled: !singlePin || wholeStickInput}] : []),
   ];
@@ -289,13 +350,18 @@ export function OutputPickerDialog({
           >
             取消
           </button>
-          <button type="submit" className="primary-btn" disabled={recordingKey || !canConfirm}>
+          {tab !== 'actions' && <button type="submit" className="primary-btn" disabled={recordingKey || !canConfirm}>
             完成
-          </button>
+          </button>}
         </>
       }
     >
-      <div className={styles.headerContext}>
+      {tab === 'actions' ? <div className={styles.headerContext}>
+        <input type="search" className={styles.actionSearch} value={actionQuery}
+          aria-label={t('搜索游戏动作、按键或输出')} placeholder={t('搜索游戏动作、按键或输出')}
+          onChange={event => setActionQuery(event.currentTarget.value)}
+          onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}/>
+      </div> : <div className={styles.headerContext}>
         <div className={styles.captureBar}>
           <button
             type="button"
@@ -361,9 +427,9 @@ export function OutputPickerDialog({
             </button>
           </div>
         )}
-      </div>
+      </div>}
 
-      {(outputMode !== 'one' || selected.length > 0) && (
+      {tab !== 'actions' && (outputMode !== 'one' || selected.length > 0) && (
         <div className={styles.selectedStrip} aria-label="已选输出">
           <span className={styles.selectedLabel}>
             {outputMode === 'cycle' ? '循环顺序' : outputMode === 'multi' ? '同时输出（最多 4 项）' : '当前输出'}
@@ -409,6 +475,9 @@ export function OutputPickerDialog({
       </div>
 
       <div className={styles.panelBody}>
+        {tab === 'actions' && gameActions && (
+          <GameActionChoices profile={profile} picker={gameActions} query={actionQuery} onClose={onClose}/>
+        )}
         {tab === 'pad' && (
           virtual ? (
             <>
