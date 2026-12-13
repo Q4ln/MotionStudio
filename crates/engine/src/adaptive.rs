@@ -54,13 +54,13 @@ pub fn resolve(
 ) -> [Trigger; 2] {
     [
         right.synced(
-            stages.soft_threshold,
+            stages.thresholds()[1],
             !matches!(stages.right_mode, JsmTriggerMode::NoFull),
             input.rtrig_min,
             input.rtrig_max,
         ),
         left.synced(
-            stages.soft_threshold,
+            stages.thresholds()[0],
             !matches!(stages.left_mode, JsmTriggerMode::NoFull),
             input.ltrig_min,
             input.ltrig_max,

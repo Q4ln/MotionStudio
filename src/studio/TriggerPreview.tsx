@@ -65,7 +65,7 @@ export function TriggerPreview({profile,status,device,onObserve,canObserve}:Prev
       }else timer=window.setTimeout(send,45);
     };
     send();
-    const section=button.current?.closest('details');
+    const section=button.current?.closest('[data-trigger-page]')?.querySelector<HTMLDetailsElement>('[data-setting-section="adaptive-triggers"]');
     const collapse=()=>{if(!section?.open)stop();};
     const cancel=()=>{if(document.hidden)stop();};
     section?.addEventListener('toggle',collapse);

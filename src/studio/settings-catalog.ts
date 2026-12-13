@@ -109,16 +109,16 @@ export const settingsCatalog: SettingTarget[] = [
   ...group('flick','flick-aim','gyro.motion.flick.',[['aim_sensitivity','摇杆瞄准倍率'], ['max_dps','连续瞄准基础转速'], ['vertical_ratio','摇杆纵向比例']]),
   ...group('flick','flick-turns','gyro.motion.',[['turns','定角转身','180度 一键转身']]),
   ...group('triggers','trigger-stages','trigger_stages.',[
-    ['left_mode','左扳机全拉模式'], ['right_mode','右扳机全拉模式'], ['soft_threshold','轻拉阈值','随扳机移动触发轻拉'], ['skip_delay_ms','快速全拉时间窗'],
+    ['left_mode','左扳机全拉模式'], ['right_mode','右扳机全拉模式'], ['left_soft_threshold','左扳机轻拉阈值','随扳机移动触发轻拉'], ['right_soft_threshold','右扳机轻拉阈值','随扳机移动触发轻拉'], ['skip_delay_ms','快速全拉时间窗'],
   ]),
   ...group('triggers','adaptive-triggers','feedback.',[
     ['left_trigger','L2 左扳机效果','DualSense 自适应扳机 阻力 拉弓 振动'], ['right_trigger','R2 右扳机效果','DualSense 自适应扳机 阻力 拉弓 振动'],
   ]),
   ...group('triggers','trigger-input','input.',[
-    ['ltrig_min','左扳机起始死区','左扳机最小原始值'], ['ltrig_max','左扳机满程位置','左扳机最大原始值'], ['rtrig_min','右扳机起始死区','右扳机最小原始值'], ['rtrig_max','右扳机满程位置','右扳机最大原始值'],
+    ['ltrig_min','左扳机起始死区','左扳机最小原始值'], ['ltrig_max','左扳机满程位置','左扳机最大原始值 有效行程 短行程'], ['rtrig_min','右扳机起始死区','右扳机最小原始值'], ['rtrig_max','右扳机满程位置','右扳机最大原始值 有效行程 短行程'],
   ]),
   ...group('triggers','trigger-digital','input.',[
-    ['digital_triggers','使用数字扳机'], ['ltrig_digital_threshold','左扳机数字阈值'], ['rtrig_digital_threshold','右扳机数字阈值'], ['trig_hysteresis','松开防抖缓冲','扳机数字回差'], ['trig_debounce_ms','扳机松开防抖时间'],
+    ['ltrig_digital','左扳机数字模式'], ['rtrig_digital','右扳机数字模式'], ['ltrig_digital_threshold','左扳机数字阈值'], ['rtrig_digital_threshold','右扳机数字阈值'], ['trig_hysteresis','松开防抖缓冲','扳机数字回差'], ['trig_debounce_ms','扳机松开防抖时间'],
   ]),
   ...group('touch','touch-general','touchpad.',[['passthrough','触摸板透传'], ['enabled','启用触摸板鼠标'], ['pointer_speed','触摸板指针速度'], ['scroll_speed','触摸板滚动速度'], ['natural_scroll','自然滚动']]),
   ...group('feedback','feedback-general','feedback.',[

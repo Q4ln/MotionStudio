@@ -1728,7 +1728,7 @@ export default function App() {
         change={profile=>setDraft({...draft,profile})}
         observe={()=>void run(()=>startMapping(false,false))} stop={stop}/>:<p>请先选择配置</p>}</PluginRuntime>}
       {page === 'games' && workspace && (profile && draft
-        ? <GameProfilesPage profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
+        ? <GameProfilesPage dirty={dirty} profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
             layerBlocked={locked||!!capture&&!controlRecording||!!editor||!!batch||measuring}
             onSelectLayer={setEditingLayer}
             onUpdateBase={change=>setDraft(current=>{if(!current)return current;const entry=structuredClone(current);change(entry.profile);return entry;})}

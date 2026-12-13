@@ -1,7 +1,7 @@
 import {useId,useState} from 'react';
 import {Dialog, Range, Toggle} from './Controls';
 import {inputConfig, inputDeadzone, setInputDeadzone} from '../controller-input';
-import type {ControllerInputConfig, Profile, StickTuning, StickDirections} from '../types';
+import type {Profile, StickTuning, StickDirections} from '../types';
 import native from '../native-input-defaults.json';
 import styles from './MotionControls.module.css';
 import {SettingField,SettingLabel,SettingSection,settingStyles,useSettingUiMode} from './SettingLayout';
@@ -137,31 +137,4 @@ export function StickCalibrationSettings({profile,update}:Props) {
       <button type="button" className="secondary-btn" onClick={()=>{setRadial({left:JSON.stringify(Array(native.radial_buckets).fill(1)),right:JSON.stringify(Array(native.radial_buckets).fill(1))});setError(null);}}>恢复单位圆倍率</button>
     </Dialog>}
   </SettingSection>;
-}
-
-export function TriggerInputSettings({profile, update}: Props) {
-  const c = inputConfig(profile);
-  const set = <K extends keyof ControllerInputConfig>(key: K, value: ControllerInputConfig[K]) =>
-    update(p=>{p.input={...inputConfig(p),[key]:value};});
-  const number = (key: 'ltrig_min'|'ltrig_max'|'rtrig_min'|'rtrig_max'|'ltrig_digital_threshold'|'rtrig_digital_threshold'|'trig_hysteresis'|'trig_debounce_ms',
-    label: string, min=0, max=1, step=0.01) =>
-    <Range label={label} value={c[key]} min={min} max={max} step={step} slider={key!=='trig_debounce_ms'} unit={key==='trig_debounce_ms'?' ms':''} onChange={v=>set(key,v)}/>;
-
-  return <><SettingSection id="trigger-input" title="扳机行程" summary="最小与最大输入">
-    <p className={styles.hint}>按当前配置修正左右扳机的最小和最大输入。全拉按修正后的最大行程识别。</p>
-    <div className={settingStyles.fieldGrid}>
-      {number('ltrig_min','左扳机起始死区')}{number('rtrig_min','右扳机起始死区')}
-      {number('ltrig_max','左扳机满程位置')}{number('rtrig_max','右扳机满程位置')}
-    </div>
-    </SettingSection>
-    <SettingSection id="trigger-digital" title="数字扳机" summary={c.digital_triggers?'已启用':'关闭'}>
-      <Toggle label="使用数字扳机" value={c.digital_triggers} onChange={v=>set('digital_triggers',v)}/>
-      {c.digital_triggers&&<div className={settingStyles.fieldGrid}>
-        {number('ltrig_digital_threshold','左扳机数字阈值')}{number('rtrig_digital_threshold','右扳机数字阈值')}
-        {number('trig_hysteresis','松开防抖缓冲',0,0.5)}
-        {number('trig_debounce_ms','扳机松开防抖时间',native.trigger_debounce_ms,5000,1)}
-      </div>}
-      <p className={styles.hint}>开启后，扳机一过阈值就直接输出满行程（类似微动扳机）。轻拉与全拉仍按实际按压深度区分。</p>
-    </SettingSection>
-  </>;
 }

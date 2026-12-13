@@ -3,7 +3,7 @@ import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel} from './controller-layout';
 import {LayerChanges,changeRows,type PatchLayer} from './LayerChanges';
 import {LayerToolbar} from './LayerToolbar';
-import {LiveMotionStrip, LiveTriggerStrip} from './LiveInputPreview';
+import {LiveMotionStrip} from './LiveInputPreview';
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ActionMappings, type ActionMappingsProps} from './ActionMappings';
 import {isSensorOutput,profileUsesSensorOutput,setGamepadTarget} from '../sensor-passthrough';
@@ -90,6 +90,7 @@ function RelatedSettings({profile,tab,uiMode,onTab,onUiMode}:{profile:Profile;ta
 
 type Props = Omit<ActionMappingsProps, 'view' | 'touchOnly' | 'onClearTouch'> & {
   profileId: string;
+  dirty: boolean;
   tab: GameTab;
   layerMode: boolean;
   editingLayerKey: string;
@@ -292,9 +293,7 @@ export function GameProfilesPage(props: Props) {
             axes={status?.device&&status.device.path===device?.path?status.axes:undefined}
             canMeasure={props.canMeasure} onFlickCalibration={props.onFlickCalibration}/>}
           {tab==='compensation' && <GameCurveCompensation profile={profile} update={onUpdate} onCalibrateCurve={props.onCalibrateCurve}/>}
-          {tab==='triggers' && <LiveTriggerStrip profile={profile} device={device} status={status}
-            canObserve={props.canObserve} blocked={settingsBlocked} onObserve={props.onObserve}/>}
-          {tab==='triggers' && <TriggerSettings status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
+          {tab==='triggers' && <TriggerSettings key={device?.path} dirty={props.dirty} onEdit={props.onEdit} status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
           {tab==='feedback' && <section className="app-card" data-setting-section="feedback-general">
             <h2>震动与灯光</h2>
             <FeedbackSettings canProbe={props.canMeasure} profileId={props.profileId} profile={profile} device={device}

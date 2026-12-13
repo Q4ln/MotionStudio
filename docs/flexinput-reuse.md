@@ -1,5 +1,9 @@
 # Studio interaction over FlexInput
 
+## Independent trigger settings
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` uses one digital enable in `crates/engine/src/eval/device_cal.rs` and a shared settings argument in the headless `crates/engine/src/eval/modules/jsm/analog.rs::TriggerStages::tick`. Let the native calibration loop skip individual sides, falling back to the upstream enable when overrides are absent. Add a two-settings entry point around the same analog state machine, retaining the original tick entry point. Studio supplies optional per-side thresholds and composes the presets from existing range, stage, digital and feedback parameters. The draft meter estimates calibrated travel and the digital press point without temporal debounce. Live output reads the existing virtual pad preview. No changes to original hashes, algorithms or licenses.
+
 ## DualSense trigger controls
 
 At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/device_cal.rs::apply_trigger_range` and `crates/engine/src/eval/modules/jsm/analog.rs` determine calibrated soft and full pulls before digital snap. Studio inverts that calibration for hardware zones, leaving the action state machine untouched. Progressive resistance composes suffix masks from the existing Feedback encoder because its public effect uses a single force. Preview uses the same resolver and selected SDL writer as normal mapping.

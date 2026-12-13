@@ -44,6 +44,10 @@ pub struct TriggerStagesConfig {
     #[serde(with = "TriggerModeDef")]
     pub right_mode: JsmTriggerMode,
     pub soft_threshold: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_soft_threshold: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub right_soft_threshold: Option<f32>,
     pub skip_delay_ms: f32,
 }
 
@@ -53,6 +57,8 @@ impl Default for TriggerStagesConfig {
             left_mode: JsmTriggerMode::NoSkip,
             right_mode: JsmTriggerMode::NoSkip,
             soft_threshold: 0.25,
+            left_soft_threshold: None,
+            right_soft_threshold: None,
             skip_delay_ms: 150.,
         }
     }
@@ -65,7 +71,8 @@ impl TriggerStagesConfig {
             "双段扳机模式不支持改变虚拟扳机的输出方向"
         );
         ensure!(
-            self.soft_threshold == -1. || (0.0..1.0).contains(&self.soft_threshold),
+            [Some(self.soft_threshold), self.left_soft_threshold, self.right_soft_threshold]
+                .into_iter().flatten().all(|v| v == -1. || (0.0..1.0).contains(&v)),
             "轻拉阈值必须在 0–1 之间（不含 1），或为 -1 表示随扳机移动触发"
         );
         ensure!(
@@ -75,14 +82,18 @@ impl TriggerStagesConfig {
         Ok(())
     }
 
-    fn native_settings(&self) -> JsmAnalogSettings {
-        JsmAnalogSettings {
+    pub fn thresholds(&self) -> [f32; 2] {
+        [self.left_soft_threshold, self.right_soft_threshold].map(|v| v.unwrap_or(self.soft_threshold))
+    }
+
+    fn native_settings(&self) -> [JsmAnalogSettings; 2] {
+        self.thresholds().map(|threshold| JsmAnalogSettings {
             zl: self.left_mode,
             zr: self.right_mode,
-            threshold: self.soft_threshold,
+            threshold,
             skip_delay: self.skip_delay_ms / 1000.,
             ..Default::default()
-        }
+        })
     }
 }
 
@@ -144,6 +155,10 @@ pub struct InputConfig {
     pub rtrig_min: f32,
     pub rtrig_max: f32,
     pub digital_triggers: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ltrig_digital: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtrig_digital: Option<bool>,
     pub ltrig_digital_threshold: f32,
     pub rtrig_digital_threshold: f32,
     pub trig_hysteresis: f32,
@@ -168,6 +183,8 @@ impl Default for InputConfig {
             rtrig_min: 0.,
             rtrig_max: 1.,
             digital_triggers: false,
+            ltrig_digital: None,
+            rtrig_digital: None,
             ltrig_digital_threshold: TRIGGER_DIGITAL_THRESHOLD,
             rtrig_digital_threshold: TRIGGER_DIGITAL_THRESHOLD,
             trig_hysteresis: TRIGGER_HYSTERESIS,
@@ -283,7 +300,7 @@ pub(crate) struct NativeInput {
     runner: GraphRunner,
     pub signals: BusMap,
     trigger_ranges: [(f32, f32); 2],
-    trigger_settings: JsmAnalogSettings,
+    trigger_settings: [JsmAnalogSettings; 2],
     trigger_stages: JsmTriggerStages,
     trigger_blocked: [bool; 2],
 }
@@ -365,7 +382,7 @@ impl NativeInput {
         }
         let stages = self
             .trigger_stages
-            .tick(&self.trigger_settings, dt, positions);
+            .tick_sides(self.trigger_settings.each_ref(), dt, positions);
         for (pin, down) in TRIGGER_STAGE_PINS
             .into_iter()
             .zip(stages.into_iter().flatten())

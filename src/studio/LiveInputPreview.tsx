@@ -1,16 +1,14 @@
 import {lazy, Suspense, useEffect, useState} from 'react';
 import {listen} from '@tauri-apps/api/event';
 import {controllerOrientation, controllerViewPose} from '../controller-pose';
-import {inputConfig} from '../controller-input';
 import {t} from '../i18n';
 import type {Device, Profile, Status} from '../types';
-import {useControllerLayout} from './ControllerLayoutPicker';
 import type {ControllerPreviewFailure} from './Controller3D';
 import styles from './LiveInputPreview.module.css';
 
 const Controller3D = lazy(() => import('./Controller3D'));
 
-function useLiveDeviceStatus(device?: Device | null, fallback?: Status) {
+export function useLiveDeviceStatus(device?: Device | null, fallback?: Status) {
   const [sample, setSample] = useState<{status: Status; received: number}>();
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return;
@@ -137,111 +135,6 @@ export function LiveMotionStrip({profile, device, status, canObserve, blocked, o
               </Suspense>
             </div>
           )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function TriggerTravel({device,status,left,start,end}:{
-  device?:Device|null; status?:Status; left:boolean; start?:number; end?:number;
-}){
-  const live=useLiveDeviceStatus(device,status);
-  const value=live?.axes[left?4:5];
-  const pct=value===undefined?undefined:Math.round(Math.max(0,Math.min(1,value))*100);
-  const stage=pct===undefined||start===undefined||pct<start*10?'idle':end!==undefined&&pct>=end*10?'full':'soft';
-  return <div className={styles.triggerItem}>
-    <div className={styles.triggerTop}>
-      <strong className={styles.triggerName} translate="no">{left?'L2':'R2'}</strong>
-      <span className={styles.readout} translate="no">{pct===undefined?'—':pct+'%'}</span>
-    </div>
-    <div className={styles.triggerBar} aria-hidden="true">
-      <span className={styles.triggerFill} data-stage={stage} style={{width:(pct??0)+'%'}}/>
-      {start!==undefined&&<span className={styles.softMarker} style={{left:start*10+'%'}} title={t('阻力起点')}/>}
-      {end!==undefined&&<span className={styles.softMarker} style={{left:end*10+'%'}} title={t('释放位置')}/>}
-    </div>
-  </div>;
-}
-
-export function LiveTriggerStrip({profile, device, status, canObserve, blocked, onObserve}: SharedProps) {
-  const live = useLiveDeviceStatus(device, status);
-  const layout = useControllerLayout(device);
-  const c = inputConfig(profile);
-  const stages = profile.trigger_stages ?? {left_mode: 'no_skip', right_mode: 'no_skip', soft_threshold: 0.25, skip_delay_ms: 150};
-
-  const triggers = [
-    {
-      key: 'left',
-      label: layout === 'ps' ? 'L2' : 'LT',
-      raw: Math.max(0, Math.min(1, live?.axes[4] ?? 0)),
-      processed: live?.processed_axes?.[4],
-      min: c.ltrig_min,
-      max: c.ltrig_max,
-      digital: c.digital_triggers ? c.ltrig_digital_threshold : null,
-    },
-    {
-      key: 'right',
-      label: layout === 'ps' ? 'R2' : 'RT',
-      raw: Math.max(0, Math.min(1, live?.axes[5] ?? 0)),
-      processed: live?.processed_axes?.[5],
-      min: c.rtrig_min,
-      max: c.rtrig_max,
-      digital: c.digital_triggers ? c.rtrig_digital_threshold : null,
-    },
-  ];
-
-  const soft = stages.soft_threshold >= 0 ? stages.soft_threshold : null;
-
-  return (
-    <section className={styles.strip} aria-label="扳机实时输入">
-      <div className={styles.header}>
-        <div className={styles.titleRow}>
-          <span className={styles.dot} data-live={!!live} data-active={!!live && triggers.some(item => item.raw > 0.02)} aria-hidden="true" />
-          <strong>扳机实时输入</strong>
-          {soft !== null && <span className={styles.badge}>{t('轻拉线 {0}%').replace('{0}', String(Math.round(soft * 100)))}</span>}
-        </div>
-        <div className={styles.actions}>
-          {!live && (
-            <button
-              type="button"
-              className="secondary-btn"
-              disabled={!canObserve || blocked}
-              onClick={onObserve}
-            >
-              开始实时预览
-            </button>
-          )}
-        </div>
-      </div>
-
-      {!live ? (
-        <p className={styles.hint}>点击「开始实时预览」或启动映射后，扣动扳机即可实时对照轻拉、全拉和死区刻度。</p>
-      ) : (
-        <div className={styles.triggerGrid}>
-          {triggers.map(item => {
-            const pct = Math.round(item.raw * 100);
-            const softPoint=item.min+(item.max-item.min)*Math.max(0.02,soft??0);
-            const isFull=(item.key==='left'?stages.left_mode:stages.right_mode)!=='no_full'&&item.raw>=item.max;
-            const isSoft=!isFull && item.raw>softPoint;
-            return (
-              <div key={item.key} className={styles.triggerItem}>
-                <div className={styles.triggerTop}>
-                  <span className={styles.triggerName} translate="no">{item.label}</span>
-                  <span className={styles.stageTag} data-stage={isFull ? 'full' : isSoft ? 'soft' : 'idle'}>
-                    {isFull ? '全拉' : isSoft ? '轻拉' : '未触发'}
-                  </span>
-                  <span className={styles.readout} translate="no">{pct}%</span>
-                </div>
-                <div className={styles.triggerBar} aria-hidden="true">
-                  {item.min > 0 && <span className={styles.deadzoneBand} style={{left: 0, width: `${item.min * 100}%`}} />}
-                  {item.max < 1 && <span className={styles.deadzoneBand} style={{left: `${item.max * 100}%`, width: `${(1 - item.max) * 100}%`}} />}
-                  <span className={styles.triggerFill} data-stage={isFull ? 'full' : isSoft ? 'soft' : 'idle'} style={{width: `${pct}%`}} />
-                  {soft !== null && <span className={styles.softMarker} style={{left: `${softPoint * 100}%`}} title={t('轻拉阈值')} />}
-                  {item.digital !== null && <span className={styles.digitalMarker} style={{left: `${item.digital * 100}%`}} title={t('数字阈值')} />}
-                </div>
-              </div>
-            );
-          })}
         </div>
       )}
     </section>

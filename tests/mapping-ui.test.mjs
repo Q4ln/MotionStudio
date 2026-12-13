@@ -72,3 +72,43 @@ test('new layers edit one trigger and keep later base and virtual changes',()=>{
   assert.equal(current.gamepad_bindings.some(b=>b.input==='east'),false);
   assert.equal(base.gamepad_bindings,undefined);
 });
+
+// Trigger presets share the same draft transformations used by the trigger page.
+const compileModule = text => 'data:text/javascript;base64,'+Buffer.from(ts.transpileModule(text,{
+  compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
+}).outputText).toString('base64');
+const loadSource = file => readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
+const inputModule = compileModule(loadSource('controller-input.ts')
+  .replace("import native from './native-input-defaults.json';",'const native='+loadSource('native-input-defaults.json')+';'));
+const triggerModel = await import(compileModule(loadSource('studio/trigger-model.ts')
+  .replace("'../controller-input'",()=>JSON.stringify(inputModule))));
+
+test('short travel reaches full output before the physical stop and follows edits',()=>{
+  const {preset,estimate,zones,readSide,writeSide}=triggerModel;
+  const p={actions:[action('Keep','left_trigger_soft')],input:{digital_triggers:true}};
+  const right=preset('short');
+  writeSide(p,'right',right);
+  assert.equal(readSide(p,'left').digital,true);
+  assert.equal(readSide(p,'right').digital,false);
+  assert.equal(estimate(0.02,right),0);
+  assert.ok(Math.abs(estimate(0.06,right)-0.5)<1e-6);
+  assert.equal(estimate(0.1,right),1);
+  assert.equal(zones(right).from,1);
+  writeSide(p,'right',{max:0.2});
+  assert.equal(zones(readSide(p,'right')).from,2);
+  assert.equal(p.actions[0].name,'Keep');
+});
+
+test('trigger copy and restore preserve shared defaults and distinct stage settings',()=>{
+  const {readSide,writeSide,preset,softPoint,zones}=triggerModel;
+  const p={trigger_stages:{soft_threshold:0.4,left_mode:'no_skip',right_mode:'no_skip',skip_delay_ms:80}};
+  writeSide(p,'left',preset('dual'));
+  assert.equal(readSide(p,'right').soft,0.4);
+  assert.equal(zones(readSide(p,'left')).to,8);
+  assert.ok(Math.abs(softPoint(readSide(p,'left'))-0.30)<1e-6);
+  writeSide(p,'right',readSide(p,'left'));
+  writeSide(p,'left',preset('standard'));
+  assert.deepEqual(readSide(p,'right'),preset('dual'));
+  assert.equal(p.trigger_stages.skip_delay_ms,80);
+  assert.equal(p.trigger_stages.soft_threshold,0.4);
+});

@@ -89,6 +89,55 @@ fn flick_outer_boundary_uses_the_native_processed_stick_travel() {
     assert!((total - 900.).abs() < 0.01, "{total}");
 }
 #[test]
+fn short_travel_and_digital_output_are_independent_of_each_other_and_stage_thresholds() {
+    let mut p = profile();
+    p.virtual_gamepad = GamepadTarget::Xbox360;
+    p.input.digital_triggers = true;
+    p.input.rtrig_digital = Some(false);
+    p.input.rtrig_min = 0.02;
+    p.input.rtrig_max = 0.1;
+    p.input.ltrig_digital_threshold = 0.5;
+    p.trigger_stages.left_soft_threshold = Some(0.15);
+    p.trigger_stages.right_soft_threshold = Some(0.75);
+    let mut e = Engine::new(p).unwrap();
+    axis(&mut e, 1, 4, 0.3);
+    axis(&mut e, 2, 5, 0.06);
+    let pad = e.frame.pad.unwrap();
+    assert_eq!(pad.left_trigger, 0);
+    assert!((127..=128).contains(&pad.right_trigger));
+    assert_eq!(e.input_value("left_trigger_soft"), 1.);
+    assert_eq!(e.input_value("right_trigger_soft"), 0.);
+    axis(&mut e, 3, 5, 0.10);
+    assert_eq!(e.frame.pad.unwrap().right_trigger, 255);
+    // JSM enters soft press first when both boundaries are crossed in one sample.
+    e.advance(0.001, 3_500_000);
+    assert_eq!(e.input_value("right_trigger_full"), 1.);
+    axis(&mut e, 4, 4, 0.55);
+    assert_eq!(e.frame.pad.unwrap().left_trigger, 255);
+    axis(&mut e, 5, 5, 0.);
+    assert_eq!(e.frame.pad.unwrap().right_trigger, 0);
+}
+
+#[test]
+fn right_digital_opt_in_preserves_left_analog_and_shared_legacy_values() {
+    let mut p = profile();
+    p.virtual_gamepad = GamepadTarget::Xbox360;
+    p.input.rtrig_digital = Some(true);
+    p.input.rtrig_digital_threshold = 0.05;
+    p.trigger_stages.soft_threshold = 0.35;
+    p.trigger_stages.right_soft_threshold = Some(0.2);
+    let encoded = toml::to_string(&p).unwrap();
+    let mut e = Engine::new(toml::from_str(&encoded).unwrap()).unwrap();
+    axis(&mut e, 1, 4, 0.25);
+    axis(&mut e, 2, 5, 0.25);
+    let pad = e.frame.pad.unwrap();
+    assert_eq!(pad.left_trigger, 64);
+    assert_eq!(pad.right_trigger, 255);
+    assert_eq!(e.input_value("left_trigger_soft"), 0.);
+    assert_eq!(e.input_value("right_trigger_soft"), 1.);
+}
+
+#[test]
 fn digital_trigger_calibration_hysteresis_and_timed_release_use_original_pipeline() {
     let mut p = profile();
     p.virtual_gamepad = GamepadTarget::Xbox360;

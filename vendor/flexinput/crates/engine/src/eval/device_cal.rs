@@ -93,7 +93,7 @@ pub(crate) struct DeviceCal {
     /// digital threshold, else 0.0 (staying Float). The `btn_lt_dig` /
     /// `btn_rt_dig` buttons are re-derived from the same threshold so the
     /// pad's own early-firing L2/R2 flag no longer leaks through.
-    digital_triggers: bool,
+    digital_triggers: [bool; 2],
     /// Per-side digital threshold on the calibrated (0..1) trigger value.
     /// Written by the Calibration window's yellow pin. Defaults to 0.5.
     ltrig_threshold: f32,
@@ -161,7 +161,7 @@ impl Default for DeviceCal {
             rstick_radial: [1.0; STICK_RADIAL_BUCKETS],
             ltrig_range:   (0.0, 1.0),
             rtrig_range:   (0.0, 1.0),
-            digital_triggers: false,
+            digital_triggers: [false; 2],
             ltrig_threshold:  TRIG_DIGITAL_THRESHOLD_DEFAULT,
             rtrig_threshold:  TRIG_DIGITAL_THRESHOLD_DEFAULT,
             trig_hysteresis:  flexinput_core::automap::TRIGGER_HYSTERESIS,
@@ -287,7 +287,10 @@ pub(crate) fn load_device_cal(params: &HashMap<String, Value>) -> DeviceCal {
         rstick_radial: read_radial(params, "rstick_radial"),
         ltrig_range:   read_range(params, "ltrig_min", "ltrig_max"),
         rtrig_range:   read_range(params, "rtrig_min", "rtrig_max"),
-        digital_triggers: params.get("digital_triggers").and_then(|v| v.as_bool()).unwrap_or(false),
+        digital_triggers: ["ltrig_digital", "rtrig_digital"].map(|key| {
+            params.get(key).and_then(|v| v.as_bool())
+                .or_else(|| params.get("digital_triggers").and_then(|v| v.as_bool())).unwrap_or(false)
+        }),
         ltrig_threshold: params.get("ltrig_digital_threshold").and_then(|v| v.as_f64())
             .map(|v| v as f32).unwrap_or(TRIG_DIGITAL_THRESHOLD_DEFAULT),
         rtrig_threshold: params.get("rtrig_digital_threshold").and_then(|v| v.as_f64())
@@ -431,7 +434,7 @@ pub(crate) fn device_params(graph: &ProcessingGraph) -> &DeviceParams {
             by_dev.insert(dev_id.to_string(), (dz, gm, cal));
         }
         let preprocessing_has_state = by_dev.values()
-            .any(|(_, _, cal)| cal.accel_dz > 0.0 || cal.digital_triggers);
+            .any(|(_, _, cal)| cal.accel_dz > 0.0 || cal.digital_triggers.contains(&true));
         DeviceParams { by_dev, preprocessing_has_state }
     })
 }
@@ -594,7 +597,7 @@ pub(crate) fn preprocess_dev_sigs_into<S: std::hash::BuildHasher>(
     imu_override.clear();
     IMU_SCRATCH.with(|s| *s.borrow_mut() = imu_override);
     for (dev_id, (_, _, cal)) in params {
-        if !cal.digital_triggers { continue; }
+        if !cal.digital_triggers.contains(&true) { continue; }
         if !snaps.contains_key(dev_id) {
             snaps.insert(dev_id.clone(), Default::default());
         }
@@ -603,6 +606,10 @@ pub(crate) fn preprocess_dev_sigs_into<S: std::hash::BuildHasher>(
             ("left_trigger",  "btn_lt_dig", cal.ltrig_threshold, cal.ltrig_range),
             ("right_trigger", "btn_rt_dig", cal.rtrig_threshold, cal.rtrig_range),
         ].into_iter().enumerate() {
+            if !cal.digital_triggers[side] {
+                crossing[side] = Default::default();
+                continue;
+            }
             let Some(Signal::Float(v)) = out.get_pin(dev_id, analog_pin).copied() else { continue };
             // Down at the threshold from rest, up once under the band around it
             // for the debounce, so an unsteady pull at the point doesn't flicker

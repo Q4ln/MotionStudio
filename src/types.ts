@@ -70,7 +70,7 @@ export type Gyro = {
   motion:MotionConfig;
 };
 export type StickDirections = 'axis_threshold'|'eight_way';
-export type ControllerInputConfig={deadzone_left?:number;deadzone_right?:number;lstick_directions?:StickDirections;rstick_directions?:StickDirections;lstick_overlap_degrees?:number|null;rstick_overlap_degrees?:number|null;lstick_center:number[];rstick_center:number[];lstick_radial:number[];rstick_radial:number[];ltrig_min:number;ltrig_max:number;rtrig_min:number;rtrig_max:number;digital_triggers:boolean;ltrig_digital_threshold:number;rtrig_digital_threshold:number;trig_hysteresis:number;trig_debounce_ms:number};
+export type ControllerInputConfig={ltrig_digital?:boolean;rtrig_digital?:boolean;deadzone_left?:number;deadzone_right?:number;lstick_directions?:StickDirections;rstick_directions?:StickDirections;lstick_overlap_degrees?:number|null;rstick_overlap_degrees?:number|null;lstick_center:number[];rstick_center:number[];lstick_radial:number[];rstick_radial:number[];ltrig_min:number;ltrig_max:number;rtrig_min:number;rtrig_max:number;digital_triggers:boolean;ltrig_digital_threshold:number;rtrig_digital_threshold:number;trig_hysteresis:number;trig_debounce_ms:number};
 export type HapticFilter='balanced'|'legacy'|'minimum_phase'|'direct';
 export type HapticTuning={ds_filter:HapticFilter;ds_double:boolean;apex_filter:HapticFilter;ducking:boolean};
 export type HapticProbe={session:number;revision:number;running:boolean;complete:boolean;step:number;total:number};
@@ -81,7 +81,7 @@ export type TouchpadConfig={enabled:boolean;passthrough?:boolean;pointer_speed:n
 export type TouchContact={active:boolean;x:number;y:number};
 export type JsmFile = {name:string;text:string};
 export type TriggerStageMode = 'no_full'|'no_skip'|'no_skip_exclusive'|'may_skip'|'must_skip'|'may_skip_r'|'must_skip_r';
-export type TriggerStagesConfig = {left_mode:TriggerStageMode;right_mode:TriggerStageMode;soft_threshold:number;skip_delay_ms:number};
+export type TriggerStagesConfig = {left_soft_threshold?:number;right_soft_threshold?:number;left_mode:TriggerStageMode;right_mode:TriggerStageMode;soft_threshold:number;skip_delay_ms:number};
 export type GamepadBinding = TriggerSettings & {haptic?:CueStrength;input:string;output:string;threshold?:number};
 export type StickCurveMode = 'linear'|'slow'|'fast'|'s_curve'|'points'|'bezier';
 export type StickTuning = {sensitivity:number;vertical_ratio:number;preserve_max:boolean};

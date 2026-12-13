@@ -367,12 +367,16 @@ pub struct TriggerStages(Analog);
 impl TriggerStages {
     /// Return [soft, full] for each calibrated analog trigger (left, then right).
     pub fn tick(&mut self, settings: &Settings, dt: f32, positions: [f32; 2]) -> [[bool; 2]; 2] {
+        self.tick_sides([settings, settings], dt, positions)
+    }
+
+    pub fn tick_sides(&mut self, settings: [&Settings; 2], dt: f32, positions: [f32; 2]) -> [[bool; 2]; 2] {
         let analog = &mut self.0;
         analog.t += f64::from(dt);
         analog.down.clear();
         let pad = Pad { triggers: positions.map(Some), ..Pad::default() };
-        analog.trigger(settings, 0, &pad);
-        analog.trigger(settings, 1, &pad);
+        analog.trigger(settings[0], 0, &pad);
+        analog.trigger(settings[1], 1, &pad);
         [[analog.down(Btn::Zl), analog.down(Btn::Zlf)],
          [analog.down(Btn::Zr), analog.down(Btn::Zrf)]]
     }

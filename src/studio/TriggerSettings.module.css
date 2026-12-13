@@ -1,0 +1,50 @@
+.panel {
+  padding: 16px 18px;
+  background: var(--bg-2);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--section-radius);
+  box-shadow: var(--panel-shadow);
+  min-width: 0;
+  container-type: inline-size;
+}
+.head,.tools,.caption,.bindings>div {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;
+}
+.head,.caption {justify-content:space-between;}
+.head h2 {margin:0;font-size:15px;color:var(--text-strong)}
+.tools label {display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.tools input {accent-color:var(--accent)}
+.note {font-size:12px;line-height:1.65;color:var(--text-muted);margin:8px 0}
+.note span[role=status] {color:var(--accent);margin-inline-start:8px}
+.readouts,.presets {display:grid;gap:10px;margin:12px 0;}
+.readouts {grid-template-columns:repeat(2,minmax(0,1fr))}
+.presets {grid-template-columns:repeat(auto-fit,minmax(min(100%,134px),1fr))}
+.readout,.presets button {
+  min-width:0;display:grid;gap:7px;text-align:start;
+  background:var(--bg-1);border:1px solid var(--panel-border);
+  padding:12px 14px;border-radius:var(--control-radius);
+  color:var(--text-strong);cursor:pointer;font-size:13px;
+}
+.presets button {align-content:start}
+.readout:hover,.presets button:hover {border-color:var(--text-muted)}
+.readout[aria-pressed=true],.presets button[aria-pressed=true] {
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 7%,var(--bg-1));
+}
+.presets button[aria-pressed=true] strong,.caption span,.readout[aria-pressed=true] .caption strong {color:var(--accent)}
+.presets span,.meter,.caption span {font-size:12px;line-height:1.4}
+.presets span,.meter {color:var(--text-muted)}
+.meter {display:grid;grid-template-columns:minmax(6em,auto) 1fr 3.4em;align-items:center;gap:8px;}
+.meter strong {text-align:end;font-variant-numeric:tabular-nums;color:var(--text-strong)}
+.track {position:relative;height:8px;border-radius:6px;background:var(--panel-border);overflow:hidden}
+.track i {display:block;height:100%;background:var(--accent);border-radius:inherit}
+.meter:nth-child(2) .track i {background:var(--text-mid)}
+.track b {position:absolute;width:2px;inset-block:0;background:var(--text-strong);opacity:.75}
+.bindings {display:grid;gap:8px;margin:12px 0}
+.bindings strong {font-size:13px;min-width:6em}
+.bindings button {white-space:normal;overflow-wrap:anywhere}
+@container (max-width: 570px) {
+  .readouts {grid-template-columns:1fr}
+  .presets {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .presets button {padding:10px}
+}

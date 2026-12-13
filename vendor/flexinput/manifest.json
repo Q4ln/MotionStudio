@@ -186,10 +186,10 @@
     {
       "path": "crates/engine/src/eval/device_cal.rs",
       "upstreamSha256": "0a7f3810f3150c47012dc0ddaed26324b83af28015baf46272022727973e53fe",
-      "vendoredSha256": "7a7c7b49e5fa3284331381fd71225abe80844104b586ae4b966b5751c7b30c67",
+      "vendoredSha256": "9d1872a46f2d2e401520c6db81aca244785335dab8fdbbb970d549479cdfd0b0",
       "modified": true,
       "upstreamGitBlob": "8a3d6a1010c1c89189865094f6300bdca6126034",
-      "patch": "Expose StickRebound and the existing trigger range function to the headless adapter. The upstream algorithms are unchanged. Expose headless preview of radial calibration and deadzone for the selected thumb."
+      "patch": "Expose StickRebound and the existing trigger range function to the headless adapter. The upstream algorithms are unchanged. Expose headless preview of radial calibration and deadzone for the selected thumb. Allow digital enable overrides per trigger with the original shared fallback."
     },
     {
       "path": "crates/engine/src/eval/feedback.rs",
@@ -231,9 +231,9 @@
     {
       "path": "crates/engine/src/eval/modules/jsm/analog.rs",
       "upstreamSha256": "5507641cfc818588a30cced635ce178ab98581bfaaaa59b33f4646f6c9ab4895",
-      "vendoredSha256": "c06ef9cad1bcaaec13eb6e05fe3fdfa6def51569fc334f1ceab7db70e6d2cb8a",
+      "vendoredSha256": "1cb53b8a075a8e5559f7651e82b22f9158f0590ce29686de4cdb26a383cdaeee",
       "modified": true,
-      "notes": "Add a trigger-only headless entry point that calls the original analog state machine. Share the NoMouse direction predicate between native JSM and Studio; expose its component ratio for configurable overlap while preserving the native 0.5 entry. A ratio of 1 assigns exact diagonal ties horizontally to avoid a zero-overlap gap."
+      "notes": "Add a trigger-only headless entry point that calls the original analog state machine. Share the NoMouse direction predicate between native JSM and Studio; expose its component ratio for configurable overlap while preserving the native 0.5 entry. A ratio of 1 assigns exact diagonal ties horizontally to avoid a zero-overlap gap. Accept per-side settings at the trigger-only entry point."
     },
     {
       "path": "crates/engine/src/eval/modules/jsm/bind.rs",
