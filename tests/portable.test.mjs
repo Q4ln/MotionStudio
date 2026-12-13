@@ -26,10 +26,12 @@ test('website recommends portable ZIP and safely handles legacy releases',async(
   const exe=base+'MotionStudio-1.2.3-x64-setup.exe';
   for(const url of [zip,undefined,'https://example.org/different.zip']){
     const button={},installer={};
-    const doc={querySelector:s=>s==='[data-installer]'?installer:{},querySelectorAll:s=>s==='[data-angle]'?[]:[button]};
+    const body={querySelector:s=>s==='[data-installer]'?installer:{},querySelectorAll:s=>s==='[data-download], #download-link'?[button]:[]};
+    const doc={body,querySelector:()=>null};
     const release={version:'1.2.3',platforms:{'windows-x86_64-nsis':{url:exe},'windows-x86_64-portable':{url}}};
     await runInNewContext(readFileSync('website/site.js','utf8'),{document:doc,URL,AbortSignal,
       fetch:async()=>({ok:true,json:async()=>release})});
+    await new Promise(resolve=>setImmediate(resolve));
     assert.equal(button.href,url===zip?zip:exe);
     assert.equal(installer.href,exe);
     assert.equal(installer.hidden,url!==zip);
