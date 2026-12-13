@@ -1284,6 +1284,7 @@ export function GameActionsView({
           currentOutput={picker.kind === 'quick' ? draftOutput : picker.currentOutput}
           currentCycle={picker.kind === 'quick' ? draftCycle : picker.currentCycle}
           currentRepeatMs={picker.kind === 'quick' ? draftRepeatMs : picker.currentRepeatMs}
+          allowContinuousTrigger={picker.kind !== 'quick'}
           currentContinuousAnalog={picker.kind === 'quick' ? false : picker.currentAnalog}
           mode={picker.kind === 'quick' ? 'replace' : picker.mode}
           occupiedPadOutputs={

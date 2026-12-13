@@ -1,3 +1,4 @@
+import {triggerOutput} from '../trigger-output';
 import {t} from '../i18n';
 import {isAnalogGamepadBinding} from '../mapping-triggers';
 import {isSensorOutput} from '../sensor-passthrough';
@@ -368,6 +369,8 @@ export function applyOutputToCommand(
   const virtual = draft.virtual_gamepad !== 'none';
   const singlePad = parts.length === 1 && parts[0].startsWith('pad:') ? parts[0].slice(4) : '';
   const isStickOut = !!singlePad && padLayout.sticks.includes(singlePad);
+  const hasTrigger = parts.some(part => !!triggerOutput(part));
+  const occupied = (binding: GamepadBinding) => binding.output === singlePad && isAnalogGamepadBinding(binding);
 
   if (ref.kind === 'new') {
     const triggerPair =
@@ -377,10 +380,10 @@ export function applyOutputToCommand(
     const usePadList =
       virtual &&
       singlePad &&
-      (isStickOut || (triggerPair && options.continuousAnalog !== false));
+      (isStickOut || (triggerPair && options.continuousAnalog === true));
     if (usePadList) {
       const list = ensureGamepadList(draft);
-      if (list.length < maxGamepadBindings) {
+      if (list.length < maxGamepadBindings && !list.some(occupied)) {
         list.push({
           input: isStickOut && !padLayout.sticks.includes(ref.input) ? singlePad : ref.input,
           output: singlePad,
@@ -399,7 +402,7 @@ export function applyOutputToCommand(
           !item.toggle &&
           item.turbo_ms == null,
       );
-      if (passIdx >= 0 && !draft.actions.some(a => a.input === ref.input)) {
+      if (passIdx >= 0 && !(hasTrigger && isAnalogGamepadBinding(list[passIdx])) && !draft.actions.some(a => a.input === ref.input)) {
         list.splice(passIdx, 1);
       }
     }
@@ -432,15 +435,12 @@ export function applyOutputToCommand(
       singlePad &&
       !options.cycle &&
       (isStickOut ||
-        (triggerPair && options.continuousAnalog !== false) ||
-        (!triggerPair && !padLayout.sticks.includes(current.input)));
+        (triggerPair && options.continuousAnalog === true) ||
+        (!hasTrigger && !padLayout.sticks.includes(current.input)));
     if (stayInGamepad) {
-      const occupied =
-        (isStickOut || (triggerPair && options.continuousAnalog !== false)) &&
-        list.some((b, i) => i !== ref.index && b.output === singlePad);
-      if (occupied) return;
+      if ((isStickOut || triggerPair) && list.some((b, i) => i !== ref.index && occupied(b))) return;
       current.output = singlePad;
-      if (isStickOut || (triggerPair && options.continuousAnalog !== false)) {
+      if (isStickOut || (triggerPair && options.continuousAnalog === true)) {
         current.trigger = 'down';
         current.toggle = false;
         current.turbo_ms = null;
@@ -467,8 +467,7 @@ export function applyOutputToCommand(
     padLayout.triggers.includes(current.input);
   if (virtual && singlePad && (isStickOut || (triggerPair && options.continuousAnalog))) {
     const list = ensureGamepadList(draft);
-    const occupied = list.some(b => b.output === singlePad);
-    if (!occupied && list.length < maxGamepadBindings) {
+    if (!list.some(occupied) && list.length < maxGamepadBindings) {
       list.push({
         input: isStickOut && !padLayout.sticks.includes(current.input) ? singlePad : current.input,
         output: singlePad,

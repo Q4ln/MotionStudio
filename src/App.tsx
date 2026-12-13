@@ -1,3 +1,4 @@
+import {triggerOutput} from './trigger-output';
 import {useConfigFiles} from './studio/useConfigFiles';
 import profileStyles from './studio/ProfileManager.module.css';
 import {DraftHistory} from './studio/DraftHistory';
@@ -1065,9 +1066,7 @@ export default function App() {
     const padOutput=action.output.slice(4);
     const singlePad=action.output.startsWith('pad:') && !action.output.includes('+');
     const original=previousPad===undefined ? undefined : bindings[previousPad];
-    const triggerPair=['left_trigger','right_trigger'].includes(action.input)&&['left_trigger','right_trigger'].includes(padOutput);
-    const occupiedTrigger=['left_trigger','right_trigger'].includes(padOutput)&&bindings.some((binding,i)=>i!==previousPad&&binding.output===padOutput);
-    const keepPad=travel || (singlePad && original && !occupiedTrigger && !triggerPair && action.name===gamepadControlLabel(original.output,profile.virtual_gamepad));
+    const keepPad=travel || (singlePad && original && !triggerOutput(action.output) && action.name===gamepadControlLabel(original.output,profile.virtual_gamepad));
     if(keepPad && index!==null && !editingLayer && actionUsers(profile,action).length){
       notify('此动作正在触发配置层。转成模拟量映射前，请先在管理配置层中更换触发条件。',true);return;
     }

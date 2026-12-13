@@ -8,7 +8,9 @@ import {controllerGroups} from './controller-catalog';
 import padLayout from '../virtual-gamepad-layout.json';
 import type {GamepadBindingRecording} from '../pad-capture';
 import {inputs} from '../types';
-import {triggerPeers} from '../mapping-triggers';
+import {triggerPeers,isAnalogGamepadBinding} from '../mapping-triggers';
+import {sameOutput,triggerOutput} from '../trigger-output';
+import {TriggerOutputFields} from './TriggerOutputFields';
 import type {Capture,CaptureKind} from './ActionMappings';
 import {ActionTriggerFields,InputCaptureButton,ControllerInputChoices} from './BindingFields';
 import {OptionPicker} from './OptionPicker';
@@ -62,12 +64,13 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
   const layerOutputs=output.filter(token=>token.startsWith('layer:'));
   const target=profile?.virtual_gamepad ?? 'none';
   const padButtons=virtualGamepadControls(target);
-  const padOutput=output.length===1 && output[0].startsWith('pad:') ? output[0].slice(4) : '';
+  const singleTrigger=output.length===1 ? triggerOutput(output[0]) : undefined;
+  const padOutput=output.length===1 && output[0].startsWith('pad:') ? (singleTrigger?.control ?? output[0].slice(4)) : '';
   const stickOutput=padLayout.sticks.includes(padOutput);
-  const triggerPair=padLayout.triggers.includes(padOutput)&&padLayout.triggers.includes(action.input);
-  const travel=stickOutput || (triggerPair && continuousTrigger);
+  const triggerPair=!multi&&padLayout.triggers.includes(padOutput)&&padLayout.triggers.includes(action.input);
   const bindings=profile?.gamepad_bindings??padButtons.map(output=>({input:output,output}));
-  const occupied=(control:string)=>bindings.some((binding,i)=>i!==previousPad&&binding.output===control);
+  const occupied=(control:string)=>bindings.some((binding,i)=>i!==previousPad&&binding.output===control&&isAnalogGamepadBinding(binding));
+  const travel=stickOutput || (triggerPair && continuousTrigger && singleTrigger?.depth===100 && !occupied(padOutput));
   const hasWheel=output.some(value=>wheelOutputs.includes(value));
   const analog=input.some(value=>/^(left|right)_trigger$|_stick_(up|down|left|right)$/.test(value));
   const validMs=(value:number|undefined|null,min:number,max:number)=>value==null||Number.isInteger(value)&&value>=min&&value<=max;
@@ -76,7 +79,7 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
   const nextOutput=(value:string)=>{
     if(value.startsWith('pad:')&&padLayout.sticks.includes(value.slice(4)))return [value];
     if(!multi || stickOutput)return [value];
-    if(output.includes(value))return output.filter(part=>part!==value);
+    if(output.some(part=>sameOutput(part,value)))return output.filter(part=>!sameOutput(part,value));
     return [...output.filter(part=>!wheelOutputs.includes(value)||!wheelOutputs.includes(part)),value];
   };
   const chooseOutput=(value:string)=>{const values=nextOutput(value);if(values.length>4)return;const stick=value.startsWith('pad:')&&padLayout.sticks.includes(value.slice(4));onChange({...(stick&&!padLayout.sticks.includes(action.input)?{input:value.slice(4)}:{}),output:values.join('+'),repeat_ms:values.some(value=>wheelOutputs.includes(value))?action.repeat_ms??null:null});};
@@ -236,14 +239,15 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
             <div className={[styles.inputKeys,values.length===2&&styles.pairedKeys].filter(Boolean).join(' ')}>
               {values.map(control=>{
                 const value='pad:'+control, unavailable=padLayout.sticks.includes(control)&&occupied(control);
-                return <button type="button" key={value} aria-pressed={output.includes(value)} disabled={(action.cycle&&padLayout.sticks.includes(control))||unavailable||nextOutput(value).length>4}
-                  title={unavailable?t('同一个虚拟摇杆或扳机只能绑定一条映射'):undefined}
+                return <button type="button" key={value} aria-pressed={output.some(part=>sameOutput(part,value))} disabled={(action.cycle&&padLayout.sticks.includes(control))||unavailable||nextOutput(value).length>4}
+                  title={unavailable?t('同一个虚拟摇杆或扳机只能绑定一条模拟量映射'):undefined}
                   onClick={()=>chooseOutput(value)}>{gamepadControlLabel(control,target)}</button>;
               })}
             </div>
+            {id==='triggers'&&<TriggerOutputFields parts={output} target={target} canRoute={triggerPair} occupied={occupied(padOutput)}
+              analog={travel} onAnalog={setContinuousTrigger} onChange={parts=>onChange({output:parts.join('+')})}/>}
           </div>)}
-          {triggerPair&&<Toggle label="模拟量" value={continuousTrigger} onChange={setContinuousTrigger}/>}
-          {travel&&<p className={styles.hint}>{occupied(padOutput)?'同一个虚拟摇杆或扳机只能绑定一条映射':'模拟量映射会连续传递摇杆推力或扳机深度。如果要给轻拉/全拉或摇杆方向单独绑动作，请关闭模拟量。'}</p>}
+          {travel&&<p className={styles.hint}>{occupied(padOutput)?'同一个虚拟摇杆或扳机只能绑定一条模拟量映射':'模拟量映射会连续传递摇杆推力或扳机深度。如果要给轻拉/全拉或摇杆方向单独绑动作，请关闭模拟量。'}</p>}
           </>:<><OptionPicker label="搜索全部键鼠键位" placeholder="搜索全部键鼠键位" value={null}
             groups={outputChoices().map(group=>({...group,options:group.options.map(option=>({...option,disabled:nextOutput(option.value).length>4}))}))}
             onChange={value=>{chooseOutput(value);setTab(isMouseOutput(value)?'mouse':'keyboard');setKeyboardSection(sectionForOutput(value));}}/>

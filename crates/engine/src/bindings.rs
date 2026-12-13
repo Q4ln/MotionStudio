@@ -81,8 +81,25 @@ pub fn action_outputs(value: &str) -> Option<Vec<&str>> {
     checked_outputs(value, true)
 }
 
-pub(crate) fn pad_output_pin(value: &str) -> Option<&str> {
-    crate::gamepad_bindings::output_pin(value.strip_prefix("pad:")?)
+// Unsuffixed trigger actions retain full travel. The optional suffix is
+// per output so a chord can press LT and RT at different depths.
+pub(crate) fn pad_output_pin(value: &str) -> Option<(&str, u8)> {
+    let control = value.strip_prefix("pad:")?;
+    let (control, depth) = match control.split_once(':') {
+        Some((name, percent)) => {
+            crate::gamepad_bindings::trigger_button(name)?;
+            if !percent.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let percent = percent.parse::<u16>().ok()?;
+            if !(1..=100).contains(&percent) {
+                return None;
+            }
+            (name, ((percent * 255 + 50) / 100) as u8)
+        }
+        None => (control, u8::MAX),
+    };
+    Some((crate::gamepad_bindings::output_pin(control)?, depth))
 }
 
 fn checked_outputs(value: &str, allow_pad: bool) -> Option<Vec<&str>> {

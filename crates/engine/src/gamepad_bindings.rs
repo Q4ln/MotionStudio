@@ -164,10 +164,10 @@ pub(crate) fn validate(bindings: &[GamepadBinding]) -> Result<()> {
                 "手柄映射的输入或输出无效"
             );
         }
-        if stick(output).is_some() || trigger_button(output).is_some() {
+        if binding.is_analog() {
             ensure!(
                 analog_outputs.insert(output),
-                "同一个虚拟摇杆或扳机只能绑定一条映射"
+                "同一个虚拟摇杆或扳机只能绑定一条模拟量映射"
             );
         }
     }

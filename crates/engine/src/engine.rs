@@ -345,7 +345,7 @@ struct ActionPins {
     steps: Vec<ActionPins>,
     condition: String,
     raw: String,
-    pad: Vec<String>,
+    pad: Vec<(String, u8)>,
     keys: Vec<String>,
     wheel: Option<[i32; 2]>,
 }
@@ -370,8 +370,8 @@ impl ActionPins {
                     pins.steps.last_mut().unwrap()
                 } else { &mut pins };
                 if crate::layers::operation(part).is_some() { continue; }
-                if let Some(pin) = crate::bindings::pad_output_pin(part) {
-                    pins.pad.push(pin.into());
+                if let Some((pin, depth)) = crate::bindings::pad_output_pin(part) {
+                    pins.pad.push((pin.into(), depth));
                 } else if let Some(delta) = crate::bindings::wheel_delta(part) {
                     pins.wheel = Some(delta);
                 } else {
@@ -387,12 +387,19 @@ impl ActionPins {
     }
     fn hold_pad(&self, pad: &mut Option<PadState>) {
         if let Some(pad) = pad {
-            for pin in &self.pad {
-                pad.set(pin, Signal::Bool(true));
+            // The frame starts with calibrated travel. Only active actions
+            // contribute, so release reveals the remaining inputs immediately.
+            for (pin, depth) in &self.pad {
                 match pin.as_str() {
-                    "left_trigger" => pad.left_trigger_pressed = true,
-                    "right_trigger" => pad.right_trigger_pressed = true,
-                    _ => {}
+                    "left_trigger" => {
+                        pad.left_trigger = pad.left_trigger.max(*depth);
+                        pad.left_trigger_pressed = true;
+                    }
+                    "right_trigger" => {
+                        pad.right_trigger = pad.right_trigger.max(*depth);
+                        pad.right_trigger_pressed = true;
+                    }
+                    _ => pad.set(pin, Signal::Bool(true)),
                 }
             }
         }

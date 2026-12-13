@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {t} from '../i18n';
+import {sameOutput, triggerOutput} from '../trigger-output';
+import {TriggerOutputFields} from './TriggerOutputFields';
 import {keyboardKeys, modifierOutputs} from '../keyboard';
 import {isSensorOutput} from '../sensor-passthrough';
 import {
@@ -72,6 +74,7 @@ export type OutputPickerDialogProps = {
   currentCycle?: boolean;
   currentRepeatMs?: number | null;
   currentContinuousAnalog?: boolean;
+  allowContinuousTrigger?: boolean;
   mode?: 'replace' | 'add_sub';
   initialTab?: OutputPickerTab;
   occupiedPadOutputs?: string[];
@@ -96,6 +99,7 @@ export function OutputPickerDialog({
   currentCycle = false,
   currentRepeatMs = null,
   currentContinuousAnalog = false,
+  allowContinuousTrigger = true,
   mode = 'replace',
   initialTab,
   occupiedPadOutputs = [],
@@ -146,18 +150,20 @@ export function OutputPickerDialog({
   );
   const hasCameraKind = (kind: CameraCommandKind) => activeCameraBindings.some(item => item.kind === kind);
 
-  const singlePad = selected.length === 1 && selected[0].startsWith('pad:') ? selected[0].slice(4) : '';
-  const triggerPair = !!singlePad && padLayout.triggers.includes(singlePad) && padLayout.triggers.includes(input);
+  const singleTrigger = selected.length === 1 ? triggerOutput(selected[0]) : undefined;
+  const triggerPair = allowContinuousTrigger && !!singleTrigger && padLayout.triggers.includes(input) && outputMode === 'one';
+  const occupiedTrigger = !!singleTrigger && occupiedPadOutputs.includes(singleTrigger.control);
+  const analogTrigger = triggerPair && continuousAnalog && !occupiedTrigger;
   const hasWheel = selected.some(part => wheelOutputs.includes(part));
 
   const nextPartsFor = (value: string): string[] => {
     if (value.startsWith('pad:') && padLayout.sticks.includes(value.slice(4))) return [value];
     if (outputMode === 'one') return [value];
-    if (selected.includes(value)) return selected.filter(part => part !== value);
+    if (selected.some(part => sameOutput(part, value))) return selected.filter(part => !sameOutput(part, value));
     return [...selected.filter(part => !wheelOutputs.includes(value) || !wheelOutputs.includes(part)), value];
   };
 
-  function commitOutput(parts: string[], nextCycle = outputMode === 'cycle', nextRepeat = repeatMs, nextAnalog = continuousAnalog) {
+  function commitOutput(parts: string[], nextCycle = outputMode === 'cycle', nextRepeat = repeatMs, nextAnalog = analogTrigger) {
     if (!parts.length) return;
     if (nextCycle && (parts.length < 2 || parts.some(p => p.startsWith('layer:')))) return;
     const wheelPresent = parts.some(part => wheelOutputs.includes(part));
@@ -173,16 +179,14 @@ export function OutputPickerDialog({
     const next = nextPartsFor(value);
     if (next.length > 4) return;
     const pickedWheel = wheelOutputs.includes(value);
-    const pickedTriggerPair =
-      value.startsWith('pad:') &&
-      padLayout.triggers.includes(value.slice(4)) &&
-      padLayout.triggers.includes(input);
+    const pickedTrigger = triggerOutput(value);
+    if (pickedTrigger && occupiedPadOutputs.includes(pickedTrigger.control)) setContinuousAnalog(false);
     setSelected(next);
     if (!next.some(part => wheelOutputs.includes(part))) {
       setRepeatMs(null);
     }
     // Single-click instant apply unless user is building multi/cycle or configuring wheel/trigger analog toggle
-    if (outputMode === 'one' && !pickedWheel && !pickedTriggerPair) {
+    if (outputMode === 'one' && !pickedWheel && !pickedTrigger) {
       commitOutput(next, false, null, value.startsWith('pad:') && padLayout.sticks.includes(value.slice(4)));
     }
   }
@@ -239,13 +243,13 @@ export function OutputPickerDialog({
     const unavailable =
       !padButtons.includes(control) ||
       (isStick && (!wholeStickInput || outputMode === 'cycle')) ||
-      occupiedPadOutputs.includes(control) ||
+      (isStick && occupiedPadOutputs.includes(control)) ||
       nextPartsFor(token).length > 4;
     return {
-      'aria-pressed': selected.includes(token),
+      'aria-pressed': selected.some(part => sameOutput(part, token)),
       disabled: unavailable || recordingKey,
-      title: occupiedPadOutputs.includes(control)
-        ? t('同一个虚拟摇杆或扳机只能绑定一条映射')
+      title: isStick && occupiedPadOutputs.includes(control)
+        ? t('同一个虚拟摇杆或扳机只能绑定一条模拟量映射')
         : gamepadControlLabel(control, target),
       onClick: () => handlePick(token),
     };
@@ -339,7 +343,7 @@ export function OutputPickerDialog({
               type="button"
               aria-pressed={outputMode === 'multi'}
               disabled={recordingKey}
-              onClick={() => setOutputMode('multi')}
+              onClick={() => { setOutputMode('multi'); setContinuousAnalog(false); }}
             >
               同时输出
             </button>
@@ -349,6 +353,7 @@ export function OutputPickerDialog({
               disabled={recordingKey || selected.some(p => p.startsWith('layer:'))}
               onClick={() => {
                 setOutputMode('cycle');
+                setContinuousAnalog(false);
                 if (tab === 'layer' || tab === 'camera') setTab('keyboard');
               }}
             >
@@ -407,6 +412,8 @@ export function OutputPickerDialog({
         {tab === 'pad' && (
           virtual ? (
             <>
+              <TriggerOutputFields parts={selected} target={target} canRoute={triggerPair}
+                occupied={occupiedTrigger} analog={analogTrigger} onChange={setSelected} onAnalog={setContinuousAnalog}/>
               <div className={styles.padStage} role="group" aria-label="虚拟手柄布局">
                 {/* Left column: LT / LB, Left Stick, D-Pad */}
                 <div className={styles.padColumn}>
@@ -509,14 +516,6 @@ export function OutputPickerDialog({
                   </div>
                 </div>
               </div>
-
-              {triggerPair && (
-                <Toggle
-                  label="连续模拟量（保留扳机按压深度）"
-                  value={continuousAnalog}
-                  onChange={setContinuousAnalog}
-                />
-              )}
             </>
           ) : (
             <p className={styles.hint}>要选择虚拟手柄输出，请先在页面顶部「输出方式」中启用 Xbox 360 / DualShock 4 / DualSense。</p>

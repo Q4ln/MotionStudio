@@ -1,5 +1,9 @@
 # Studio interaction over FlexInput
 
+## Virtual trigger outputs from actions
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` supplies the trigger calibration in `crates/engine/src/eval/device_cal.rs`, activation timing in `crates/engine/src/eval/activation.rs` and the virtual encoding in `crates/hidmaestro/src/encode.rs`. Its AutoMap digital trigger bridge in `crates/engine/src/eval.rs` only fills missing analog values. Studio needs an active button to contribute even when physical travel exists. Studio keeps one continuous binding per axis, parses optional integer percentages on action outputs such as `pad:right_trigger:30` once during action compilation and takes the maximum of live travel and active fixed depths in `ActionPins::hold_pad`. The existing analog-first output and digital button flags remain in use. No vendor changes.
+
 ## Personal presets and gyro practice
 
 FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` provides raw SDL events in `crates/devices/src/sdl_backend.rs`, coordinate conversion in `crates/engine/src/eval/modules/jsm/motion.rs`, and sampled aiming and smoothing in `crates/engine/src/eval/modules/jsm/aim.rs`. The existing Studio `motion_core::engine::Engine` and its `engine/jsm.rs` adapter run these same paths for practice. No vendor files, hashes, licenses or SDL imports change.

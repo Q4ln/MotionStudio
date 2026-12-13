@@ -1,0 +1,59 @@
+.hud,.card {
+  color:#f4fbff;
+  background:#081a2bee;
+  border:1px solid #91c3ed42;
+  box-shadow:0 10px 34px #020b1855;
+  font-variant-numeric:tabular-nums;
+}
+.hud {
+  position:absolute;
+  top:12px;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(340px,calc(100% - 180px));
+  border-radius:12px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  padding:8px 0;
+  text-align:center;
+  pointer-events:none;
+  overflow:hidden;
+}
+.hud i {position:absolute;bottom:0;left:0;width:100%;height:3px;background:#b6ec60;transform-origin:left}
+.hud strong {font-size:20px;line-height:1.2}
+.hud div:first-child strong,.card header b,.comparison b {color:#b6ec60}
+.hud div+div,.stats div+div {border-inline-start:1px solid #ffffff24}
+.hud small,.card small {display:block;color:#b7cde0;font-size:11px;margin-bottom:3px}
+.ending strong,.comparison b[data-negative=true] {color:#ff9a84}
+.overlay {
+  position:absolute;inset:0;
+  display:grid;place-items:center;
+  background:#03112285;
+  padding:54px 12px 12px;
+  overflow:auto;
+}
+.card {width:min(410px,100%);box-sizing:border-box;border-radius:18px;padding:18px 22px;text-align:center}
+.card header {display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#c0d4e5}
+.points {display:flex;align-items:baseline;justify-content:center;gap:10px;padding-top:6px;font-size:13px}
+.points strong {font-size:clamp(36px,4.5vw,56px);line-height:1.16;letter-spacing:-.035em}
+.comparison,.buttons {display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+.comparison {font-size:13px;color:#c0d4e5;margin-top:4px}
+.stats {display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0;padding:12px 0;background:#ffffff0a;border-radius:10px}
+.stats b {font-size:16px}
+.buttons button {padding:9px 18px;background:transparent;border:1px solid #ffffff3d;color:white;border-radius:9px;font-weight:600;cursor:pointer}
+.buttons .retry {background:#b6ec60;color:#162309;border-color:transparent}
+.buttons button:hover,.buttons button:focus-visible {outline:2px solid white;outline-offset:2px}
+.pointsCell {font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.rule {font-size:13px}
+@media (max-width:650px) {
+  .hud {top:48px;padding:5px 0;width:92%}
+  .hud strong {font-size:16px}
+  .card {padding:14px}
+}
+
+.trend {font-size:13px;color:var(--text-mid)}
+.bars {margin-top:8px;display:flex;align-items:end;overflow-x:auto;gap:5px;border-bottom:1px solid var(--panel-border)}
+.bars button {flex:1;min-width:54px;max-width:100px;display:grid;gap:5px;justify-items:center;border:0;background:none;padding:6px 0 0;cursor:pointer;color:var(--text-mid);font-size:12px;font-variant-numeric:tabular-nums}
+.bars i {background:color-mix(in srgb,var(--accent) 42%,var(--bg-2));width:72%;border-radius:5px 5px 0 0}
+.bars button:last-child i,.bars button:hover i,.bars button:focus-visible i {background:var(--accent)}
+.bars button:last-child {color:var(--text-strong);font-weight:700}

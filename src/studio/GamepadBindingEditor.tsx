@@ -1,3 +1,5 @@
+import {padOutputLabel,triggerOutput} from '../trigger-output';
+import {isAnalogGamepadBinding} from '../mapping-triggers';
 import {layerOutput,type ProfileLayer} from '../types';
 import {dualShockLabels} from './controller-layout';
 import {t} from '../i18n';
@@ -29,19 +31,19 @@ export function isAnalogGamepadOutput(control: string) {
 
 export function actionOutputLabel(value:string,target?:GamepadTarget,layers?:ProfileLayer[],cycle=false) {
   return chordParts(value).map(part=>part.startsWith('layer:')?layerOutput(part,layers):part.startsWith('pad:')
-    ? t('虚拟手柄')+' · '+gamepadControlLabel(part.slice(4),target) : outputLabel(part)).join(cycle?' → ':' + ');
+    ? t('虚拟手柄')+' · '+padOutputLabel(part,control=>gamepadControlLabel(control,target)) : outputLabel(part)).join(cycle?' → ':' + ');
 }
 
 export function fillStandardGamepadBindings(target: GamepadTarget, current: GamepadBinding[], actions: Profile['actions'] = []) {
   const controls = virtualGamepadControls(target);
   const active = current.filter(binding => controls.includes(binding.output));
   const inputs = new Set(active.flatMap(binding => chordParts(binding.input)));
-  const outputs = new Set(active.map(binding => binding.output));
+  const outputs = new Set(active.filter(binding=>!layout.triggers.includes(binding.output)||isAnalogGamepadBinding(binding)).map(binding => binding.output));
   for(const action of actions){
     const padOutputs=chordParts(action.output).filter(part=>part.startsWith('pad:'));
     if(!padOutputs.length)continue;
     for(const part of chordParts(action.input))inputs.add(part);
-    for(const part of padOutputs)outputs.add(part.slice(4));
+    for(const part of padOutputs)if(!triggerOutput(part))outputs.add(part.slice(4));
   }
   const additions = controls
     .filter(control => !inputs.has(control) && !outputs.has(control))

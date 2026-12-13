@@ -1,4 +1,9 @@
 {
+  "体感训练场新增 20 秒和 60 秒计分挑战，实时显示得分，结束后可对比相同条件下的历史成绩。": "Choose a 20- or 60-second challenge in the training range. See your score live and compare it with past rounds under matching conditions.",
+  "按键和组合键可以输出 LT / RT 或 L2 / R2，左右扳机的输出力度可分别设置为 1% 到 100%。": "Map buttons and chords to LT / RT or L2 / R2. Set each trigger independently from 1% to 100%.",
+  "保留实体扳机直通时，多个输入同时生效取最大力度，松开按键后恢复其余输入的力度。": "With trigger passthrough enabled, the strongest active input wins. Release a button to return to the remaining inputs.",
+  "如何开启计分": "How to start a challenge",
+  "在插件列表中点击「检查插件更新」，将「体感训练场」安装或更新至 v1.1.0，再进入训练场点击「开始计分」。": "Select Check for plugin updates in the plugin list. Install or update the training range to v1.1.0, then open it and select Start challenge.",
   "同时删除本机训练记录（保留历史备份）": "Also delete local practice history (keep existing backups)",
   "插件运行出错，请返回插件列表重试或重新安装。": "Plugin failed. Return to the plugin list to retry or reinstall.",
   "管理插件": "Manage plugins",

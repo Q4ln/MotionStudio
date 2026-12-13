@@ -1,0 +1,22 @@
+{
+  "得分趋势": "Score trend",
+  "得分": "Score",
+  "训练时长": "Round length",
+  "开始计分": "Start challenge",
+  "剩余时间": "Time left",
+  "连续跟踪": "On target",
+  "最长跟踪": "Best tracking",
+  "连击": "Combo",
+  "最高连击": "Best combo",
+  "刷新最佳成绩": "New best",
+  "首轮成绩": "First score",
+  "较上轮": "vs. last",
+  "此前最佳": "Previous best",
+  "返回练习": "Practice",
+  "再来一轮": "Play again",
+  "自由练习": "Practice",
+  "准星在目标内每秒得 500 至 1000 分，越靠近中心得分越高，无需按键。": "Earn 500–1,000 points per second on target. Stay close to the center for more points. No button press needed.",
+  "命中得 100 分，连续命中每次多得 10 分，单次最高 200 分。失误扣 50 分并中断连击，总分最低为 0。": "Earn 100 points per hit and 10 more for each successive hit, up to 200. A miss breaks the combo and costs 50 points. Your score cannot drop below zero.",
+  "成绩对比取最近 60 轮中配置、模式、时长、输入输出和视野相同的记录。": "Scores are compared across the last 60 rounds with the same profile, mode, duration, input, output and field of view.",
+  "新增实时计分、连击奖励、20 秒与 60 秒挑战和同条件成绩对比。": "Live scores, combo bonuses, 20- and 60-second challenges and comparisons with matching rounds."
+}

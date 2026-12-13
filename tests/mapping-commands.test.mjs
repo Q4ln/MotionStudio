@@ -132,6 +132,29 @@ test('suggestedNextTrigger progresses cleanly across unused activators', () => {
   assert.equal(suggestedNextTrigger(['down', 'long', 'double']), 'short');
 });
 
+test('fixed-depth outputs remain actions alongside continuous trigger passthrough', () => {
+  const p = makeProfile('xbox_360');
+  applyOutputToCommand(p, {kind:'new', input:'east'}, 'pad:right_trigger:30');
+  const rt = () => p.gamepad_bindings.filter(b => b.output === 'right_trigger');
+  assert.deepEqual(rt(), [{input:'right_trigger',output:'right_trigger'}]);
+  assert.equal(p.actions[0].output,'pad:right_trigger:30');
+  assert.match(p.actions[0].name,/30%/);
+  const rb = p.gamepad_bindings.findIndex(b => b.input === 'right_shoulder');
+  applyOutputToCommand(p, {kind:'gamepad',index:rb}, 'pad:right_trigger');
+  assert.equal(p.actions[1].input, 'right_shoulder');
+  assert.equal(p.actions[1].output, 'pad:right_trigger');
+  applyOutputToCommand(p, {kind:'new', input:'left_trigger+east',trigger:'long'}, 'pad:right_trigger:75');
+  assert.equal(p.actions[2].trigger,'long');
+  assert.equal(rt().length,1);
+  const rtIndex = p.gamepad_bindings.findIndex(b => b.output === 'right_trigger');
+  applyOutputToCommand(p, {kind:'gamepad',index:rtIndex}, 'pad:right_trigger:60', {continuousAnalog:false});
+  assert.equal(rt().length,0);
+  assert.equal(p.actions[3].output,'pad:right_trigger:60');
+  applyOutputToCommand(p, {kind:'action',index:3}, 'pad:right_trigger', {continuousAnalog:true});
+  assert.equal(rt().length,1);
+  assert.equal(p.actions.length,3);
+});
+
 test('applyOutputToCommand auto-names actions, preserves custom names, and enforces layer:hold constraints', () => {
   const p = makeProfile('none');
   applyOutputToCommand(p, {kind: 'new', input: 'south', trigger: 'down'}, 'key:SPACE');

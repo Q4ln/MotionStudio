@@ -1,13 +1,13 @@
 {
   "training": {
-    "version": "1.0.1",
+    "version": "1.1.0",
     "api": 1,
     "minHost": "0.20.7",
     "maxHost": "1.0.0",
     "entry": "src/studio/Training.tsx",
     "global": "MSTraining",
     "component": "Training",
-    "notes": "支持体感、右摇杆或混合输入，以及鼠标和右摇杆输出。",
+    "notes": "新增实时计分、连击奖励、20 秒与 60 秒挑战和同条件成绩对比。",
     "legacy": {
       "a586f5eab9293365450e621315a251a12a54f45e5c77b0ed23dde0114a126a2c": "0.0.1",
       "5bf1765aaf78b3af4933a949d82415cfbc9774d26c80651b866f511dfa715044": "0.0.2"

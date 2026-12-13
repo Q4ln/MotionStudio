@@ -222,6 +222,59 @@ fn layer_change_cancels_a_changed_gamepad_gesture_and_snapshot_needs_release() {
 }
 
 #[test]
+fn trigger_depth_takes_the_maximum_and_releases_to_current_travel() {
+    for target in [GamepadTarget::Xbox360, GamepadTarget::DualShock4, GamepadTarget::DualSense] {
+        let mut p = profile();
+        p.virtual_gamepad = target;
+        let analog: GamepadBinding = serde_json::from_value(json!({
+            "input":"right_trigger", "output":"right_trigger"
+        })).unwrap();
+        p.gamepad_bindings = Some(vec![analog, pad("right_trigger", Trigger::Down, 100)]);
+        let mut action = key(Trigger::Down);
+        action.input = "east".into();
+        action.output = "pad:right_trigger:50+pad:left_trigger:30".into();
+        p.actions.push(action);
+        let loaded = parse_profile(&toml::to_string_pretty(&p).unwrap()).unwrap();
+        let mut e = Engine::new(loaded).unwrap();
+        e.process(&InputEvent::Axis { time: time(1), index: 5, value: 8192 });
+        e.process(&InputEvent::Button { time: time(2), index: 1, down: true });
+        let half = e.frame.pad.unwrap();
+        assert_eq!((half.left_trigger, half.right_trigger), (77, 128));
+        assert!(half.left_trigger_pressed && half.right_trigger_pressed);
+        press(&mut e, 3, true);
+        assert_eq!(e.frame.pad.unwrap().right_trigger, 255);
+        e.process(&InputEvent::Axis { time: time(4), index: 5, value: 24576 });
+        press(&mut e, 5, false);
+        assert!((190..=192).contains(&e.frame.pad.unwrap().right_trigger));
+        e.process(&InputEvent::Axis { time: time(6), index: 5, value: 0 });
+        assert_eq!(e.frame.pad.unwrap().right_trigger, 128);
+        e.process(&InputEvent::Button { time: time(7), index: 1, down: false });
+        let released = e.frame.pad.unwrap();
+        assert_eq!((released.left_trigger, released.right_trigger), (0, 0));
+        assert!(!released.left_trigger_pressed && !released.right_trigger_pressed);
+    }
+}
+
+#[test]
+fn trigger_validation_allows_multiple_buttons_but_one_continuous_axis() {
+    let mut p = profile();
+    let binding = |input: &str| -> GamepadBinding {
+        serde_json::from_value(json!({"input":input, "output":"right_trigger"})).unwrap()
+    };
+    p.gamepad_bindings = Some(vec![binding("south"), binding("east"), binding("right_trigger")]);
+    assert!(p.validate().is_ok());
+    p.gamepad_bindings.as_mut().unwrap().push(binding("left_trigger"));
+    assert!(p.validate().is_err());
+    p.gamepad_bindings = Some(vec![]);
+    for output in ["pad:left_trigger:0", "pad:right_trigger:101", "pad:south:50", "pad:right_trigger:1:2"] {
+        let mut action = key(Trigger::Down);
+        action.output = output.into();
+        p.actions = vec![action];
+        assert!(p.validate().is_err(), "{output}");
+    }
+}
+
+#[test]
 fn legacy_analog_bindings_and_new_activation_options_roundtrip() {
     let mut p = profile();
     let analog: GamepadBinding = serde_json::from_value(json!({

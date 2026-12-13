@@ -1,7 +1,10 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {t} from '../i18n';
 import {setSmoothingPreset,smoothingPreset,smoothingPresets} from '../motion-presets';
+import {readPersonal} from '../personal-store';
+import {ScoreHud,ScoreSummary,label} from './TrainingScore';
+import scoreStyles from './TrainingScore.module.css';
 import {PracticeReplay} from './PracticeReplay';
 import {PracticeReport,rankTrials,saveResult,type Result} from './PracticeReport';
 import {room} from './practice-room';
@@ -36,6 +39,19 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
   const liveRound=useRef(false);
   const [round,setRound]=useState<'idle'|'ready'|'timed'>('idle');
   const [recent,setRecent]=useState<Result[]>([]);
+  const [past,setPast]=useState<Result[]>([]);
+  const [seconds,setSeconds]=useState(20);
+  const history=useMemo(()=>{
+    const dates=new Set(recent.map(r=>r.date));
+    return [...recent,...past.filter(r=>!dates.has(r.date))].slice(0,60);
+  },[recent,past]);
+  useEffect(()=>{
+    let active=true;
+    void readPersonal<Result[]>('reports').then(file=>{
+      if(active)setPast(file?.data??[]);
+    }).catch(error=>{if(active)tell(String(error))});
+    return ()=>{active=false};
+  },[]);
   const [trial,setTrial]=useState<{values:number[];results:Result[]}>();
   const [best,recommend]=useState<Result>();
   const [message,tell]=useState('');
@@ -63,7 +79,7 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
   const inputLabel=full?'跟随配置':inputs[input];
   const source=profile.gyro;
   const preview=trial?{...source,sensitivity:trial.values[trial.results.length]}:source;
-  const duration=trial?15:20;
+  const duration=trial?15:seconds;
   const observing=visible&&!sceneError&&ready&&status?.state==='observing'&&!!status.device;
   const revision=status?.revision;
   const serialized=JSON.stringify({configuration:{...profile,gyro:preview},route:full?null:{input,output}});
@@ -130,7 +146,7 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
     setRound('idle');setTrial(undefined);scene.current?.reset(mode);
   }
   function timed(){
-    liveRound.current=live;canvas.current?.focus();tell('');setRound('ready');
+    canvas.current?.focus();tell('');setRound('ready');
   }
   function guide(){
     const values=[.75,1,1.25].map(f=>Math.min(100,Math.max(.01,+(gyro.sensitivity*f).toFixed(3))));
@@ -149,7 +165,7 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
     }
     if(round==='ready'){
       if(observing&&!live)return;
-      const id=setTimeout(()=>{scene.current?.reset(mode,duration);setRound('timed')},1800);
+      const id=setTimeout(()=>{liveRound.current=live;scene.current?.reset(mode,duration);setRound('timed')},1800);
       return ()=>clearTimeout(id);
     }
     if(!score.finished)return;
@@ -159,7 +175,7 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
       stickDps:output==='stick'?preview.stick_full_scale_dps:undefined,
       thumbOnly:!useGyro,
       variant:trial?'T'+(trial.results.length+1):compare?'A':'B'};
-    setRecent(list=>[result,...list].slice(0,12));
+    setRecent(list=>[result,...list].slice(0,60));
     void saveResult(result).catch(e=>tell(String(e)));
     if(trial){
       const results=[...trial.results,result];
@@ -173,6 +189,8 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
   },[score.finished,round,visible,status?.emitting,error,live,observing,hasGyro,sceneError]);
   const locked=disabled||running;
   const tracking=trackingMode(mode);
+  const complete=score.finished&&!running&&recent[0];
+  const canStart=!disabled&&mode!=='free'&&!error&&(!observing||live);
   return <section className={s.page}>
     <header><div><h2>体感训练场</h2>
       <p>{output==='profile'?'按配置处理启停、动作、配置层和快速转向，输出仅用于预览。':'选择输入和输出方式。视角只在训练场内移动，不向桌面或游戏发送输入。'}</p></div>
@@ -201,13 +219,22 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
       </label>
       {layers&&<strong translate="no">{layers}</strong>}
       {running?<button className="secondary-btn" onClick={cancel}>结束本轮</button>:<>
-        <button className="primary-btn" disabled={disabled||mode==='free'||!!error||(observing&&!live)} onClick={timed}>定时训练 · 20 s</button>
+        {mode!=='free'&&<>
+          <select aria-label={label('训练时长')} disabled={disabled} value={seconds}
+            onChange={event=>{setSeconds(Number(event.target.value));scene.current?.reset(mode)}}>
+            <option value={20}>20 s</option><option value={60}>60 s</option>
+          </select>
+          <button className="primary-btn" disabled={!canStart} onClick={timed}>{label('开始计分')}</button>
+        </>}
         {hasGyro&&<button className="secondary-btn" disabled={disabled||!live} onClick={guide}>灵敏度盲测 · 3 × 15 s</button>}
       </>}
       {message&&<span role="status">{message}</span>}
       {best&&!trial&&<><span>推荐灵敏度　{best.sensitivity.toFixed(2)}×</span>
         <button disabled={locked} className="secondary-btn" onClick={()=>{tweak(g=>g.sensitivity=best.sensitivity);setCompare(false);recommend(undefined)}}>复制到草稿</button></>}
     </div>
+    {mode!=='free'&&!running&&<p className={scoreStyles.rule}>{tracking
+      ?label('准星在目标内每秒得 500 至 1000 分，越靠近中心得分越高，无需按键。')
+      :label('命中得 100 分，连续命中每次多得 10 分，单次最高 200 分。失误扣 50 分并中断连击，总分最低为 0。')}</p>}
     <div className={s.arena}>
       <div className={s.stage}>
         <canvas key={restart} ref={backdrop} aria-hidden="true"/>
@@ -219,20 +246,29 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
           <button className="secondary-btn" onClick={()=>{failScene(false);restartScene(n=>n+1)}}>重新加载场景</button>
         </div>}
         {round==='ready'&&<strong className={s.centerNote}>准备开始　{trial&&((trial.results.length+1)+' / 3')}</strong>}
-        {score.finished&&!running&&<button className={s.centerNote} style={{pointerEvents:'auto',color:'white'}} onClick={()=>scene.current?.reset(mode)}>本轮完成 · 继续练习</button>}
+        {round==='timed'&&<ScoreHud score={score} tracking={tracking} duration={duration}/>}
+        {complete&&<ScoreSummary result={complete} history={history}
+          retry={canStart&&!complete.variant.startsWith('T')?timed:undefined}
+          reset={()=>scene.current?.reset(mode)}/>}
         <div className={s.hud}>
+          {round!=='timed'&&<>
           <strong>{live?<>{t(inputLabel)} → {t(sources[output])}</>:'鼠标练习'}</strong>
-          <button disabled={running} onClick={()=>scene.current?.center()}>视角回中</button>
-          <button onClick={()=>{const panel=canvas.current?.parentElement;
+          <button disabled={running} onClick={()=>scene.current?.center()}>视角回中</button></>}
+          <button style={{marginInlineStart:'auto'}} onClick={()=>{const panel=canvas.current?.parentElement;
             if(document.fullscreenElement)void document.exitFullscreen();
             else void panel?.requestFullscreen().catch(e=>setError(String(e)));
           }}>{document.fullscreenElement?'退出全屏':'全屏'}</button>
         </div>
-        <div className={s.metrics}>
-          <span>{running?Math.ceil(duration-score.time):Math.floor(score.time)} s</span>
-          {mode!=='free'&&<><span>命中　{score.hits} / {score.attempts}</span>
-            <span>{tracking?'跟踪占比':'命中率'}　{Math.round(100*(tracking?score.tracking:score.hits/Math.max(1,score.attempts)))}%</span></>}
-        </div>
+        {!running&&!complete&&mode!=='free'&&<div className={s.metrics}>
+          <span>{label('自由练习')}</span>
+          <span>{label('得分')}　{score.points}</span>
+          {tracking?<span>{t('跟踪占比')}　{Math.round(100*score.tracking)}%</span>:<span>命中　{score.hits} / {score.attempts}</span>}
+        </div>}
+        {round==='timed'&&<div className={s.metrics}>
+          {!tracking&&<span>命中　{score.hits} / {score.attempts}</span>}
+          <span>{tracking?'跟踪占比':'命中率'}　{Math.round(100*(tracking?score.tracking:score.hits/Math.max(1,score.attempts)))}%</span>
+          {tracking&&<span>{t('平均偏差')}　{score.error.toFixed(2)}°</span>}
+        </div>}
       </div>
       <fieldset className={s.panel} disabled={locked}>
         {!observing&&<>
@@ -278,11 +314,11 @@ export function Training({status,ready,busy,draft,saved,change,observe,stop}:Pro
         </label>
       </fieldset>
     </div>
-    <p>用右摇杆或体感移动视角，按 RT / R2 确认。也可在场内拖动鼠标、按空格确认。</p>
+    {!tracking&&mode!=='free'&&<p>用右摇杆或体感移动视角，按 RT / R2 确认。也可在场内拖动鼠标、按空格确认。</p>}
     <p>调整写入基础层草稿。保存前可切换 A / B 对比手感。</p>
     {hasGyro&&<p>盲测临时使用纯体感输入和鼠标输出，对比当前灵敏度的 75%、100%、125%。</p>}
     {!running&&hasGyro&&<PracticeReplay token={input==='gyro'&&output==='mouse'&&!compare&&live?session:0} reference={saved.profile.gyro}
       active={recording} onActive={setRecording}/>}
-    {!trial&&<PracticeReport recent={recent} profile={draft.id}/>}
+    {!trial&&<PracticeReport recent={recent} history={history} profile={draft.id}/>}
   </section>;
 }
