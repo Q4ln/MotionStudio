@@ -406,6 +406,10 @@ pub struct Status {
     pub curve_probe: Option<CurveProbeStatus>,
     pub input_serial: u64,
     #[serde(default)]
+    pub mapping_shortcut_serial: u64,
+    #[serde(default)]
+    pub mapping_shortcut_start: bool,
+    #[serde(default)]
     pub pad_shortcuts: Vec<crate::shortcut::PadShortcut>,
     #[serde(default)]
     pub pad_shortcut_events: Vec<PadShortcutEvent>,
@@ -463,6 +467,8 @@ impl Default for Status {
             motion: Default::default(),
             curve_probe: None,
             input_serial: 0,
+            mapping_shortcut_serial: 0,
+            mapping_shortcut_start: false,
             pad_shortcuts: vec![],
             pad_shortcut_events: vec![],
             pad_shortcut_serial: 0,

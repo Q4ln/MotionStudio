@@ -27,6 +27,8 @@ pub struct UiBindings {
     pub buttons: [u8; 12],
     pub swap_sticks: bool,
     pub gesture: [u8; 2],
+    pub start_pad: Option<[u8; 2]>,
+    pub stop_pad: Option<[u8; 2]>,
     pub start_function: u8,
     pub stop_function: u8,
 }
@@ -36,6 +38,8 @@ impl Default for UiBindings {
             buttons: [0, 1, 2, 3, 4, 6, 9, 10, 11, 12, 13, 14],
             swap_sticks: false,
             gesture: [4, 6],
+            start_pad: None,
+            stop_pad: None,
             start_function: 0,
             stop_function: 12,
         }
@@ -55,6 +59,14 @@ impl UiBindings {
                     .all(|(i, v)| !self.buttons[..i].contains(v)),
             "Invalid UI shortcut bindings"
         );
+        for pair in [self.start_pad, self.stop_pad].into_iter().flatten() {
+            anyhow::ensure!(
+                pair[0] != pair[1] && pair.iter().all(|&i| i < 26)
+                    && crate::bindings::compatible_inputs(&pair.map(|i| crate::profile::BUTTONS[i as usize])),
+                "Invalid mapping shortcut"
+            );
+            anyhow::ensure!(!pair.iter().all(|i| self.gesture.contains(i)), "快捷键已被占用");
+        }
         let gesture = self
             .gesture
             .map(|i| crate::profile::BUTTONS[usize::from(i)]);

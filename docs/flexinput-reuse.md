@@ -1,5 +1,9 @@
 # Studio interaction over FlexInput
 
+## Controller mapping shortcuts
+
+At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/modules/remapper.rs::chord_raw_held` evaluates card pins inside an active graph. Starting from idle has no graph. Studio checks the completing button edge on its existing ordered SDL input stream, then routes start and stop through the same Studio lifecycle as tray commands. Snapshots only seed held state. No vendor changes.
+
 ## Independent trigger settings
 
 FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` uses one digital enable in `crates/engine/src/eval/device_cal.rs` and a shared settings argument in the headless `crates/engine/src/eval/modules/jsm/analog.rs::TriggerStages::tick`. Let the native calibration loop skip individual sides, falling back to the upstream enable when overrides are absent. Add a two-settings entry point around the same analog state machine, retaining the original tick entry point. Studio supplies optional per-side thresholds and composes the presets from existing range, stage, digital and feedback parameters. The draft meter estimates calibrated travel and the digital press point without temporal debounce. Live output reads the existing virtual pad preview. No changes to original hashes, algorithms or licenses.

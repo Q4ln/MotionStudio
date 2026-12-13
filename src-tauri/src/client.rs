@@ -27,6 +27,10 @@ const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(6);
 #[derive(Clone, Default, Serialize)]
 pub struct Snapshot {
     pub status: Status,
+    #[serde(skip)]
+    pub(crate) pending_start_notice: bool,
+    #[serde(skip)]
+    pub(crate) mapping_active: bool,
     // Keep report history out of WebView polling and overlay events.
     #[serde(skip)]
     pub diagnostic_reports: Option<Arc<motion_core::output::HidGamepadStats>>,
@@ -41,6 +45,38 @@ pub struct Snapshot {
     pub policy_error: Option<String>,
     pub logs: Vec<String>,
 }
+impl Snapshot {
+    // Capture, calibration and reconnection can pause output without ending a session.
+    fn take_stop_notice(&mut self) -> bool {
+        match self.status.state.as_str() {
+            "running" if self.status.emitting => self.mapping_active = true,
+            "idle" => return std::mem::take(&mut self.mapping_active),
+            "faulted" | "observing" => self.mapping_active = false,
+            _ => {}
+        }
+        false
+    }
+
+    // A successful Start reply can precede device discovery and output setup.
+    // Only an explicit emitting start arms the notice, never a profile reload.
+    fn take_start_notice(&mut self) -> Option<u64> {
+        if !self.pending_start_notice {
+            return None;
+        }
+        match self.status.state.as_str() {
+            "running" if self.status.emitting => {
+                self.pending_start_notice = false;
+                Some(self.status.revision)
+            }
+            "idle" | "observing" | "faulted" => {
+                self.pending_start_notice = false;
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
 pub struct Client {
     app: AppHandle,
     lifecycle: Mutex<()>,
@@ -208,7 +244,7 @@ impl Client {
                 }
             }
             Event::Status { mut status } => {
-                let new_fault = {
+                let (new_fault, started, stopped, paused) = {
                     let mut snapshot = self.snapshot.lock().unwrap();
                     #[cfg(debug_assertions)]
                     if snapshot.status_seen.is_none() {
@@ -223,10 +259,29 @@ impl Client {
                     if status.stats.recovery.is_none() {
                         status.stats.recovery = snapshot.status.stats.recovery.clone();
                     }
+                    let paused = snapshot.status.emitting && !status.emitting;
                     snapshot.status = *status.clone();
                     snapshot.status_seen = Some(Instant::now());
-                    new_fault
+                    (new_fault, snapshot.take_start_notice(), snapshot.take_stop_notice(), paused)
                 };
+                if let Some(revision) = started {
+                    self.show_start_notice(revision);
+                } else if stopped && !self.stopping.load(Ordering::Relaxed) {
+                    let app = self.app.clone();
+                    let _ = self.app.run_on_main_thread(move || {
+                        let Some(state) = app.try_state::<crate::AppState>() else { return };
+                        let Ok(settings) = state.settings.lock().map(|s| s.clone()) else { return };
+                        let Ok(snapshot) = state.client.snapshot.lock() else { return };
+                        if snapshot.status.state != "idle" { return; }
+                        let result = state.overlay.show_stop(&settings);
+                        drop(snapshot);
+                        if let Err(error) = result { state.client.log(error); }
+                    });
+                } else if paused {
+                    if let Some(state) = self.app.try_state::<crate::AppState>() {
+                        state.overlay.dismiss_start();
+                    }
+                }
                 if new_fault {
                     self.log(status.message.clone());
                     // Keep window calls off the engine reader. Only surface a
@@ -292,8 +347,39 @@ impl Client {
             state.game_calibration.refresh();
         }
     }
+    fn show_start_notice(&self, revision: u64) {
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            let Some(state) = app.try_state::<crate::AppState>() else { return };
+            let Ok(settings) = state.settings.lock().map(|s| s.clone()) else { return };
+            let Ok(snapshot) = state.client.snapshot.lock() else { return };
+            let status = &snapshot.status;
+            if status.revision != revision || status.state != "running" || !status.emitting {
+                return;
+            }
+            let result = state.overlay.show_start(&settings, status.profile_name.as_deref());
+            drop(snapshot);
+            if let Err(error) = result { state.client.log(error); }
+        });
+    }
+
     pub fn request(&self, command: EngineCommand) -> Result<(), String> {
-        self.request_reply(command).map(|_| ())
+        let start = match &command {
+            EngineCommand::Start { config } => Some(config.emit),
+            _ => None,
+        };
+        self.request_reply(command)?;
+        if let Some(emit) = start {
+            let started = {
+                let mut snapshot = self.snapshot.lock().unwrap();
+                snapshot.pending_start_notice = emit;
+                snapshot.take_start_notice()
+            };
+            if let Some(revision) = started {
+                self.show_start_notice(revision);
+            }
+        }
+        Ok(())
     }
     pub fn finish_angle_measurement(
         &self,
@@ -381,6 +467,8 @@ impl Client {
             }
             state.restart_count += 1;
             state.status = Status::default();
+            state.pending_start_notice = false;
+            state.mapping_active = false;
             state.diagnostic_reports = None;
             state.status_seen = None;
             state.status.message = "引擎已恢复，请手动开始映射".into();
@@ -493,5 +581,54 @@ impl Client {
             std::thread::sleep(Duration::from_millis(20));
         }
         self.kill();
+    }
+}
+
+#[cfg(test)]
+mod start_notice_tests {
+    use super::Snapshot;
+
+    #[test]
+    fn stop_notice_only_follows_a_live_session_once() {
+        let mut s = Snapshot::default();
+        for state in ["observing", "idle", "running", "capturing", "calibrating", "waiting"] {
+            s.status.state = state.into();
+            s.status.emitting = state == "running";
+            assert!(!s.take_stop_notice());
+        }
+        s.status.state = "idle".into();
+        assert!(s.take_stop_notice());
+        assert!(!s.take_stop_notice());
+        s.mapping_active = true;
+        s.status.state = "faulted".into();
+        assert!(!s.take_stop_notice());
+        s.status.state = "idle".into();
+        assert!(!s.take_stop_notice());
+    }
+
+    #[test]
+    fn waits_for_output_and_only_fires_once() {
+        let mut s = Snapshot { pending_start_notice: true, ..Default::default() };
+        for state in ["waiting", "preparing_output", "running"] {
+            s.status.state = state.into();
+            assert_eq!(s.take_start_notice(), None);
+        }
+        s.status.emitting = true;
+        s.status.revision = 4;
+        assert_eq!(s.take_start_notice(), Some(4));
+        s.status.revision += 1;
+        assert_eq!(s.take_start_notice(), None);
+    }
+
+    #[test]
+    fn stop_failure_or_observation_cancel_pending_start() {
+        for state in ["idle", "faulted", "observing"] {
+            let mut s = Snapshot { pending_start_notice: true, ..Default::default() };
+            s.status.state = state.into();
+            assert_eq!(s.take_start_notice(), None);
+            s.status.state = "running".into();
+            s.status.emitting = true;
+            assert_eq!(s.take_start_notice(), None);
+        }
     }
 }

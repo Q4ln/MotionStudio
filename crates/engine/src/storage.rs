@@ -452,13 +452,14 @@ impl Settings {
         self.ui_bindings.validate()?;
         let start = format!("F{}", self.ui_bindings.start_function);
         let stop = format!("F{}", self.ui_bindings.stop_function);
-        let gesture = self.ui_bindings.gesture.map(|index| crate::profile::BUTTONS[usize::from(index)]);
+        let gestures = [Some(self.ui_bindings.gesture), self.ui_bindings.start_pad, self.ui_bindings.stop_pad];
         let global = self.effective_shortcut_rules();
         for rule in global.iter().chain(self.games.iter().filter_map(|game| game.switching.as_ref()).flat_map(|policy| &policy.shortcut_rules)) {
             let conflict = match &rule.trigger {
                 crate::shortcut::ShortcutTrigger::Keyboard { key } => key.key == stop || key.key == start ||
                     (self.quick_panels && key.ctrl && key.alt && !key.shift && matches!(key.key.as_str(),"M"|"P")),
-                crate::shortcut::ShortcutTrigger::Gamepad { input } => gesture.iter().all(|id| input.split('+').any(|part| part.trim() == *id)),
+                crate::shortcut::ShortcutTrigger::Gamepad { input } => gestures.iter().flatten().any(|pair|
+                    pair.iter().all(|&i| input.split('+').any(|part| part.trim() == crate::profile::BUTTONS[i as usize]))),
             };
             anyhow::ensure!(!conflict, "快捷键已被占用");
         }

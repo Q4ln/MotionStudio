@@ -16,6 +16,7 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
         let mut last_rules = Vec::new();
         let mut panels = crate::quick::Hotkeys::default();
         let mut previous_start = None;
+        let mut previous_pad = None;
         let mut applied_ui = None;
         let mut last_scope = None;
         let mut last_cursor_settings = None;
@@ -29,7 +30,21 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
             let start = ui.start_function;
             let down = |vk| unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) < 0 };
             let pressed = start != 0 && down(0x6f + i32::from(start));
-            if previous_start.replace((start,pressed)) == Some((start,false)) && pressed
+            let status = &snapshot.status;
+            let serial = (snapshot.restart_count, status.mapping_shortcut_serial);
+            let pad_edge = previous_pad.replace(serial).is_some_and(|(worker, last)| {
+                worker == serial.0 && last < serial.1
+            }) && snapshot.engine_ready && !status.binding_capture && !status.ui_navigation
+                && !status.haptic_probe.as_ref().is_some_and(|s| s.running)
+                && !state.game_calibration.is_open() && status.motion.measuring.is_none()
+                && !state.shortcut_capture_until.lock().unwrap().is_some_and(|until| Instant::now() < until);
+            if pad_edge && !status.mapping_shortcut_start && status.emitting && ui.stop_pad.is_some() {
+                use tauri::Emitter;
+                let _ = app.emit_to("main", "studio-tray", "studio-stop");
+            }
+            let keyboard_edge = previous_start.replace((start,pressed)) == Some((start,false)) && pressed;
+            if (keyboard_edge || (pad_edge && status.mapping_shortcut_start && ui.start_pad.is_some()
+                && matches!(status.state.as_str(), "idle" | "observing")))
                 && snapshot.engine_ready && !snapshot.status.emitting && !snapshot.status.binding_capture
                 && ![0x10,0x11,0x12,0x5b,0x5c,0x7b,0x6f+i32::from(ui.stop_function)].into_iter().any(down)
                 && !state.shortcut_capture_until.lock().unwrap().is_some_and(|until| Instant::now() < until)

@@ -1139,11 +1139,12 @@ export default function App() {
 
   function saveUiBindings(next:UiBindings) {
     const rules = [...shortcutRules(workspace?.settings), ...(workspace?.settings.games ?? []).flatMap(game=>game.switching?.shortcut_rules ?? [])];
-    const gesture = next.gesture.map(i=>buttonNames[i]);
+    const pairs = [next.start_pad,next.stop_pad].filter((pair):pair is number[]=>!!pair);
+    const gestures = [next.gesture,...pairs].map(pair=>pair.map(i=>buttonNames[i]));
     const reserved = [next.start_function,next.stop_function].filter(Boolean).map(n=>'F'+n);
-    if (next.start_function===next.stop_function || Object.values(studioKeys).some(key=>reserved.includes(key.key)) ||
+    if (pairs.some(pair=>pair.every(i=>next.gesture.includes(i))) || next.start_function===next.stop_function || Object.values(studioKeys).some(key=>reserved.includes(key.key)) ||
         rules.some(({trigger})=>trigger.kind==='keyboard' ? reserved.includes(trigger.key.key) :
-          gesture.every(id=>chordParts(trigger.input).includes(id)))) {
+          gestures.some(gesture=>gesture.every(id=>chordParts(trigger.input).includes(id))))) {
       setKeyError('快捷键已被占用'); return;
     }
     setKeyError('');
@@ -1968,7 +1969,7 @@ export default function App() {
     {help && <Dialog title="快捷键" onClose={() => setHelp(false)}
       actions={<>
         <button type="button" className="secondary-btn" disabled={busy || !workspace} onClick={()=>void run(async()=>{
-          await changeSettings({ui_bindings:{...uiBindings,start_function:0,stop_function:12}});
+          await changeSettings({ui_bindings:{...uiBindings,start_function:0,stop_function:12,start_pad:null,stop_pad:null}});
           localStorage.removeItem(storageKey);
           setStudioKeys(defaultStudioKeys); setRecordingKey(null); setKeyError('');
         })}>恢复默认</button>

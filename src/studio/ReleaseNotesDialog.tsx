@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.24.0';
+export const RELEASE_NOTES_VERSION = '0.25.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,14 +37,14 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>在「扳机」页点选左侧或右侧。选「短行程」后，默认扣到 10% 即可输出满值，DualSense 还会在该位置增加阻力。</li>
-            <li>数字扳机和轻拉阈值可左右独立设置。选择「双阶段」可直接编辑轻拉和全拉动作。</li>
-            <li>顶部可对照实际行程与草稿预计输出。启动虚拟手柄映射后，还能查看当前的虚拟手柄输出。</li>
+            <li>打开左下角「快捷键」，可分别为开启和关闭映射设置两个手柄按键。</li>
+            <li>两项选同一组按键，按一次开启，松开再按即可关闭。</li>
+            <li>开启和关闭映射时，屏幕右下角会显示通知。可在「软件通知」中调整显示时长或关闭提示。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>左右同步会复制当前设置</h3>
-          <p>开启同步时，本侧扳机参数会复制到另一侧，动作绑定各自保留。旧配置继续使用原有设置。</p>
+          <h3>手柄启停组合键默认未绑定</h3>
+          <p>原有的手柄操控组合键保持不变。F12 仍可紧急停止映射并释放输出。</p>
         </section>
       </div>
     </Dialog>

@@ -14,6 +14,7 @@ fn label(value: &str) -> String {
 #[derive(Default)]
 struct Slot {
     pending: Option<Notice>,
+    showing_start: bool,
     dismiss: bool,
     shutdown: bool,
     error: Option<String>,
@@ -35,7 +36,27 @@ impl Overlay {
         overlay
     }
     pub fn show(&self, settings: &Settings, name: &str) -> Result<(), String> {
-        self.show_notice(settings, name, false)
+        self.show_notice(settings, name, false, false)
+    }
+    pub fn show_start(&self, settings: &Settings, profile: Option<&str>) -> Result<(), String> {
+        let title = if settings.language == motion_core::storage::Language::En {
+            "Mapping started"
+        } else {
+            "映射已开启"
+        };
+        let text = match profile.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => format!("{title} · {name}"),
+            None => title.to_owned(),
+        };
+        self.show_notice(settings, &text, false, true)
+    }
+    pub fn show_stop(&self, settings: &Settings) -> Result<(), String> {
+        let title = if settings.language == motion_core::storage::Language::En {
+            "Mapping stopped"
+        } else {
+            "映射已关闭"
+        };
+        self.show_notice(settings, title, false, false)
     }
     pub fn show_fault(&self, settings: &Settings) -> Result<(), String> {
         let text = if settings.language == motion_core::storage::Language::En {
@@ -43,9 +64,9 @@ impl Overlay {
         } else {
             "映射异常 · 请查看 Motion Studio"
         };
-        self.show_notice(settings, text, true)
+        self.show_notice(settings, text, true, false)
     }
-    fn show_notice(&self, settings: &Settings, name: &str, fault: bool) -> Result<(), String> {
+    fn show_notice(&self, settings: &Settings, name: &str, fault: bool, start: bool) -> Result<(), String> {
         if !settings.overlay_enabled {
             return Ok(());
         }
@@ -59,6 +80,7 @@ impl Overlay {
         // A fast switch replaces the old notice and its deadline; never queue
         // stale profile names behind the configuration that is actually active.
         slot.dismiss = false;
+        slot.showing_start = start;
         slot.pending = Some(Notice {
             name: label(name),
             fault,
@@ -69,8 +91,16 @@ impl Overlay {
         self.0 .1.notify_one();
         Ok(())
     }
+    pub fn dismiss_start(&self) {
+        self.dismiss_if(true);
+    }
     pub fn dismiss(&self) {
+        self.dismiss_if(false);
+    }
+    fn dismiss_if(&self, start_only: bool) {
         if let Ok(mut slot) = self.0 .0.lock() {
+            if start_only && !slot.showing_start { return; }
+            slot.showing_start = false;
             slot.pending = None;
             slot.dismiss = true;
             self.0 .1.notify_one();
@@ -371,6 +401,32 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn start_notice_is_localized_and_does_not_dismiss_a_replacement() {
+        let overlay = Overlay(Arc::new((Mutex::new(Slot::default()), Condvar::new())));
+        let mut settings = Settings::default();
+        overlay.show_stop(&settings).unwrap();
+        assert_eq!(overlay.0 .0.lock().unwrap().pending.as_ref().unwrap().name, "映射已关闭");
+        overlay.show_start(&settings, Some("竞速")).unwrap();
+        {
+            let slot = overlay.0 .0.lock().unwrap();
+            let notice = slot.pending.as_ref().unwrap();
+            assert_eq!(notice.name, "映射已开启 · 竞速");
+            assert_eq!(notice.duration.as_millis(), 2500);
+            assert!(!notice.fault);
+        }
+        overlay.dismiss_start();
+        assert!(overlay.0 .0.lock().unwrap().pending.is_none());
+        settings.language = motion_core::storage::Language::En;
+        overlay.show_start(&settings, None).unwrap();
+        assert_eq!(overlay.0 .0.lock().unwrap().pending.as_ref().unwrap().name, "Mapping started");
+        overlay.show(&settings, "Other").unwrap();
+        overlay.dismiss_start();
+        assert_eq!(overlay.0 .0.lock().unwrap().pending.take().unwrap().name, "Other");
+        settings.overlay_enabled = false;
+        overlay.show_start(&settings, Some("Silent")).unwrap();
+        assert!(overlay.0 .0.lock().unwrap().pending.is_none());
+    }
     #[test]
     fn native_notice_keeps_user_names_and_respects_display_time() {
         let overlay = Overlay(Arc::new((Mutex::new(Slot::default()), Condvar::new())));

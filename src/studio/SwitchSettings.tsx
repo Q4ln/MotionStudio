@@ -143,9 +143,9 @@ export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
 
     <section className={styles.panel}>
       <div className={styles.heading}>
-        <div><h4>全局提示 · 游戏内配置提示</h4><p>切换配置后在右下角短暂显示配置名称。映射在后台发生异常时，也会提醒一次。</p></div>
+        <div><h4>软件通知</h4><p>开启或关闭映射、切换配置和后台映射异常时，在屏幕右下角短暂显示通知。</p></div>
         <label className={styles.toggle}><input type="checkbox" aria-label="显示游戏内配置提示"
-          checked={settings.overlay_enabled!==false} disabled={busy} onChange={event=>props.onChange({overlay_enabled:event.target.checked})}/>启用配置提示</label>
+          checked={settings.overlay_enabled!==false} disabled={busy} onChange={event=>props.onChange({overlay_enabled:event.target.checked})}/>启用软件通知</label>
       </div>
       <div className={`${styles.controls} ${styles.overlayControls}`}>
         <label>显示时长<select aria-label="配置提示显示时长" value={settings.overlay_duration_ms??2500} disabled={busy||settings.overlay_enabled===false}

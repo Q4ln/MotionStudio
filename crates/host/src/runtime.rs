@@ -2214,6 +2214,25 @@ impl Runtime {
                     }
                     *button = down;
                 }
+                // Only the physical edge completing a pair may issue an intent.
+                // Snapshots, repeats and held buttons across Stop cannot retrigger it.
+                if self.status.input_serial != previous_serial && !self.seeding
+                    && !self.output_paused() && !self.status.ui_navigation
+                    && !self.engine.as_ref().is_some_and(Engine::is_measuring)
+                {
+                    let ui = &self.navigation.bindings;
+                    let start = !self.status.emitting;
+                    let pair = match self.status.state.as_str() {
+                        "idle" | "observing" if start => ui.start_pad,
+                        "running" if !start => ui.stop_pad,
+                        _ => None,
+                    };
+                    if pair.is_some_and(|keys| keys.contains(&index)
+                        && keys.iter().all(|&i| self.status.buttons.get(i as usize) == Some(&true))) {
+                        self.status.mapping_shortcut_start = start;
+                        self.status.mapping_shortcut_serial += 1;
+                    }
+                }
             }
             InputEvent::Axis { index, value, .. } => {
                 if let Some(axis) = self.status.axes.get_mut(index as usize) {
@@ -4536,6 +4555,30 @@ mod tests {
             Ok(())
         }
     }
+    #[test]
+    fn mapping_shortcut_uses_real_edges_in_idle_and_running() {
+        let (mut runtime, _, _rx) = fixture();
+        runtime.navigation.bindings.start_pad = Some([0, 1]);
+        runtime.navigation.bindings.stop_pad = Some([1, 0]);
+        runtime.status.buttons[1] = true;
+        runtime.status.state = "idle".into();
+        runtime.status.emitting = false;
+        runtime.input(down(), true).unwrap();
+        runtime.input(down(), false).unwrap();
+        assert_eq!(runtime.status.mapping_shortcut_serial, 0);
+        runtime.status.buttons[0] = false;
+        runtime.input(down(), false).unwrap();
+        assert!(runtime.status.mapping_shortcut_start);
+        runtime.status.state = "running".into();
+        runtime.status.emitting = true;
+        runtime.input(down(), false).unwrap();
+        assert_eq!(runtime.status.mapping_shortcut_serial, 1);
+        runtime.status.buttons[0] = false;
+        runtime.input(down(), false).unwrap();
+        assert_eq!(runtime.status.mapping_shortcut_serial, 2);
+        assert!(!runtime.status.mapping_shortcut_start);
+    }
+
     #[test]
     fn pad_shortcut_keeps_every_raw_tap_without_status_polling_or_profile_engine_ownership() {
         let (mut runtime, _, _rx) = fixture();
