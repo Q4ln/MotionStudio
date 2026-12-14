@@ -1294,6 +1294,8 @@ fn main() {
             integration::system_integration,
             plugins::plugin_manager,
             plugins::dualsense_audio,
+            plugins::dualsense_bt_audio,
+            plugins::dualsense_output,
             user_plugins::user_plugin,
             user_plugins::user_plugin_sample,
             user_plugins::ai_text,

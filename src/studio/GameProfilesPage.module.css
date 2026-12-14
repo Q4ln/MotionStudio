@@ -176,9 +176,6 @@
 .modifiers label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .page td .bindingButton, .wizard td .bindingButton { padding: 5px 7px; border-radius: var(--control-radius); }
 .page td .bindingButton:hover:not(:disabled), .wizard td .bindingButton:hover:not(:disabled) { background: var(--bg-btn-hover); outline: 1px solid var(--border-1); }
-.triggerModes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
-.triggerModes button { min-height: 34px; min-width: 0; padding: 7px 6px; border: 1px solid var(--border-1); border-radius: var(--control-radius); background: var(--bg-input); color: var(--text-mid); font: inherit; }
-.triggerModes button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,var(--bg-input)); color: var(--accent); }
 
 .feedbackHeading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
 .feedbackHeading h2 { margin:0; font-size:15px; }

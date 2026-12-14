@@ -109,9 +109,6 @@ export function QuickStartGuide({
 
     {step === 'mapping' && <section className={styles.content} aria-label="启动映射">
       <p>组件、手柄和配置都备齐后，点右上角「启动映射」就能进游戏玩了。</p>
-      <div className={styles.shortcut}>
-        <kbd>F12</kbd><span>停止映射</span>
-      </div>
       <p>想改按键、摇杆或体感手感，随时进「配置编辑」调整。</p>
       <button type="button" className="secondary-btn" onClick={onOpenActions}>
         配置编辑<StudioIcon name="arrow" size={14} />

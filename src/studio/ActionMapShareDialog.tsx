@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useMemo, useState} from 'react';
 import {invoke, isTauri} from '@tauri-apps/api/core';
 import {t} from '../i18n';
@@ -149,19 +150,19 @@ export function ActionMapShareDialog({
       <fieldset disabled={!!busy} className={styles.controls}>
         <div className={styles.controlGroup}>
           <span>主题风格</span>
-          <div className={styles.pills} role="group" aria-label="主题风格">
+          <SegmentedControl compact value={theme} aria-label="主题风格">
             <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>
               深色
             </button>
             <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>
               浅色
             </button>
-          </div>
+          </SegmentedControl>
         </div>
 
         <div className={styles.controlGroup}>
           <span>手柄布局</span>
-          <div className={styles.pills} role="group" aria-label="手柄布局">
+          <SegmentedControl compact value={layout} aria-label="手柄布局">
             {([
               ['xbox', 'Xbox'],
               ['ps', 'PlayStation'],
@@ -175,7 +176,7 @@ export function ActionMapShareDialog({
                 {label}
               </button>
             ))}
-          </div>
+          </SegmentedControl>
         </div>
 
         <button type="button" className={styles.outputToggle} aria-pressed={showOutputs}

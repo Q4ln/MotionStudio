@@ -571,7 +571,7 @@ pub static STOP_FUNCTION: std::sync::atomic::AtomicU8 = std::sync::atomic::Atomi
 
 #[cfg(windows)]
 pub fn emergency_stop() -> bool {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F12};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     let key = STOP_FUNCTION.load(std::sync::atomic::Ordering::Relaxed);
-    unsafe { GetAsyncKeyState(VK_F12 as i32) < 0 || (key != 12 && GetAsyncKeyState(0x6f + i32::from(key)) < 0) }
+    crate::navigation::function_vk(key).is_some_and(|vk| unsafe { GetAsyncKeyState(vk) < 0 })
 }

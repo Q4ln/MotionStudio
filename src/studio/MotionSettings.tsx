@@ -1,8 +1,8 @@
+import {SegmentedControl} from './SegmentedControl';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
 import {memo,useState,useId} from 'react';
 import {MotionOutputDrawer} from './MotionOutputDrawer';
 import {StudioIcon} from './StudioIcon';
-import {useNavigationMotion} from './useStudioMotion';
 import {Range, Toggle} from './Controls';
 import {usesJsmAim} from '../motion-presets';
 import type {ImuFilter, FilterStatus, Gyro, Profile} from '../types';
@@ -84,7 +84,6 @@ export const MotionSettings = memo(function MotionSettings({profile,profileId,up
 
   const showOutputChoice = profile.virtual_gamepad !== 'none' || gyro.output !== 'mouse';
   const showControlMode = pro && !passthrough && (profile.virtual_gamepad !== 'none' || gyro.motion.mode !== 'pointer');
-  const modeMotion=useNavigationMotion<HTMLDivElement>(masterMode,true);
   const [preview,setPreview]=useState(false);
   const drawerId=useId();
 
@@ -94,7 +93,7 @@ export const MotionSettings = memo(function MotionSettings({profile,profileId,up
         <SettingField label="体感开关" path={['gyro.enabled', 'gyro.activation', 'gyro.activation_mode']} disabled={bindingLocked}>
           <div className={styles.gyroModeControl}>
             <SettingLabel label="体感开关" help={passthrough ? '开启后按所选方式，把校准后的体感数据直接传给虚拟手柄。' : '选择体感何时生效：关闭、始终开启、按住按键时开启，或按一下切换开关。'}/>
-            <div ref={modeMotion.nav} className={styles.activationModes} role="group" aria-label="体感开启方式">
+            <SegmentedControl value={masterMode} aria-label="体感开启方式">
               {(
                 [
                   ['off', '关闭'],
@@ -113,7 +112,7 @@ export const MotionSettings = memo(function MotionSettings({profile,profileId,up
                   {label}
                 </button>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
         </SettingField>
         {passthrough ? <button type="button" className={styles.previewLink} onClick={onOpenDevice}>

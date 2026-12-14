@@ -1,4 +1,4 @@
-import {GuideLink} from './GuideLink';
+import {SegmentedControl} from './SegmentedControl';
 import { chordParts, targetFrom, targetValue, type Entry, type GameEdit, type GameSwitching, type Settings, type Shortcut, type ShortcutRule, type Status, type Target } from '../types';
 import {gameOf} from '../game-library';
 import {StudioIcon} from './StudioIcon';
@@ -14,6 +14,7 @@ import {keyboardChoices, padInputLabel} from './binding-choices';
 import {Dialog, Toggle} from './Controls';
 
 const keyChoices = keyboardChoices(shortcutKeys);
+keyChoices.find(group=>group.label==='功能键')?.options.push({value:'F12', label:'F12'});
 
 type SwitchProps = {
   entries: Entry[];
@@ -59,7 +60,7 @@ export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
     <section className={styles.panel}>
       <div className={styles.heading}>
         <div>
-          <h4>按游戏配置自动切换 <GuideLink topic="layers"/></h4>
+          <h4>按游戏配置自动切换</h4>
           <p>自动切换规则属于各自的游戏：在同一个游戏的多套配置（如战斗 / 菜单 / 载具）之间切换。</p>
         </div>
         {runningProfileId && (
@@ -242,7 +243,6 @@ function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status
         </li>)}
       </ul> : <p className={styles.hint}>暂无快捷键规则。</p>}
       {ruleError&&<p className={styles.error} role="alert">{ruleError}</p>}
-      <p className={styles.hint}><kbd>F12</kbd> 可停止映射并释放输出。</p>
     </section>
     {editing && <ShortcutRuleEditor initial={editing.index===null ? undefined : rules[editing.index]}
       otherRules={rules.filter((_,index) => index !== editing.index)} profiles={profiles} busy={locked} status={status}
@@ -395,12 +395,12 @@ function ShortcutRuleEditor({initial, otherRules, profiles, busy, status, onPrep
     <div className={styles.ruleEditor}>
       <div className={styles.field}>
         <span>触发条件</span>
-        <div className={styles.recordMode} role="group" aria-label="触发条件">
-          <button type="button" className="secondary-btn" aria-pressed={kind==='keyboard'} disabled={locked}
+        <SegmentedControl value={kind} aria-label="触发条件">
+          <button type="button" aria-pressed={kind==='keyboard'} disabled={locked}
             onClick={() => { setKind('keyboard');setError(null); }}>键盘快捷键</button>
-          <button type="button" className="secondary-btn" aria-pressed={kind==='gamepad'} disabled={locked}
+          <button type="button" aria-pressed={kind==='gamepad'} disabled={locked}
             onClick={() => { setKind('gamepad');setError(null); }}>手柄快捷键</button>
-        </div>
+        </SegmentedControl>
       </div>
       {kind === 'keyboard' ? <section className={styles.card}>
         <div className={styles.heading}><h5>键盘快捷键</h5>

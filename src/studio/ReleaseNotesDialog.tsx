@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.25.0';
+export const RELEASE_NOTES_VERSION = '0.26.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,14 +37,14 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>打开左下角「快捷键」，可分别为开启和关闭映射设置两个手柄按键。</li>
-            <li>两项选同一组按键，按一次开启，松开再按即可关闭。</li>
-            <li>开启和关闭映射时，屏幕右下角会显示通知。可在「软件通知」中调整显示时长或关闭提示。</li>
+            <li>DualSense 控制中心支持蓝牙测音、录音回放、扬声器和耳机左右声道测试。</li>
+            <li>点击左上角手柄卡片即可查看实时输入、连接状态与电量。</li>
+            <li>快捷键和软件通知已集中到系统设置，停止映射快捷键可修改或解除。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>手柄启停组合键默认未绑定</h3>
-          <p>原有的手柄操控组合键保持不变。F12 仍可紧急停止映射并释放输出。</p>
+          <h3>自定义曲线修复</h3>
+          <p>调低最后一个锚点的倍率后，高速加速曲线会保留原来的编辑模式和坐标。</p>
         </section>
       </div>
     </Dialog>

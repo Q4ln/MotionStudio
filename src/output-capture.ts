@@ -8,11 +8,11 @@ type Options = {
   onError: (message:string) => void;
   pointerArea?: HTMLElement | null;
   wheelReady?: {current:number};
-  cancelOnEmergency?: boolean;
+  stopFunction?: number;
 };
 
 /** Reads only events delivered to the current Studio window. */
-export function listenForBindingInput({output,onValue,onPreview,onCancel,onError,pointerArea,wheelReady,cancelOnEmergency}:Options) {
+export function listenForBindingInput({output,onValue,onPreview,onCancel,onError,pointerArea,wheelReady,stopFunction}:Options) {
   const held = new Set<string>();
   let best:string[] = [];
   let invalid = false;
@@ -49,7 +49,7 @@ export function listenForBindingInput({output,onValue,onPreview,onCancel,onError
     event.stopImmediatePropagation();
   };
   const keyDown = (event:KeyboardEvent) => {
-    if (event.key==='Escape' || (cancelOnEmergency && event.code==='F12')) {
+    if (event.key==='Escape' || (stopFunction && event.code==='F'+stopFunction)) {
       if (event.key==='Escape') suppress(event);
       finished = true;
       onCancel();
@@ -65,7 +65,7 @@ export function listenForBindingInput({output,onValue,onPreview,onCancel,onError
       preview();
     } else {
       invalid = true;
-      onError('此按键暂不支持。F12 保留用于紧急停止，Esc 可取消录入。');
+      onError('此按键暂不支持。Esc 可取消录入。');
     }
   };
   const keyUp = (event:KeyboardEvent) => {

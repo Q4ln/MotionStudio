@@ -1,4 +1,3 @@
-import {GuideLink} from './GuideLink';
 import {useMemo, useState} from 'react';
 import type {Entry, GameEdit, LibraryGame} from '../types';
 import {allGamesValue, gameOf, groupProfiles, newGameValue} from '../game-library';
@@ -129,7 +128,6 @@ export function ProfileLibrary({
           导入配置
         </button>
         <button type="button" className="secondary-btn" disabled={blocked} onClick={onShares}>我的分享</button>
-        <GuideLink topic="share" label="分享教程"/>
         {view === 'local' && entries.length > 1 && (
           <button
             type="button"

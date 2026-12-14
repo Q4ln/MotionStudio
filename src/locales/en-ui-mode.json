@@ -1,5 +1,5 @@
 {
-  "打开左下角「快捷键」，可分别为开启和关闭映射设置两个手柄按键。": "Open Shortcuts in the lower-left corner to assign a pair of controller buttons to each mapping action.",
+  "打开「系统设置 → 快捷键」，可分别为开启和关闭映射设置两个手柄按键。": "Open System settings → Shortcuts to assign a pair of controller buttons to each mapping action.",
   "两项选同一组按键，按一次开启，松开再按即可关闭。": "Use the same pair for both actions to toggle mapping. Release the buttons before pressing again.",
   "开启和关闭映射时，屏幕右下角会显示通知。可在「软件通知」中调整显示时长或关闭提示。": "A notification appears in the bottom-right corner when mapping starts or stops. Adjust its duration or disable it in App notifications.",
   "手柄启停组合键默认未绑定": "Controller start and stop shortcuts are unassigned by default",

@@ -67,7 +67,7 @@ export function SystemIntegration({blocked,dataDir,onOpenData,settings,saving,on
         onChange={event=>onChange({auto_start_mapping:event.target.checked})}/>启动软件后自动开启映射</label>
       <label className={s.toggle}><input type="checkbox" checked={!!settings.map_on_connect} disabled={saving}
         onChange={event=>onChange({map_on_connect:event.target.checked})}/>连接手柄后自动开启映射</label>
-      <p>仅对已识别的实体手柄自动开启。手动停止或按 F12 后，本次连接不会再次自动开启。</p>
+      <p>仅对已识别的实体手柄自动开启。手动停止后，本次连接不会再次自动开启。</p>
       <label className={s.toggle}><input type="checkbox" checked={!!settings.stop_on_disconnect} disabled={saving}
         onChange={event=>onChange({stop_on_disconnect:event.target.checked})}/>手柄断开后自动停止映射</label>
       <p>{settings.stop_on_disconnect?'断开时结束映射，重新连接后按上方开关决定是否启动。':'断开时释放输出，等待原手柄重新连接后恢复映射。'}</p>

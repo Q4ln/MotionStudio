@@ -1,4 +1,3 @@
-import {GuideLink} from './GuideLink';
 import {CopyAI,diagnosis} from './AIHelp';
 import {useState} from 'react';
 import {Workspace} from './user/Workspace';
@@ -33,7 +32,6 @@ export function PluginsPage({manager,open,users,openUser}:{manager:PluginManager
           </button>)}
       </div>
       <div className={p.metadata}>
-        <GuideLink topic="plugins"/>
         {checked&&<span role="status">{groups.updates.length?'有插件可更新':'已检查插件更新'}</span>}
         <button type="button" className="secondary-btn" disabled={!!operation} onClick={()=>void run('check')}>
           {checking?'正在检查…':'检查插件更新'}

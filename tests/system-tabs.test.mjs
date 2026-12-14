@@ -17,10 +17,10 @@ const {outputFiles}=await build({
     import {SoftwareUpdate} from './src/studio/SoftwareUpdate';
     import {defaultStudioKeys} from './src/studio-keys';
     import {setLanguage} from './src/i18n';
-    export function render(page,uiMode,language='zh-CN',items=[]){
+    export function render(page,uiMode,language='zh-CN',items=[],layers){
       setLanguage(language);
       return renderToStaticMarkup(<StudioShell page={page} pinned={pinnedPlugins(items)} uiMode={uiMode} language={language}
-        studioKeys={defaultStudioKeys} profiles={[]} games={[]} support={{}} stationaryCalibration={{}}>
+        outputOn={layers!==undefined} activeLayers={layers} studioKeys={defaultStudioKeys} profiles={[]} games={[]} support={{}} stationaryCalibration={{}}>
         {page==='plugins'&&<PluginsPage manager={{items}}/>}
         {page==='settings'&&<SystemIntegration settings={{}}>
           <NotificationSettings settings={{}}/>
@@ -110,7 +110,14 @@ test('overlay appears only as an enabled plugin pin and has its own active entry
 
 test('sidebar keeps plugin management accessible without pins and groups secondary actions under More',()=>{
   const sidebar=render('games','pro').match(/<nav\b.*?<\/nav>/s)[0];
-  assert.match(sidebar,/配置编辑.*配置列表.*自动切换.*全局输出.*前往插件管理.*全局搜索.*系统设置.*更多.*收起侧栏/s);
-  assert.doesNotMatch(sidebar,/配置管理|图文教程|支持开发|快速上手/);
+  assert.match(sidebar,/配置编辑.*配置列表.*自动切换.*全局输出.*前往插件管理.*支持开发.*全局搜索.*系统设置.*更多.*收起侧栏/s);
+  assert.doesNotMatch(sidebar,/配置管理|图文教程|快速上手/);
   assert.match(sidebar,/aria-keyshortcuts="Control\+B"/);
+});
+
+test('footer reports the live layer chain only while mapping is active',()=>{
+  const footer=layers=>render('games','pro','zh-CN',[],layers).match(/<footer.*?<\/footer>/s)[0];
+  assert.doesNotMatch(footer(),/当前生效/);
+  assert.match(footer([]),/当前生效：基础层/);
+  assert.match(footer(['瞄准层','载具模式']),/当前生效：瞄准层 → 载具模式/);
 });

@@ -23,7 +23,7 @@ export function useNavigationMotion<T extends HTMLElement=HTMLElement>(key:strin
       const delta=horizontal?a.left-b.left:a.top-b.top;
       direction=-Math.sign(delta);
       const scale=horizontal?a.width/b.width:a.height/b.height;
-      if(Number.isFinite(scale)){
+      if(Number.isFinite(scale) && (!horizontal || Math.abs(a.top-b.top)<2)){
         const axis=horizontal?'X':'Y';
         marker=active.animate([
           {transform:'translate'+axis+'('+delta+'px) scale'+axis+'('+scale+')'},

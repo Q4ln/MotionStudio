@@ -10,7 +10,6 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { save } from '@tauri-apps/plugin-dialog';
-import { GuideContext } from './studio/GuideLink';
 import { StudioShell, type StudioPage } from './studio/StudioShell';
 import { isSimpleGameTab, isSimpleSettingSection, isSimpleStudioPage, readUiMode, writeUiMode, type UiMode } from './studio/ui-mode';
 import { StudioAlert } from './studio/StudioAlert';
@@ -28,6 +27,7 @@ import {CloudDialog,type ShareTarget} from './studio/CloudDialog';
 import {addSharedFilter} from './cloud-share';
 import { ProfileShareDialog } from './studio/ProfileShareDialog';
 import type { CommunityProfile, SharedSource } from './profile-sharing';
+import {PreferenceGroup} from './studio/PreferenceGroup';
 import { SystemPage, type ComponentAction } from './studio/SystemPage';
 import {ComponentSetup,ComponentSetupNotice} from './studio/ComponentSetup';
 import {useComponentStatus} from './studio/component-status';
@@ -189,7 +189,6 @@ export default function App() {
   const componentPrompted=useRef(localStorage.getItem('motion-studio-component-guide-v1')==='seen');
   const [deleting, setDeleting] = useState<Entry | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState<UnsavedGuard | null>(null);
-  const [help, setHelp] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [failedApplyId, setFailedApplyId] = useState<string | null>(null);
   const [importingJsm,setImportingJsm]=useState(false);
@@ -227,7 +226,8 @@ export default function App() {
 
   const native = '__TAURI_INTERNALS__' in window;
   useEffect(()=>{
-    if (!help || !recordingKey || !native) return;
+    if (page!=='settings') { setRecordingKey(null); setKeyError(''); return; }
+    if (!recordingKey || !native) return;
     const hold = () => void invoke('set_shortcut_capture',{active:true}).catch(error=>{
       setRecordingKey(null);
       setKeyError(String(error));
@@ -238,7 +238,7 @@ export default function App() {
       window.clearInterval(timer);
       void invoke('set_shortcut_capture',{active:false}).catch(()=>{});
     };
-  },[native,help,recordingKey]);
+  },[native,page,recordingKey]);
   const {components,checking:checkingComponents,error:componentError,refresh:refreshComponents}=useComponentStatus(native,page==='components'||wizardOpen||componentSetupOpen);
   const setupPlan=useMemo(()=>componentPlan(workspace?componentSettings(workspace.settings,devicePath):{auto_hide:true},draft?.profile.virtual_gamepad,components,componentRestarts),
     [workspace?.settings,devicePath,draft?.profile.virtual_gamepad,components,componentRestarts]);
@@ -337,7 +337,7 @@ export default function App() {
   const configFiles = useConfigFiles(native, notify);
   const incomingFile = configFiles.next;
   const fileBlocked = !workspace || wizardOpen || calibrationBlocked || !!(editor || creating || deleting ||
-    confirmDiscard || importingJsm || componentSetupOpen || help || releaseNotesOpen);
+    confirmDiscard || importingJsm || componentSetupOpen || recordingKey || releaseNotesOpen);
   useEffect(() => {
     if (incomingFile && !fileBlocked && !sharedImport) setSharedImport({gameId: ''});
   }, [incomingFile, fileBlocked, sharedImport]);
@@ -532,12 +532,49 @@ export default function App() {
     });
   },[native,snapshot,workspace?.settings,draft?.id,devicePath]);
   useEffect(()=>{
-    if(startupHandled.current || !native || !snapshot?.engine_ready || !status)return;
+    if(devicesOpen || startupHandled.current || !native || !snapshot?.engine_ready || !status)return;
     if(status.state !== 'idle'){startupHandled.current=true;return;}
     if(!draft || !device?.gamepad || device.origin !== 'physical' || device.open_error || busy || inFlight.current)return;
     startupHandled.current=true;
     void run(()=>startMapping(false,false));
-  },[native,draft?.id,device,devicePath,snapshot?.engine_ready,status?.state,busy,run]);
+  },[devicesOpen,native,draft?.id,device,devicePath,snapshot?.engine_ready,status?.state,busy,run]);
+
+  // One attempt per selected device per opening. A manual stop must stay stopped.
+  const previewPath=useRef('');
+  useEffect(()=>{
+    if(!native || busy || inFlight.current || !snapshot?.engine_ready || !status)return;
+    if(!devicesOpen){
+      if(!previewPath.current || calibrating)return;
+      const path=previewPath.current;
+      previewPath.current='';
+      if(canPauseObservation && status.device?.path===path){
+        void run(async()=>{
+          await invoke('engine_action',{action:'pause_observation'});
+          await syncEngineSnapshot();
+        });
+      }
+      return;
+    }
+    if(status.ui_navigation || status.emitting || captureActive || measuring){
+      // Do not restart observation when the user explicitly stops a live mapping.
+      previewPath.current=devicePath;
+      return;
+    }
+    if(canPauseObservation && status.device?.path===devicePath){
+      previewPath.current=devicePath;
+      return;
+    }
+    if(status.state!=='idle' || calibrationBlocked || !draft || !devicePath || !device?.gamepad ||
+       device.open_error || !isInputDevice(device) || previewPath.current===devicePath)return;
+    startupHandled.current=true;
+    previewPath.current=devicePath;
+    void run(async()=>{
+      // The host checks idle state under its operation lock and skips profile persistence.
+      await invoke('start_mapping',{id:draft.id,devicePath,emit:false,remember:false,resumeObservation:true});
+      await syncEngineSnapshot();
+    });
+  },[devicesOpen,native,busy,snapshot?.engine_ready,status,calibrating,canPauseObservation,
+    captureActive,measuring,calibrationBlocked,draft?.id,devicePath,device,run]);
   useEffect(()=>{gestureSerial.current=status?.input_serial??0;},[snapshot?.restart_count]);
   useEffect(()=>{
     const serial=status?.input_serial??0;if(serial<=gestureSerial.current)return;gestureSerial.current=serial;
@@ -566,11 +603,11 @@ export default function App() {
   }, [native, notify, revision, runningProfile]);
 
   useEffect(()=>{
-    if(!native||!workspace||!configFiles.ready||incomingFile||wizardOpen||!setupPlan.blocking.length||componentPrompted.current||active||busy||captureActive||creating||editor||batch||importingJsm||sharedImport||deleting||help||componentSetupOpen)return;
+    if(!native||!workspace||!configFiles.ready||incomingFile||wizardOpen||!setupPlan.blocking.length||componentPrompted.current||active||busy||captureActive||creating||editor||batch||importingJsm||sharedImport||deleting||recordingKey||componentSetupOpen)return;
     if(document.querySelector('dialog[open]'))return;
     componentPrompted.current=true;
     setComponentSetupOpen(true);
-  },[native,workspace,configFiles.ready,incomingFile,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,help,componentSetupOpen]);
+  },[native,workspace,configFiles.ready,incomingFile,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,recordingKey,componentSetupOpen]);
 
   const update = useCallback((change: (profile: Profile) => void) => {
     if(measuringRef.current)return;
@@ -781,7 +818,8 @@ export default function App() {
     }
     if(path && status?.state==='idle'){
       manualProfileSelection.current=false;
-      startupHandled.current=false;
+      startupHandled.current=devicesOpen;
+      previewPath.current='';
     }
     setDevicePath(path);
   }
@@ -1035,7 +1073,7 @@ export default function App() {
   function openBatch(floating=false) {
     if (!draft || !profile || (!floating && !profile.actions.length) || busy || calibrating || captureActive || measuringRef.current) return;
     setNotice(null);
-    const scope = batchScope(draft, editingLayer);
+    const scope = {...batchScope(draft, editingLayer),stopFunction:uiBindings.stop_function};
     const progress = prepareBatch(scope);
     if (floating) openBatchWindow(scope,progress);
   }
@@ -1213,12 +1251,22 @@ export default function App() {
     setWorkspace(current => current && { ...current, settings });
   }
 
+  function saveWindowKey(action:StudioAction, shortcut:typeof studioKeys[StudioAction]) {
+    const next = {...studioKeys,[action]:shortcut};
+    try {
+      localStorage.setItem(storageKey,JSON.stringify(next));
+      setStudioKeys(next);
+      setRecordingKey(null);
+      setKeyError('');
+    } catch { setKeyError('无法保存快捷键'); }
+  }
+
   function saveUiBindings(next:UiBindings) {
     const rules = [...shortcutRules(workspace?.settings), ...(workspace?.settings.games ?? []).flatMap(game=>game.switching?.shortcut_rules ?? [])];
     const pairs = [next.start_pad,next.stop_pad].filter((pair):pair is number[]=>!!pair);
     const gestures = [next.gesture,...pairs].map(pair=>pair.map(i=>buttonNames[i]));
     const reserved = [next.start_function,next.stop_function].filter(Boolean).map(n=>'F'+n);
-    if (pairs.some(pair=>pair.every(i=>next.gesture.includes(i))) || next.start_function===next.stop_function || Object.values(studioKeys).some(key=>reserved.includes(key.key)) ||
+    if (pairs.some(pair=>pair.every(i=>next.gesture.includes(i))) || (!!next.start_function && next.start_function===next.stop_function) || Object.values(studioKeys).some(key=>key && reserved.includes(key.key)) ||
         rules.some(({trigger})=>trigger.kind==='keyboard' ? reserved.includes(trigger.key.key) :
           gestures.some(gesture=>gesture.every(id=>chordParts(trigger.input).includes(id))))) {
       setKeyError('快捷键已被占用'); return;
@@ -1718,8 +1766,7 @@ export default function App() {
   const filterStatus = status?.profile_id === profileId ? status?.motion?.filters : undefined;
 
   return <PadInputCaptureContext.Provider value={padCapture}>
-    <GuideContext.Provider value={topic=>openLocation('guide:'+topic)}>
-    <StudioShell userPins={users.items.filter(i=>i.pinned&&i.enabled).map(i=>i.manifest)} activeUser={currentUser?.manifest.id} openUser={openUser} pinned={pluginManager.pinned} studioKeys={studioKeys} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
+    <StudioShell userPins={users.items.filter(i=>i.pinned&&i.enabled).map(i=>i.manifest)} activeUser={currentUser?.manifest.id} openUser={openUser} pinned={pluginManager.pinned} studioKeys={studioKeys} stopFunction={uiBindings.stop_function} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
       faulted={faulted}
       layerControls={draft&&<DraftHistory key={draft.id} entry={draft} saved={saved} blocked={locked||captureActive||measuring||!!batch||!!editor||!!bindingWindowId} edit={setDraft}/>}
       errorNotice={<>
@@ -1757,10 +1804,10 @@ export default function App() {
       onCopyCurrentCode={draft ? () => openProfileShare(draft) : undefined}
       onExportCurrent={draft ? () => void run(() => shareProfile(draft, 'file')) : undefined}
       onImportConfig={gameId => setSharedImport({gameId: gameId ?? editingGameId})}
-      onShowNotes={()=>setReleaseNotesOpen(true)} onGuide={openGuide} onHelp={() => setHelp(true)}
+      onShowNotes={()=>setReleaseNotesOpen(true)} onGuide={openGuide} onOpenManual={()=>openLocation('guide:cover')}
       onImportJsm={()=>openJsmImport()} onGamepad={()=>navigationOn?disableGamepad():enableGamepad()}
       gamepadOn={navigationOn} gamepadAvailable={!!devicePath&&!!snapshot?.engine_ready}
-      outputOn={!!status?.emitting} waiting={waiting} preparing={status?.state==='preparing_output'}
+      activeLayers={status?.active_layers} outputOn={!!status?.emitting} waiting={waiting} preparing={status?.state==='preparing_output'}
       outputDisabled={!snapshot?.engine_ready || (!draft && !status?.emitting && !waiting)}
       onStartMapping={() => void run(() => startMapping(true))} onStopMapping={stop}
       calibrating={calibrating} busy={busy} dirty={dirty} pending={pending}
@@ -1849,10 +1896,10 @@ export default function App() {
             <button type="button" className="secondary-btn" onClick={()=>openJsmImport()}>导入文本配置</button>
             <button type="button" className="secondary-btn" onClick={() => navigate('profiles')}>配置列表</button></div>
           </section>)}
-      {devicesOpen && <DeviceOverlay card={controllerCard} onClose={()=>setDevicesOpen(false)} center={sonyDevice?()=>openCenter('lights'):undefined}>
+      {devicesOpen && <DeviceOverlay card={controllerCard} onClose={()=>setDevicesOpen(false)}>{close=><>
         {notice&&<div key={notice.id} className={notice.error?'studio-note studio-error':'studio-toast'} role={notice.error?'alert':'status'}>{notice.text}</div>}
         <Suspense fallback={<p className="studio-muted">正在载入设备状态…</p>}>
-        <DevicePage snapshot={snapshot} devicePath={devicePath} device={device} active={active} revealCalibration={revealDeviceCalibration}
+        <DevicePage close={close} onExport={()=>void run(exportDiagnostics)} center={sonyDevice?()=>openCenter('lights'):undefined} snapshot={snapshot} devicePath={devicePath} device={device} active={active} revealCalibration={revealDeviceCalibration}
         labEnabled={labEnabled} onLab={()=>navigate(labEnabled?'lab':'plugins')}
         busy={busy} canObserve={canObserve} canSelect={canSelectDevice} canScan={canScanDevices}
         onSelect={selectDevice} onObserve={() => void run(() => startMapping(false))}
@@ -1863,7 +1910,7 @@ export default function App() {
           onSaveSensor={calibration=>void run(async()=>{await invoke('save_sensor_calibration',{devicePath,calibration});await refresh();},'设备校准已保存')}/>}
         onStop={stop} onScan={() => void scanDevices().catch(error=>notify(String(error),true))} onSettings={() => navigate('components')} />
         </Suspense>
-      </DeviceOverlay>}
+      </>}</DeviceOverlay>}
       {page === 'profiles' && workspace && <ProfileLibrary onShares={()=>setOutgoing({kind:'history'})} entries={entries} selected={draft} activeId={active ? runningProfile : null}
         games={games} browse={browseId} onBrowse={setLibraryGame} onEdit={editGame} onDuplicate={duplicateProfile}
         blocked={locked} dirty={dirty} view={libraryView} onView={setLibraryView}
@@ -1895,6 +1942,42 @@ export default function App() {
       {(page==='settings'||page==='components'||page==='output') && workspace && <SystemPage key={page} page={page} components={components} snapshot={snapshot}
         integration={<SystemIntegration blocked={updateBlocked} dataDir={workspace.data_dir} onOpenData={()=>openLocation('data')}
             saving={busy} settings={workspace.settings} onChange={patch=>void run(()=>changeSettings(patch))}>
+          <PreferenceGroup id="system-shortcuts" title="快捷键" icon="keybinds" aside={
+              <button type="button" disabled={busy || !workspace} onClick={()=>void run(async()=>{
+                await changeSettings({ui_bindings:{...uiBindings,start_function:0,stop_function:12,start_pad:null,stop_pad:null}});
+                localStorage.removeItem(storageKey);
+                setStudioKeys(defaultStudioKeys); setRecordingKey(null); setKeyError('');
+              })}>恢复默认</button>
+            }>
+            <MappingShortcuts value={uiBindings} disabled={busy || !workspace} onChange={saveUiBindings}/>
+            {keyError && <p role="alert">{t(keyError)}</p>}
+            <fieldset className="studio-shortcuts"><legend>窗口操作</legend>
+              <p>点击快捷键后，按 Ctrl 或 Alt 组合键，或 F1–F12。按 Delete 或退格键解除绑定。</p>
+              {actionIds.map(action => <ShortcutRow key={action} disabled={busy} label={studioActions[action]}
+                onClick={() => { setRecordingKey(action); setKeyError(''); }}
+                onBlur={() => setRecordingKey(null)}
+                onKeyDown={e => {
+                  if (recordingKey !== action) return;
+                  if (e.key==='Tab') return;
+                  if (e.key==='Escape') { e.preventDefault(); e.stopPropagation(); setRecordingKey(null); setKeyError(''); return; }
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.repeat || ['Control','Shift','Alt'].includes(e.key)) return;
+                  if ((e.key==='Delete'||e.key==='Backspace')&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey) {
+                    saveWindowKey(action,null);
+                    return;
+                  }
+                  const {shortcut,error} = windowKey(e.nativeEvent);
+                  if (!shortcut) { setKeyError(error ?? '请按 Ctrl 或 Alt 组合键，或 F1–F12。'); return; }
+                  const identity = studioKeyId(shortcut);
+                  if ([uiBindings.start_function,uiBindings.stop_function].some(n=>shortcut.key==='F'+n) || actionIds.some(id => id !== action && studioKeyId(studioKeys[id]) === identity) ||
+                      [...shortcutRules(workspace?.settings), ...(workspace?.settings.games ?? []).flatMap(game=>game.switching?.shortcut_rules ?? [])].some(rule => shortcutTriggerIdentity(rule.trigger) === identity)) {
+                    setKeyError('快捷键已被占用'); return;
+                  }
+                  saveWindowKey(action,shortcut);
+                }}>{recordingKey === action ? t('请按下快捷键…') : shortcutLabel(studioKeys[action])}</ShortcutRow>)}
+            </fieldset>
+          </PreferenceGroup>
           <NotificationSettings settings={workspace.settings} busy={busy} onChange={patch=>void run(()=>changeSettings(patch))}/>
           <SoftwareUpdate key={studioUpdate.source} update={studioUpdate} blocked={updateBlocked}
             onShowNotes={()=>setReleaseNotesOpen(true)}
@@ -1920,7 +2003,6 @@ export default function App() {
         onRestore={() => void run(async () => { await invoke('restore_backup', { id: 'settings' }); await refresh(); }, '已恢复设置备份')}
         onDiagnostics={() => void run(exportDiagnostics)} onDevices={() => navigate('controllerStatus')} />}
     </StudioShell>
-    </GuideContext.Provider>
 
     {wizardOpen&&setupStep!==2&&<FirstRun key={setupStep} step={setupStep} devices={setupDevices} device={setupDevice}
       connectionHint={controllerConnectionHint(snapshot?.devices)}
@@ -2060,41 +2142,6 @@ export default function App() {
             : '导入配置前，要如何处理当前未保存的修改？'}
       </p>
       {needsBindings && <p role="status">当前配置仍有待绑定手柄的动作，暂时无法保存。</p>}
-    </Dialog>}
-    {help && <Dialog title="快捷键" onClose={() => setHelp(false)}
-      actions={<>
-        <button type="button" className="secondary-btn" disabled={busy || !workspace} onClick={()=>void run(async()=>{
-          await changeSettings({ui_bindings:{...uiBindings,start_function:0,stop_function:12,start_pad:null,stop_pad:null}});
-          localStorage.removeItem(storageKey);
-          setStudioKeys(defaultStudioKeys); setRecordingKey(null); setKeyError('');
-        })}>恢复默认</button>
-        <button type="button" className="secondary-btn" onClick={() => setHelp(false)}>关闭</button>
-      </>}>
-      <MappingShortcuts value={uiBindings} disabled={busy || !workspace} onChange={saveUiBindings}/>
-      {keyError && <p role="alert">{t(keyError)}</p>}
-      <fieldset className="studio-shortcuts"><legend>窗口操作</legend>
-        <p>点击快捷键后，按 Ctrl 或 Alt 组合键，或 F1–F11。</p>
-        {actionIds.map(action => <ShortcutRow key={action} label={studioActions[action]}
-          onClick={() => { setRecordingKey(action); setKeyError(''); }}
-          onBlur={() => setRecordingKey(null)}
-          onKeyDown={e => {
-            if (recordingKey !== action) return;
-            if (['Tab','Escape'].includes(e.key)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.repeat || ['Control','Shift','Alt'].includes(e.key)) return;
-            const {shortcut,error} = windowKey(e.nativeEvent);
-            if (!shortcut) { setKeyError(error ?? '请按 Ctrl 或 Alt 组合键，或 F1–F11。'); return; }
-            const identity = studioKeyId(shortcut);
-            if ([uiBindings.start_function,uiBindings.stop_function].some(n=>shortcut.key==='F'+n) || actionIds.some(id => id !== action && studioKeyId(studioKeys[id]) === identity) ||
-                [...shortcutRules(workspace?.settings), ...(workspace?.settings.games ?? []).flatMap(game=>game.switching?.shortcut_rules ?? [])].some(rule => shortcutTriggerIdentity(rule.trigger) === identity)) {
-              setKeyError('快捷键已被占用'); return;
-            }
-            const next = {...studioKeys,[action]:shortcut};
-            try { localStorage.setItem(storageKey,JSON.stringify(next)); setStudioKeys(next); setRecordingKey(null); setKeyError(''); }
-            catch { setKeyError('无法保存快捷键'); }
-          }}>{recordingKey === action ? t('请按下快捷键…') : shortcutLabel(studioKeys[action])}</ShortcutRow>)}
-      </fieldset>
     </Dialog>}
     {releaseNotesOpen && !wizardOpen && <ReleaseNotesDialog onClose={() => { markReleaseNotesSeen(); setReleaseNotesOpen(false); }} />}
   </PadInputCaptureContext.Provider>;

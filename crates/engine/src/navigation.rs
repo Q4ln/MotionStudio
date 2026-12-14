@@ -45,11 +45,16 @@ impl Default for UiBindings {
         }
     }
 }
+/// Zero is an explicit unbinding. Never translate it to VK_DIVIDE (0x6f).
+pub fn function_vk(key: u8) -> Option<i32> {
+    (1..=12).contains(&key).then_some(0x6f + i32::from(key))
+}
+
 impl UiBindings {
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(
-            self.start_function <= 11 && self.start_function != self.stop_function
-                && (1..=12).contains(&self.stop_function)
+            self.start_function <= 12 && self.stop_function <= 12
+                && (self.start_function == 0 || self.start_function != self.stop_function)
                 && self.gesture[0] != self.gesture[1]
                 && self.gesture.iter().chain(&self.buttons).all(|i| *i < 26)
                 && self
@@ -137,6 +142,25 @@ impl Navigation {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stop_shortcut_defaults_remaps_and_unbinds() {
+        let mut keys: super::UiBindings = serde_json::from_str("{}").unwrap();
+        assert_eq!(super::function_vk(keys.stop_function), Some(0x7b));
+        keys.stop_function = 8;
+        keys.start_function = 12;
+        keys.validate().unwrap();
+        assert_eq!(super::function_vk(keys.stop_function), Some(0x77));
+        keys.start_function = 8;
+        assert!(keys.validate().is_err());
+        keys.start_function = 0;
+        keys.stop_function = 0;
+        keys.validate().unwrap();
+        assert_eq!(super::function_vk(0), None);
+        assert_eq!(serde_json::from_value::<super::UiBindings>(serde_json::to_value(&keys).unwrap()).unwrap(), keys);
+        keys.stop_function = 13;
+        assert!(keys.validate().is_err());
+    }
+
     use super::*;
     #[test]
     fn fast_presses_survive_release_snapshots_do_not_replay_and_the_queue_is_bounded() {

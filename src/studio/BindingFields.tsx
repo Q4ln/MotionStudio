@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {controllerInputLabel, type ControllerLayout} from './controller-layout';
 import {useContext,useEffect,useState} from 'react';
 import {chordParts,inputs,outputLabel,wheelOutputs,type Action,type TriggerSettings} from '../types';
@@ -99,9 +100,9 @@ export function ActionTriggerFields({action,onChange,peers=[],cycling=false}:{cy
    ((trigger==='long'||trigger==='double') && competition.long!==null && competition.double!==null)
  );
  return <div className={styles.bindingFields}>
-   <div className={styles.triggerModes} role="group" aria-label="动作触发方式">
+   <SegmentedControl value={trigger} compact aria-label="动作触发方式">
      {Object.entries(triggerNames).map(([value,label])=><button type="button" key={value} aria-pressed={trigger===value} onClick={()=>choose(value as Action['trigger'])}>{label}</button>)}
-   </div>
+   </SegmentedControl>
    <p className={editorStyles.triggerHintBox}>{action.toggle ? '每触发一次就在「保持按下 / 停止输出」之间切换。' : triggerHints[trigger]}</p>
    {trigger!=='down'&&(!action.toggle||trigger==='short'||trigger==='long'||trigger==='double')&&<Range
      label={trigger==='long'?'长按时间':trigger==='double'?'双击间隔':trigger==='short'?'短按上限':'点按时长'}

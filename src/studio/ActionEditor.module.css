@@ -27,9 +27,6 @@ dialog.editorDialog { width: min(1080px,calc(100vw - 40px)); }
 .tabs button[aria-selected='true'] { color: var(--accent); background: var(--bg-2); border-color: var(--panel-border); box-shadow: var(--panel-shadow); }
 .modifiers { display: flex; gap: 6px; margin: 8px 0; }.modifiers button { padding: 6px 14px; font-size: 11px; }
 .keyboardTools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.keyboardSections { display: flex; gap: 5px; flex-wrap: wrap; }
-.keyboardSections button { padding: 6px 8px; font-size: 11px; }
-.keyboardSections button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 .extraKeys { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; margin: 12px 0; }.extraKeys button { min-height: 36px; padding: 6px 3px; font-size: 10px; }
 .escapeCapture { display: flex; align-items: center; gap: 10px; margin: 10px 0; }.escapeCapture small { color: var(--text-muted); font-size: 11px; }
 .keyboard { display: grid; gap: 5px; margin: 12px 0; }.keyRow { display: flex; gap: 4px; }.keyRow button { flex: 1; min-height: 34px; padding: 5px 2px; font-size: 10px; }.keyRow:last-child button:first-child { flex: 2; }

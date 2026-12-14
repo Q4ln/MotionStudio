@@ -89,7 +89,7 @@ impl Hotkeys {
             return Ok(());
         }
         let modifiers =
-            down(0x11) && down(0x12) && !down(0x10) && !down(0x5b) && !down(0x5c) && !down(0x7b);
+            down(0x11) && down(0x12) && !down(0x10) && !down(0x5b) && !down(0x5c);
         for (index, (key, label)) in [(0x4d, MAP), (0x50, TUNE)].into_iter().enumerate() {
             let pressed = down(key);
             if !std::mem::replace(&mut self.keys[index], pressed) && pressed && modifiers {

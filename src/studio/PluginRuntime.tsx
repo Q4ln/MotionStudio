@@ -59,7 +59,19 @@ export function PluginRuntime<T extends PluginId>({id,hash,surface,manage,childr
   // Only the standalone OBS entry point uses the loopback server. Studio windows
   // always request verified code from the native protocol.
   const src=surface==='obs'?'/overlay/module.js':'http://ms-plugin.localhost/'+id+'.js?'+(hash??'window');
-  useEffect(()=>load(id,src,set,()=>set(null)),[id,src]);
+  useEffect(()=>{
+    let disposed=false;
+    const cleanup=load(id,src,verified=>{
+      // Keep the native installed/enabled check. In Vite dev the embedded
+      // package predates edits to the first-party controller editor.
+      if(import.meta.env.DEV && id==='dualsense'){
+        void import('./DualSenseCenter').then(({DualSenseCenter})=>{
+          if(!disposed)set({component:DualSenseCenter as Modules[T]});
+        },()=>{if(!disposed)set(null);});
+      }else set(verified);
+    },()=>set(null));
+    return ()=>{disposed=true;cleanup();};
+  },[id,src]);
   if(entry===undefined)return manage?<p role="status">正在加载插件…</p>:null;
   if(!entry)return manage?<Failure manage={manage}/>:null;
   return <Boundary manage={manage}>

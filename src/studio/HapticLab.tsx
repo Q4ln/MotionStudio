@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {Device,HapticFilter,HapticStatus,HapticTuning,Status} from '../types';
@@ -5,7 +6,7 @@ import {Range,Toggle} from './Controls';
 import styles from './HapticLab.module.css';
 
 type Props={
-  canProbe?:boolean; apex:boolean; native:boolean; rumble:boolean; status?:Status;
+  center?:boolean; canProbe?:boolean; apex:boolean; native:boolean; rumble:boolean; status?:Status;
   device?:Device|null; profileId?:string; value?:HapticTuning; onChange:(v:HapticTuning)=>void;
 };
 const defaults:HapticTuning={ds_filter:'balanced',ds_double:false,apex_filter:'balanced',ducking:true};
@@ -44,7 +45,7 @@ function Diagnostics({h}:{h:HapticStatus}){
 }
 
 
-export function HapticLab({canProbe,apex,native,rumble,status,device,profileId,value,onChange}:Props){
+export function HapticLab({center,canProbe,apex,native,rumble,status,device,profileId,value,onChange}:Props){
   const tuning={...defaults,...value};
   const patch=(changes:Partial<HapticTuning>)=>onChange({...tuning,...changes});
   const filter=apex?tuning.apex_filter:tuning.ds_filter;
@@ -114,10 +115,10 @@ export function HapticLab({canProbe,apex,native,rumble,status,device,profileId,v
       <div className={styles.panel}>
         <div className={styles.actions}>
           <h3>震动体验</h3>
-          {apex&&rumble?<div className={styles.selector}>
+          {apex&&rumble?<SegmentedControl value={pcm} aria-label="震动体验">
             <button type="button" disabled={busy} aria-pressed={pcm} onClick={()=>setStandard(false)}>音圈触觉</button>
             <button type="button" disabled={busy} aria-pressed={!pcm} onClick={()=>setStandard(true)}>普通震动</button>
-          </div>:<span>{pcm?'音圈触觉':'普通震动'}</span>}
+          </SegmentedControl>:<span>{pcm?'音圈触觉':'普通震动'}</span>}
         </div>
         <p>{pcm?'依次体验左握把、右握把、细腻纹理和低频脉冲。':'依次体验强马达、弱马达和双马达脉冲。'}</p>
         <fieldset className={styles.strength} disabled={busy}>
@@ -130,7 +131,7 @@ export function HapticLab({canProbe,apex,native,rumble,status,device,profileId,v
           {hint&&!busy&&<span>{hint}</span>}
         </div>
         {error&&<p role="alert">{error}</p>}
-        <p>无需启动游戏。体验时暂停映射和游戏反馈，结束后自动恢复。体验强度按已应用的震动增益播放，不会修改配置。</p>
+        {center?<p>体验期间暂停映射和游戏反馈，结束后自动恢复。体验强度不写入配置。</p>:<p>无需启动游戏。体验时暂停映射和游戏反馈，结束后自动恢复。体验强度按已应用的震动增益播放，不会修改配置。</p>}
         <details className={styles.custom}>
           <summary>自定义震动</summary>
           <fieldset disabled={busy}>
@@ -148,7 +149,7 @@ export function HapticLab({canProbe,apex,native,rumble,status,device,profileId,v
           </fieldset>
         </details>
       </div>
-      {status?.emitting&&profileId===status.profile_id&&<p className="studio-muted">可在手柄实验室插件中查看震动反馈波形。</p>}
+      {!center&&status?.emitting&&profileId===status.profile_id&&<p className="studio-muted">可在手柄实验室插件中查看震动反馈波形。</p>}
     </section>
     {(apex||native)&&<>
     <details className={styles.box}>

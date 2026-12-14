@@ -162,6 +162,11 @@ fn legacy_settings_keep_f9_and_custom_shortcuts_persist_and_reject_reserved_keys
     settings.shortcut_key.as_mut().unwrap().key = "F12".into();
     assert!(store.save_settings(&settings).is_err());
     assert_eq!(store.settings().unwrap().shortcut_key.unwrap().key, "F10");
+    settings.ui_bindings.stop_function = 0;
+    store.save_settings(&settings).unwrap();
+    let loaded = store.settings().unwrap();
+    assert_eq!(loaded.ui_bindings.stop_function, 0);
+    assert_eq!(loaded.shortcut_key, settings.shortcut_key);
     settings.shortcut_key = None;
     settings.shortcut_pad = Some("left_stick_outer".into());
     store.save_settings(&settings).unwrap();

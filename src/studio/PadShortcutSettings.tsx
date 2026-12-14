@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useEffect, useRef, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {t} from '../i18n';
@@ -166,10 +167,10 @@ export function PadShortcutSettings({input, status, busy, onChange, onPrepare, o
     <fieldset disabled={locked} aria-label="手柄快捷键输入">
       <InputChordFields value={input} split={split} onChange={changeDraft} showHint={false} listen={false}/>
     </fieldset>
-    <div className={styles.recordMode} role="group" aria-label="手柄录入方式">
-      {modes.map(([id, name]) => <button key={id} type="button" className="secondary-btn" disabled={locked}
+    <SegmentedControl value={mode} aria-label="手柄录入方式">
+      {modes.map(([id, name]) => <button key={id} type="button" disabled={locked}
         aria-pressed={mode === id} onClick={() => setMode(id)}>{name}</button>)}
-    </div>
+    </SegmentedControl>
     <PadInputRow recording={recording} starting={starting} disabled={!recording && locked}
       recordLabel="录入手柄切换快捷键" onRecord={() => { if (recording) { cancel(); setError(null); } else void record(); }}>
       <PadInputValue label="手柄快捷键输入" value={label(candidate.length ? candidate : chordParts(input))}/>

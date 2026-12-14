@@ -1,8 +1,8 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useEffect, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {GyroQuality, SignalPreview, Status} from '../types';
 import {t} from '../i18n';
-import deviceStyles from './DevicePage.module.css';
 import styles from './SignalMonitor.module.css';
 
 type Props = {gyro:boolean; status?:Status};
@@ -43,10 +43,10 @@ function Samples({rows}:{rows:Rows}) {
   return <>
     <div className={styles.row}>
       <strong>连续原始样本</strong>
-      <div className={deviceStyles.viewModes} role="group" aria-label="陀螺仪显示轴">
-        {[-1,0,1,2].map(i=><button type="button" key={i} className="ghost-btn"
+      <SegmentedControl value={axis} compact aria-label="陀螺仪显示轴">
+        {[-1,0,1,2].map(i=><button type="button" key={i}
           aria-pressed={i===axis} onClick={()=>setAxis(i)}>{i<0?'XYZ':labels[i]}</button>)}
-      </div>
+      </SegmentedControl>
     </div>
     <div className={styles.plot}>
       <svg viewBox="0 0 600 148" preserveAspectRatio="none" tabIndex={0} role="img"

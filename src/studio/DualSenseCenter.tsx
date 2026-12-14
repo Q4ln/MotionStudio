@@ -3,12 +3,53 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {ControllerLights,Status} from '../types';
 import {t} from '../i18n';
+import {BluetoothMic,TestButtons,useAudioTest} from './BluetoothAudio';
+import {Range} from './Controls';
+import {settingStyles} from './SettingLayout';
 import {CenterTriggers,type TriggerEditor} from './CenterTriggers';
 import s from './DualSenseCenter.module.css';
 
 const defaults:ControllerLights={mode:'game',color:[45,137,255],brightness:60,period_secs:4,player_battery:false,player:null,mic_led:null};
 const modes = [['game','跟随游戏'],['solid','常亮'],['breathe','呼吸'],['rainbow','彩虹循环'],['pressure','扳机深度联动'],['layer','映射层联动'],['battery','电量联动']] as const;
 const hex=(rgb:number[])=>'#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
+
+type Output='speaker'|'headphones';
+const outputLabels={speaker:'手柄扬声器',headphones:'手柄耳机'};
+function ControllerOutput({deviceId,bt}:{deviceId:number;bt?:Status}){
+  const test=useAudioTest(deviceId,bt);
+  const [levels,setLevels]=useState({speaker:25,headphones:15});
+  const [sending,send]=useState<Output|null>(null);
+  const [sent,ack]=useState<{output:Output;volume:number}>();
+  const [error,fail]=useState(false);
+  async function apply(output:Output){
+    const volume=levels[output];
+    send(output);fail(false);ack(undefined);
+    try{
+      await invoke('dualsense_output',{deviceId,output,volume});
+      ack({output,volume});
+    }catch{fail(true);}finally{send(null);}
+  }
+  return <><div className={s.audioBlock}>
+    <h3>{bt?'蓝牙音频输出':'手柄输出'}</h3>
+    {bt&&<p>测试将使用下方音量，耳机请接入手柄的 3.5 mm 插孔。测试音先左后右，请从低音量开始。</p>}
+    {!bt&&<p>选择一路应用，手柄会切换输出。滑杆是待发送值，无法读取手柄当前音量。</p>}
+    <div className={s.channels}>
+      {(['speaker','headphones'] as const).map(output=><div key={output}>
+        <Range label={outputLabels[output]} value={levels[output]} min={0} max={100} step={1} unit="%"
+          onChange={v=>setLevels(current=>({...current,[output]:Math.round(v)}))}/>
+        <div className={s.line}>
+        <button className="secondary-btn" type="button" disabled={!!sending||test.busy} onClick={()=>void apply(output)}>
+          {sending===output?'正在发送…':output==='speaker'?'应用到扬声器':'应用到耳机'}
+        </button>
+        {bt&&<TestButtons test={test} output={output} volume={levels[output]}/>}
+        </div>
+      </div>)}
+    </div>
+    {(!bt||sent)&&<p role="status">{sent?t('已发送至{0} · {1}%').replace('{0}',t(outputLabels[sent.output])).replace('{1}',String(sent.volume)):t('耳机需接入手柄的 3.5 mm 插孔。')}</p>}
+    {error&&<p role="alert">音频设置发送失败，请检查手柄连接并确认已更新主程序。</p>}
+  </div>
+  {bt&&<BluetoothMic test={test} observe={bt.state==='observing'&&!bt.emitting}/>}</>;
+}
 
 function AudioEndpoint({deviceId,mic}:{deviceId:number;mic:boolean}) {
   const [audio,set]=useState<[boolean,number]|null>();
@@ -23,17 +64,19 @@ function AudioEndpoint({deviceId,mic}:{deviceId:number;mic:boolean}) {
     lock(true);fail('');
     try{set(await request(mute,volume));}catch(e){fail(String(e));}finally{lock(false);}
   }
-  const label=mic?'手柄麦克风':'手柄扬声器';
+  const label=mic?'手柄麦克风':'Windows 播放音量';
   return <div className={s.endpoint}>
-    <strong>{t(label)}</strong>
-    {audio?<div className={s.line}>
-      <input type="range" aria-label={t(label)} min={0} max={100} disabled={busy} value={audio[1]}
-        onChange={e=>set([audio[0],Number(e.target.value)])}/>
-      <span>{audio[1]}%</span>
-      <button type="button" className="secondary-btn" disabled={busy} onClick={()=>void change(undefined,audio[1])}>应用音量</button>
-      <button type="button" className="secondary-btn" disabled={busy} onClick={()=>void change(!audio[0])}>{audio[0]?'取消静音':'静音'}</button>
-    </div>:<span>{audio===null?'未发现匹配的音频端点':error?'读取失败':'正在读取…'}</span>}
-    <button type="button" className="secondary-btn" disabled={busy||(!error&&audio===undefined)} onClick={()=>void change()}>刷新</button>
+    {audio?<Range label={label} value={audio[1]} min={0} max={100} step={1} unit="%"
+      onChange={v=>{if(!busy)set([audio[0],Math.round(v)]);}}/>:<strong>{t(label)}</strong>}
+    {!audio&&<p>{audio===null?'未发现此手柄的音频设备，可尝试 USB 连接后刷新。':error?'读取失败':'正在读取…'}</p>}
+    <div className={s.line}>
+      {audio&&<>
+        <button type="button" className="secondary-btn" disabled={busy} onClick={()=>void change(undefined,audio[1])}>应用音量</button>
+        <button type="button" className="secondary-btn" disabled={busy} onClick={()=>void change(!audio[0])}>{audio[0]?'取消静音':'静音'}</button>
+      </>}
+      <button type="button" className="ghost-btn" disabled={busy||(!error&&audio===undefined)} onClick={()=>void change()}>刷新</button>
+    </div>
+    {audio?.[0]&&<p role="status">当前已静音</p>}
     {error&&<p role="alert">{error}</p>}
   </div>;
 }
@@ -54,27 +97,27 @@ export function DualSenseCenter({status,value,busy,save,devices,triggers,childre
   const custom=lights.mode!=='game';
   const patch=(next:Partial<ControllerLights>)=>edit({...lights,...next});
   const dirty=JSON.stringify(lights)!==saved;
-  return <div className={s.center}>
-    <section>
-      <div className={s.heading}>
+  return <div className={s.center} data-dualsense-center="">
+    <header className={s.heading}>
         <div><h2 translate="no">{supported?device.name:'DualSense / DualSense Edge'}</h2>
           {(!supported||panel==='lights')&&<p>{supported?(status?.emitting?'映射运行中，保存灯光后生效。':'启动映射后应用灯光。'):'请在设备输入中选择实体 DualSense 或 Edge 并开始观察。'}</p>}</div>
-        <button type="button" className="secondary-btn" onClick={devices}>设备输入</button>
-      </div>
-    </section>
+        <div className={s.line}>
+          {profile&&panel!=='lights'&&panel!=='audio'&&<span className={s.profile} title={t('以下选项与当前游戏配置共用，修改后请保存或应用配置。')}>{t('当前配置')} · <b translate="no">{profile}</b></span>}
+          <button type="button" className="ghost-btn" onClick={devices}>设备输入</button>
+        </div>
+    </header>
     <div ref={motion.nav} className={s.tabs} role="group" aria-label="DualSense 控制中心">
       {panels.map(([id,label])=><button key={id} type="button" aria-pressed={panel===id}
         onClick={()=>show(id)}>{t(label)}{id==='lights'&&dirty?' •':''}</button>)}
     </div>
-    {panel==='lights'&&<section className="app-card">
-      <div className={s.heading}><h2>灯光与指示灯</h2>
+    {panel==='lights'&&<section className={s.body}>
+      <div className={s.heading}><p>灯光设置适用于所有配置中的实体 DualSense。停止映射或禁用插件后释放控制。</p>
         <div className={s.line}>
           <button type="button" className="secondary-btn" disabled={busy} onClick={()=>edit(defaults)}>恢复默认</button>
           <button type="button" className="primary-btn" disabled={busy||!dirty} onClick={()=>save(lights)}>保存灯光</button>
         </div>
       </div>
       {status?.light_error&&<p role="alert">手柄灯光写入失败，请检查连接或恢复默认灯光。</p>}
-      <p>灯光设置适用于所有配置中的实体 DualSense。停止映射或禁用插件后释放控制。</p>
       <fieldset disabled={busy} className={s.fields}>
         <label>灯条模式<select value={lights.mode} onChange={e=>patch({mode:e.target.value as ControllerLights['mode']})}>
           {modes.map(([key,name])=><option key={key} value={key}>{t(name)}</option>)}
@@ -101,28 +144,29 @@ export function DualSenseCenter({status,value,busy,save,devices,triggers,childre
       {lights.mode==='battery'&&<p>电量超过 50% 显示绿色，21–50% 显示橙色，20% 及以下显示红色。无法读取电量时使用所选颜色。</p>}
       <p>麦克风指示灯仅控制灯光，不改变录音状态。</p>
     </section>}
-    {panel==='audio'&&!supported&&<section className="app-card">请在设备输入中选择实体 DualSense 或 Edge 并开始观察。</section>}
-    {panel==='audio'&&supported&&<section className="app-card">
-      <h2>手柄音频</h2><p>只调整 Windows 中匹配该手柄的音频设备。更改会保留，部分连接方式不提供音频。</p>
-      <AudioEndpoint key={device.id+'mic'} deviceId={device.id} mic/>
-      <AudioEndpoint key={device.id+'speaker'} deviceId={device.id} mic={false}/>
+    {panel==='audio'&&editor?.canObserve&&!status?.emitting&&status?.state!=='observing'&&
+      <div className={s.body}><div><button className="primary-btn" type="button" disabled={busy} onClick={editor.onObserve}>开启观察</button></div></div>}
+    {panel==='audio'&&supported&&(status?.state==='running'||status?.state==='observing')&&<section className={s.body+' '+settingStyles.editorGrid} key={device.id}>
+      <ControllerOutput deviceId={device.id} bt={status?.power?.connection==='bluetooth'?status:undefined}/>
+      {status?.power?.connection!=='bluetooth'&&<div className={s.audioBlock}>
+        <div className={s.heading}><h3>Windows 音频设备</h3>
+          <button type="button" className="ghost-btn" onClick={()=>show('lights')}>麦克风指示灯设置</button>
+        </div>
+        <p>只调整此手柄对应的 Windows 音频设备，不切换系统默认设备。</p>
+        <div className={s.channels}>
+          <AudioEndpoint deviceId={device.id} mic={false}/>
+          <AudioEndpoint deviceId={device.id} mic/>
+        </div>
+      </div>}
     </section>}
-    {panel!=='lights'&&panel!=='audio'&&!editor&&<section className="app-card">请先选择配置</section>}
-    {panel==='triggers'&&editor&&<section className="app-card">
-      <h2>{t('自适应扳机')} · <span translate="no">{profile}</span></h2>
-      <p>以下选项与当前游戏配置共用，修改后请保存或应用配置。</p>
+    {panel!=='lights'&&panel!=='audio'&&!editor&&<section className={s.body}>请先选择配置</section>}
+    {panel==='triggers'&&editor&&<section className={s.body}>
       <CenterTriggers key={editor.profileId} editor={{...editor,device:supported?device:undefined}} travel={triggers}/>
     </section>}
-    {panel==='touch'&&touch&&<section className="app-card">
-      <h2>{t('触控设置')} · <span translate="no">{profile}</span></h2>
-      <p>以下选项与当前游戏配置共用，修改后请保存或应用配置。</p>
+    {panel==='touch'&&touch&&<section className={s.body}>
       {touch}
     </section>}
-    {panel==='feedback'&&children&&<section className="app-card">
-      <div className={s.heading}><h2>{t('游戏反馈')} · <span translate="no">{profile}</span></h2>
-        <button type="button" className="secondary-btn" onClick={()=>show('triggers')}>调整自适应扳机</button>
-      </div>
-      <p>以下选项与当前游戏配置共用，修改后请保存或应用配置。</p>
+    {panel==='feedback'&&children&&<section className={s.body}>
       {children}
     </section>}
   </div>;

@@ -21,6 +21,8 @@ const {
   ioBezierToGyroGainBezier,
   gyroGainBezierToIoBezier,
   isGainAccelBezier,
+  gyroEditorMode,
+  gyroAccelerationToIo,
   extractStickIoCurve,
 } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 
@@ -34,6 +36,32 @@ test('isGainAccelBezier distinguishes 1x-plateau acceleration curves from unifie
     [86.7, 1.2], [133.3, 1.4], [180, 1.6],
   ];
   assert.equal(isGainAccelBezier(plateauAccel), true);
+});
+
+test('issue #4: lowering the last free anchor never changes editor coordinates', () => {
+  for (const gain of [3.2348, 3.05, 3, 2.7, 1]) {
+    const points = [[0,.5],[1,1],[4,1],[7,1],[35,1],[49,gain],[70,gain]];
+    for (const editor_mode of [undefined,'accel']) {
+      const data = {curve:'bezier', editor_mode, full_dps:70, fast_multiplier:gain, bezier_points:points};
+      const restored = JSON.parse(JSON.stringify(data));
+      assert.equal(gyroEditorMode(restored), 'accel');
+      assert.equal(gyroAccelerationToIo(restored).preset,'legacy');
+      assert.deepEqual(restored.bezier_points,points);
+    }
+  }
+});
+
+test('undo and switching profiles use the stored mode even with identical gain points', () => {
+  const data = {curve:'bezier',full_dps:180,fast_multiplier:2.7,
+    bezier_points:[[0,1],[60,1],[120,2.7],[180,2.7]]};
+  assert.equal(gyroEditorMode({...data,full_dps:300}), 'accel');
+  for(const editor_mode of ['accel','shape','accel']) {
+    const restored = {...data,editor_mode};
+    assert.equal(gyroEditorMode(restored),editor_mode);
+    assert.equal(gyroAccelerationToIo(restored).preset==='legacy',editor_mode==='accel');
+  }
+  const shape = {...data, editor_mode:'shape',bezier_points:[[0,4],[60,3],[120,2],[180,2.7]]};
+  assert.equal(gyroEditorMode(shape),'shape');
 });
 
 test('parameterized preset strength round-trips losslessly through gyro gain Bezier', () => {

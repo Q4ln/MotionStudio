@@ -494,9 +494,19 @@ pub enum GyroActivationMode {
     Toggle,
 }
 
+/// Editor coordinates only. The runtime always samples the same gain points.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CurveEditorMode {
+    Shape,
+    Accel,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GyroAcceleration {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_mode: Option<CurveEditorMode>,
     pub fast_multiplier: f32,
     pub start_dps: f32,
     pub full_dps: f32,
@@ -516,6 +526,7 @@ impl Default for GyroAcceleration {
     fn default() -> Self {
         let jsm = flexinput_engine::eval::jsm_motion_curves::Settings::default();
         Self {
+            editor_mode: None,
             fast_multiplier: 1.0,
             start_dps: 40.0,
             full_dps: 180.0,

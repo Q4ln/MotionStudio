@@ -34,9 +34,9 @@
     "notes": "支持 Rhai 脚本编辑、模拟预览、滤波器库和 AI 开发提示词。"
   },
   "dualsense": {
-    "version": "1.0.0",
+    "version": "1.0.1",
     "api": 1,
-    "minHost": "0.25.0",
+    "minHost": "0.26.0",
     "maxHost": "1.0.0",
     "entry": "src/studio/DualSenseCenter.tsx",
     "global": "MSDualSense",
@@ -44,7 +44,7 @@
     "notes": "为 DualSense 和 DualSense Edge 设置灯光、玩家指示灯、手柄音频和游戏反馈。"
   },
   "overlay": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "api": 1,
     "minHost": "0.20.7",
     "maxHost": "1.0.0",

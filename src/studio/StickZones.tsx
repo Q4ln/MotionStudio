@@ -80,13 +80,13 @@ export function StickZoneControls({profile,side,update,reading,onMap,deadzone,ch
     <div className={styles.stickPreview}>
       <svg viewBox="-115 -115 230 230" aria-hidden="true"
         onPointerMove={move} onLostPointerCapture={()=>{drag.current=undefined;}}>
-        <circle r="100" fill="var(--accent)" fillOpacity=".23" stroke="var(--accent)"/>
-        <circle r={outer} fill="var(--bg-1)" stroke="var(--accent)" strokeWidth="1.5"/>
-        <circle r={inner} fill="var(--zone-blue)" fillOpacity=".18" stroke="var(--zone-blue)"
+        <circle r="100" fill="var(--zone-outer)" stroke="var(--edge-outer)"/>
+        <circle r={outer} fill="var(--zone-normal)" stroke="var(--edge-outer)" strokeWidth="1.5"/>
+        <circle r={inner} fill="var(--zone-inner)" stroke="var(--edge-inner)"
           strokeDasharray={linked?'5 5':undefined} strokeWidth="1.5"/>
         <path d="M-70.71 -70.71L70.71 70.71 M70.71 -70.71L-70.71 70.71" stroke="var(--text-muted)" opacity=".55" strokeDasharray="3 3"/>
-        <circle r={dz*100} fill="var(--bg-2)" stroke="var(--text-muted)"/>
-        <path d="M-4 0H4 M0 -4V4" stroke="var(--text-muted)"/>
+        <circle r={dz*100} fill="var(--zone-center)" stroke="var(--edge-center)"/>
+        <path d="M-4 0H4 M0 -4V4" stroke="var(--center-mark)"/>
         {reading && <g pointerEvents="none">
           <line x2={x*scale} y2={y*scale} stroke="currentColor" strokeWidth="1.5"/>
           <circle cx={x*scale} cy={y*scale} r="5" fill="white" stroke="#17201d" strokeWidth="2"/>
@@ -100,10 +100,15 @@ export function StickZoneControls({profile,side,update,reading,onMap,deadzone,ch
               e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId);
             }}>
             <circle r="13" fill="transparent"/>
-            <circle r="6" stroke="var(--bg-1)" strokeWidth="2" fill={kind==='inner'?'var(--zone-blue)':'var(--accent)'}/>
+            <circle r="6" stroke="var(--bg-1)" strokeWidth="2" fill={kind==='inner'?'var(--edge-inner)':'var(--edge-outer)'}/>
           </g>)}
       </svg>
-      <div className={styles.zoneLegend}><span>中心死区</span><span>内圈</span>{!linked&&<span>普通区域</span>}<span>外圈</span></div>
+      <div className={styles.zoneLegend}>
+        {(['center','inner','normal','outer'] as const).map(zone=>
+          zone==='normal' && linked ? null :
+          <span key={zone} data-zone={zone} aria-current={reading?.region===zone}>{t(regionNames[zone])}</span>
+        )}
+      </div>
       {reading ? <strong>{percent(radius)}% · {t(regionNames[reading.region])} {direction}</strong> : <span>等待手柄输入</span>}
       {onMap&&<button type="button" className="ghost-btn" onClick={onMap}>{left?'设置左摇杆映射':'设置右摇杆映射'} ↗</button>}
     </div>

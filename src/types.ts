@@ -66,7 +66,7 @@ export type Gyro = {
   ds4_imu_filter?:ImuFilter;
   smoothing_ms:number;
   noise_threshold:number;
-  acceleration:{fast_multiplier:number;start_dps:number;full_dps:number;curve:'linear'|'natural'|'power'|'quadratic'|'sigmoid'|'jump'|'custom'|'bezier';natural_half:number;power_reference:number;power_exponent:number;sigmoid_mid:number;sigmoid_width:number;jump_width:number;points:ResponsePoint[];bezier_points?:ResponsePoint[]};
+  acceleration:{editor_mode?:'shape'|'accel';fast_multiplier:number;start_dps:number;full_dps:number;curve:'linear'|'natural'|'power'|'quadratic'|'sigmoid'|'jump'|'custom'|'bezier';natural_half:number;power_reference:number;power_exponent:number;sigmoid_mid:number;sigmoid_width:number;jump_width:number;points:ResponsePoint[];bezier_points?:ResponsePoint[]};
   motion:MotionConfig;
 };
 export type StickDirections = 'axis_threshold'|'eight_way';
@@ -151,6 +151,7 @@ export type SignalPreview = {
   rumble:[number,number,number][];
 };
 export type Status = {
+  bt_audio?:{session:number;listening:boolean;recording:boolean;muted:boolean;headset:boolean;level:number;peak:number;clip_ms:number;playing:'speaker'|'headphones'|null;error:string|null};
   light_error?:boolean;
   power?:{connection:'wired'|'wireless'|'bluetooth'|null;percent:number|null;charging:boolean;charged:boolean};
   signal_preview?:SignalPreview;

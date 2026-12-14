@@ -163,6 +163,7 @@ impl PollDriver {
 }
 
 struct Shared {
+    audio_gate: Arc<AtomicBool>,
     light_error: AtomicBool,
     power: Mutex<Option<motion_core::sdl::PowerInfo>>,
     driver: PollDriver,
@@ -188,6 +189,7 @@ impl Shared {
                 polls: VecDeque::with_capacity(MAX_POLLS),
                 ..Default::default()
             }),
+            audio_gate: Default::default(),
             light_error: AtomicBool::new(false),
             power: Mutex::default(),
             feedback: Mutex::default(),
@@ -223,6 +225,7 @@ impl Shared {
 }
 
 struct Worker {
+    drain_audio_until: Option<Instant>,
     bluetooth: bool,
     next_power: Instant,
     indicators: motion_core::controller_lights::Indicators,
@@ -237,6 +240,10 @@ struct Worker {
 impl Worker {
     fn start(&mut self, sensors: bool, gyro: bool, hz: u32) -> Result<Vec<InputEvent>> {
         self.interval = None;
+        ensure!(!self.shared.audio_gate.load(Ordering::Acquire), "Bluetooth microphone did not stop. Reconnect the controller.");
+        if let Some(until) = self.drain_audio_until.take() {
+            std::thread::sleep(until.saturating_duration_since(Instant::now()));
+        }
         let result = self.sdl.set_sensors(sensors, gyro);
         if !self.sdl.is_connected() {
             self.shared.disconnect();
@@ -302,10 +309,20 @@ impl Worker {
             self.shared.disconnect();
             return Ok(());
         }
+        // SDL 3.4 treats both 0x31 subtypes as pad state. During explicit mic
+        // observation discard the entire mixed batch, including in-flight tail.
+        if self.shared.audio_gate.load(Ordering::Acquire) {
+            self.drain_audio_until = Some(Instant::now() + Duration::from_millis(60));
+        }
+        let isolated = self.drain_audio_until.is_some_and(|until| Instant::now() < until);
+        if isolated {
+            events.clear();
+            excess = 0;
+        }
         // Never recover from the poll that stalled. The next poll, including
         // its snapshot, must itself be fresh. No SDL call holds a queue lock.
         let timely = || Sdl::now_ns().saturating_sub(watermark) <= MAX_EVENT_AGE_NS;
-        let baseline = (fresh_baseline && excess == 0 && timely())
+        let baseline = (!isolated && fresh_baseline && excess == 0 && timely())
             .then(|| self.sdl.snapshot())
             .filter(|_| timely());
         let native = if let Some(seed) = &baseline {
@@ -467,6 +484,7 @@ impl Capture {
                     }
                 };
                 let mut worker = Worker {
+                    drain_audio_until: None,
                     bluetooth: false,
                     next_power: Instant::now(),
                     indicators: Default::default(),
@@ -555,6 +573,7 @@ impl Capture {
         self.call(|worker| worker.sdl.devices())
     }
 
+    pub fn audio_gate(&self) -> Arc<AtomicBool> { self.shared.audio_gate.clone() }
     pub fn power(&self) -> Option<motion_core::sdl::PowerInfo> {
         self.shared.power.lock().ok()?.clone()
     }
@@ -565,6 +584,8 @@ impl Capture {
             worker.shared.light_error.store(false, Ordering::Release);
             worker.shared.feedback.lock().unwrap().indicators = None;
             worker.bluetooth = Sdl::is_bluetooth(&device.path);
+            worker.shared.audio_gate.store(false, Ordering::Release);
+            worker.drain_audio_until = None;
             worker.next_power = Instant::now();
             *worker.shared.power.lock().unwrap() = None;
             worker.xinput = super::native_xinput::XInput::select(&device);
@@ -599,6 +620,10 @@ impl Capture {
             worker.feedback()?;
             worker.sdl.haptic_factory(&device)
         })
+    }
+
+    pub fn set_controller_audio(&self, report: [u8; 47]) -> Result<()> {
+        self.call(move |worker| worker.sdl.send_dualsense_effect(&report))
     }
 
     pub fn light_error(&self) -> bool {

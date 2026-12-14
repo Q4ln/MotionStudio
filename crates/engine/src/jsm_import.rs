@@ -209,7 +209,7 @@ fn outputs(value: &str) -> Result<String> {
             bail!("切换、瞬按、轻按、长按、释放或连发修饰符暂不能迁移");
         }
         let Some(value) = atom(token) else {
-            bail!("输出 {token} 暂不支持（F12 保留为紧急停止）");
+            bail!("输出 {token} 暂不支持");
         };
         if !values.contains(&value) {
             values.push(value);

@@ -160,12 +160,13 @@ impl Shortcut {
     pub fn virtual_key(&self) -> Option<u16> {
         match self.key.as_str() {
             "WIN" | "RWIN" | "NUMPADENTER" => None,
+            "F12" => Some(0x7b), // Shortcut input only. Settings reject collisions with the stop key.
             name => crate::keyboard::key(name).map(|key| key.vk),
         }
     }
     pub fn validate(&self) -> Result<()> {
         if self.virtual_key().is_none() {
-            bail!("此按键不可用作快捷键。F12 用于紧急停止，Windows 键由系统处理。");
+            bail!("此按键不可用作快捷键。Windows 键由系统处理。");
         }
         if self.ctrl && !self.alt && matches!(self.key.as_str(), "S" | "K" | "ENTER") {
             bail!("Ctrl+S、Ctrl+K 和 Ctrl+Enter（含 Shift）已用于保存、搜索和应用配置，请选择其他组合");
@@ -247,6 +248,7 @@ mod tests {
             "F1",
             "F9",
             "F10",
+            "F12",
             "F24",
             "A",
             "9",
@@ -266,7 +268,6 @@ mod tests {
             assert!(s.validate().is_ok(), "{key}");
         }
         for key in [
-            "F12",
             "F0",
             "F25",
             "F09",

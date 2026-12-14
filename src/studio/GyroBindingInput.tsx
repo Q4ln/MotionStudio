@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {StudioIcon} from './StudioIcon';
 import {useContext,type ReactNode} from 'react';
 import {t} from '../i18n';
@@ -51,12 +52,12 @@ export function GyroBindingInput({field, value, blocked, split, locked, passTouc
     <div className={styles.gyroBinding}>
       <div className={styles.bindingHeader}>
         <SettingLabel label={label}/>
-        {parts.length > 1 && <div className={styles.activationModes} role="group" aria-label={t(label) + ' · ' + t('多键触发方式')}>
-          <button type="button" className="secondary-btn" aria-pressed={!all} disabled={locked}
+        {parts.length > 1 && <SegmentedControl value={all} aria-label={t(label) + ' · ' + t('多键触发方式')}>
+          <button type="button" aria-pressed={!all} disabled={locked}
             onClick={() => onChange(parts.join('|'))}>任意按下</button>
-          <button type="button" className="secondary-btn" aria-pressed={all} disabled={locked || incompatible}
+          <button type="button" aria-pressed={all} disabled={locked || incompatible}
             onClick={() => onChange(parts.join('+'))}>同时按下</button>
-        </div>}
+        </SegmentedControl>}
       </div>
       <div className={styles.bindingControls}>
         {parts.length < 4 ? <PadInputPicker wrapPicker={bindingBox} recordIcon={<StudioIcon name="listen" size={15}/>} label={addLabel} placeholder={addLabel} recordText="监听添加"

@@ -50,7 +50,9 @@ pub fn provision_center(root: &Path) -> Result<()> {
     if plugin.file().with_extension("removed").try_exists()? { return Ok(()); }
     if plugin.file().try_exists()? {
         if let Ok(current) = plugin.installed() {
-            if current.signed || current.meta == *BUNDLED.get("dualsense").context(INVALID)? {
+            let bundled = BUNDLED.get("dualsense").context(INVALID)?;
+            // Upgrade older signed copies too, preserving enablement and pinning.
+            if current.meta == *bundled || (current.signed && current.meta.version >= bundled.version) {
                 return Ok(());
             }
         }
@@ -287,6 +289,36 @@ fn apply(
         })
         .collect()
 }
+#[tauri::command]
+pub async fn dualsense_bt_audio(
+    state: State<'_, AppState>, window: tauri::WebviewWindow, device_id: u32,
+    session: u64, action: motion_core::haptics::bt_audio::Action,
+) -> std::result::Result<(), String> {
+    if window.label() != "main" { return Err("Main window required".into()); }
+    let state = state.inner().clone();
+    crate::background(move || {
+        if !matches!(action, motion_core::haptics::bt_audio::Action::End)
+            && !state.dualsense_plugin.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("Plugin disabled".into());
+        }
+        state.client.request(motion_core::protocol::Command::BluetoothAudio { device_id, session, action })
+    }).await
+}
+
+#[tauri::command]
+pub async fn dualsense_output(
+    state: State<'_, AppState>, window: tauri::WebviewWindow, device_id: u32,
+    output: motion_core::dualsense_relay::AudioOutput, volume: u8,
+) -> std::result::Result<(), String> {
+    if window.label() != "main" { return Err("Main window required".into()); }
+    let state = state.inner().clone();
+    crate::background(move || {
+        let _lock = state.operations.lock().map_err(crate::text)?;
+        if !enabled(&state.store.root, "dualsense") { return Err("Plugin disabled".into()); }
+        state.client.request(motion_core::protocol::Command::SetControllerAudio { device_id, output, volume })
+    }).await
+}
+
 #[tauri::command]
 pub async fn dualsense_audio(
     state: State<'_, AppState>, window: tauri::WebviewWindow, device_id: u32,

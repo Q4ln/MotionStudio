@@ -190,10 +190,10 @@ struct TriggerPreview {
     revision: u64,
     triggers: [motion_core::adaptive::Trigger; 2],
     deadline: Instant,
-    expires: Instant,
 }
 
 pub struct Runtime {
+    bt_audio: Option<motion_core::haptics::bt_audio::TestSession>,
     trigger_preview: Option<TriggerPreview>,
     dll: PathBuf,
     sdl: Option<Capture>,
@@ -310,6 +310,7 @@ impl Runtime {
             status.power = self.sdl.as_ref().and_then(Capture::power);
             status.light_error = self.sdl.as_ref().is_some_and(Capture::light_error);
         }
+        status.bt_audio = self.bt_audio.as_ref().and_then(|s| s.meter());
         status.training = self.training.as_ref().map(|s| s.view.clone());
         status.stats.recovery = Some(self.health.clone());
         if !status.emitting && status.stats.output.hid_ack.is_none() {
@@ -415,6 +416,7 @@ impl Runtime {
             last_game_levels: Default::default(),
             cue_until: None, cue_level: 0., relay_game_grip: [0;4],
             grip_rumble: None,
+            bt_audio: None,
             trigger_preview: None,
             adaptive: Default::default(),
             stop_on_disconnect: false,
@@ -607,7 +609,7 @@ impl Runtime {
             && self.status.device.as_ref().is_some_and(motion_core::dualsense_relay::supports_triggers)
             && self.engine.as_ref().is_some_and(|engine| !engine.is_measuring())
             && if begin { !self.output_paused() } else { owner && self.trigger_preview.as_ref()
-                .is_some_and(|p| now < p.deadline && now < p.expires) },
+                .is_some_and(|p| now < p.deadline) },
             "请连接 DualSense 并回到基础层后重新预览。");
         let triggers = draft.resolve()?;
         if begin {
@@ -623,9 +625,9 @@ impl Runtime {
                 }
             }
         }
-        let expires = self.trigger_preview.as_ref().map_or(now + Duration::from_secs(30), |p| p.expires);
+        // A live preview is renewed by the editor. Only a missed heartbeat expires it.
         self.trigger_preview = Some(TriggerPreview {
-            session, revision, triggers, expires, deadline: now + Duration::from_millis(1500),
+            session, revision, triggers, deadline: now + Duration::from_millis(1500),
         });
         Ok(())
     }
@@ -657,7 +659,7 @@ impl Runtime {
     }
     fn update_feedback(&mut self) {
         let now = Instant::now();
-        if self.trigger_preview.as_ref().is_some_and(|p| now >= p.deadline || now >= p.expires
+        if self.trigger_preview.as_ref().is_some_and(|p| now >= p.deadline
             || p.revision != self.status.revision || self.status.ui_navigation) {
             self.end_trigger_preview();
         }
@@ -837,6 +839,7 @@ impl Runtime {
         self.close_output_impl(false)
     }
     fn close_output_impl(&mut self, disconnected: bool) -> Result<()> {
+        self.bt_audio.take();
         self.io_clock.set_enabled(false);
         self.last_output_flush = None;
         if let Some(output) = &self.output {
@@ -899,6 +902,7 @@ impl Runtime {
             .filter(|_| self.sdl.as_ref().is_some_and(Capture::is_connected))
     }
     fn close_input(&mut self) {
+        self.bt_audio.take();
         self.training = None;
         self.input_watermark = None;
         self.deferred_event = None;
@@ -1287,7 +1291,7 @@ impl Runtime {
         self.status.output_backend = config.emit.then_some(OutputBackend::HidMaestro);
         self.status.state = if config.emit { "running" } else { "observing" }.into();
         self.status.message = if config.emit {
-            "映射运行中 · F12 随时停止"
+            "映射运行中"
         } else {
             "正在观察输入，不发送键鼠或手柄信号"
         }
@@ -1688,7 +1692,7 @@ impl Runtime {
                 }
             }
             Control::Request(request) => {
-                let watching = matches!(request.command, Command::WatchSignals | Command::WatchOutput | Command::TriggerPreview { .. }
+                let watching = matches!(request.command, Command::WatchSignals | Command::WatchOutput | Command::BluetoothAudio { .. } | Command::TriggerPreview { .. }
                     | Command::StartStickPrecision { .. } | Command::EndStickPrecision { .. });
                 let shutdown = matches!(request.command, Command::Shutdown);
                 let shortcut_update = matches!(&request.command, Command::SetPadShortcuts { .. } | Command::SetUiBindings { .. });
@@ -1716,6 +1720,10 @@ impl Runtime {
                         | Command::SetSensorCalibration { .. } | Command::BeginMeasure { .. }
                         | Command::TrialTurn { .. } | Command::EndMeasure { .. } | Command::ResetPose
                     );
+                    if self.bt_audio.is_some() && (changes_input || matches!(request.command,
+                        Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
+                        | Command::Train { .. } | Command::HapticProbe { .. } | Command::TriggerPreview { .. }
+                    )) { self.bt_audio.take(); }
                     if self.trigger_preview.is_some() && (changes_input || matches!(request.command,
                         Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
                         | Command::Train { .. } | Command::Apply { .. } | Command::ApplyCursor { .. }
@@ -1822,6 +1830,48 @@ impl Runtime {
                         Command::SetStopOnDisconnect { enabled } => {
                             self.stop_on_disconnect = enabled;
                             Ok(())
+                        }
+                        Command::BluetoothAudio { device_id, session, action } => {
+                            use motion_core::haptics::bt_audio::{Action, TestSession};
+                            let owner = self.bt_audio.as_ref().is_some_and(|s| s.id == session && s.device == device_id);
+                            if matches!(action, Action::End) {
+                                if owner { self.bt_audio.take(); }
+                                return Ok(());
+                            }
+                            let capture = self.sdl.as_ref().context("Controller disconnected")?;
+                            let device = self.connected_input().filter(|d| d.id == device_id).context("Controller changed")?;
+                            anyhow::ensure!(session != 0 && matches!(self.status.state.as_str(), "running" | "observing")
+                                && !self.status.ui_navigation && !self.status.binding_capture
+                                && self.grip_playback.is_none() && self.trigger_preview.is_none()
+                                && self.haptics.is_none() && !self.sony_relay.as_ref().is_some_and(|r|r.bluetooth_audio.is_some()),
+                                "Stop other controller feedback before testing audio");
+                            if matches!(action,Action::Record{..}|Action::Monitor{..}) {
+                                anyhow::ensure!(self.status.state == "observing" && !self.status.emitting,
+                                    "Observe without mapping before microphone capture");
+                            }
+                            // A heartbeat racing a failed worker should report the original cause.
+                            if owner && matches!(action, Action::Ping) {
+                                if let Some(error) = self.bt_audio.as_ref().and_then(|s|s.meter()).and_then(|m|m.error) {
+                                    bail!("{error}");
+                                }
+                            }
+                            if !owner || self.bt_audio.as_ref().is_some_and(|s|s.finished()) {
+                                anyhow::ensure!(matches!(action,Action::Monitor{..}|Action::Record{..}|Action::Play{clip:false,..}),"Audio session expired");
+                                let gate = capture.audio_gate();
+                                let device = device.clone();
+                                self.bt_audio.take();
+                                self.bt_audio = Some(TestSession::open(session,&device,gate)?);
+                            }
+                            self.bt_audio.as_ref().unwrap().request(action)
+                        }
+                        Command::SetControllerAudio { device_id, output, volume } => {
+                            let capture = self.sdl.as_ref().context("Controller disconnected")?;
+                            anyhow::ensure!(matches!(self.status.state.as_str(), "running" | "observing")
+                                && capture.is_connected() && self.status.device.as_ref().is_some_and(|device|
+                                    device.id == device_id && device.origin == motion_core::sdl::InputOrigin::Physical
+                                    && motion_core::dualsense_relay::supports_triggers(device)),
+                                "Select a physical DualSense");
+                            capture.set_controller_audio(output.report(volume)?)
                         }
                         Command::SetControllerLights { lights } => {
                             anyhow::ensure!(lights.valid(), "Invalid controller lights");
@@ -4941,7 +4991,12 @@ mod tests {
         assert_eq!(r.engine.as_ref().unwrap().profile.feedback.right_trigger.mode,Mode::Game);
         r.preview_triggers(rev,2,false,None).unwrap();
         assert!(r.output_paused());
+        let almost_expired=Instant::now()+Duration::from_millis(200);
+        r.trigger_preview.as_mut().unwrap().deadline=almost_expired;
+        r.preview_triggers(rev,1,false,Some(draft.clone())).unwrap();
+        assert!(r.trigger_preview.as_ref().unwrap().deadline>almost_expired);
         r.trigger_preview.as_mut().unwrap().deadline=Instant::now();
+        assert!(r.preview_triggers(rev,1,false,Some(draft.clone())).is_err());
         r.update_feedback();
         assert!(!r.output_paused());
         assert_eq!(take(&r)[0].report[10],5);

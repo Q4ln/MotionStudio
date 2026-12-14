@@ -65,7 +65,9 @@ test('worker handles discovery, pinned reconnect, valid/invalid reload, switch a
   const write=(name,target)=>writeFileSync(file,'schema_version = 1\nname = "'+name+'"\nvirtual_gamepad = '+target+'\n');
   write('Initial','true');
   const app=host();t.after(async()=>{await app.close();rmSync(directory,{recursive:true,force:true})});
-  assert.equal((await app.wait(e=>e.type==='hello')).protocol,50);
+  assert.equal((await app.wait(e=>e.type==='hello')).protocol,51);
+  assert.equal((await app.request('set_controller_audio',{device_id:42,output:'headphones',volume:15})).ok,false,
+    'output selection requires a connected physical DualSense');
   const train={token:123,revision:0,profile:{...profile('Preview'),gyro:{enabled:true}}};
   assert.equal((await app.request('train',train)).ok,false,'preview requires an observing session');
   assert.equal((await app.request('train',{...train,profile:null})).ok,true,'preview cleanup is idempotent');
@@ -122,6 +124,19 @@ test('advanced motion commands reject invalid or unavailable calibration and kee
   assert.equal((await app.request('set_sensor_calibration',{calibration:{mounting:[2,0,0,0,1,0,0,0,1]}})).ok,false);
   assert.equal((await app.request('reset_pose')).ok,true);
   assert.equal((await app.request('scan')).ok,true);
+  assert.equal((await app.request('shutdown')).ok,true);
+  assert.equal(await app.close(),0);
+});
+
+test('direct Bluetooth audio cannot open an unselected device or resume an expired recording',async t=>{
+  const app=host();t.after(()=>app.close());await app.wait(e=>e.type==='hello');
+  const audio=action=>app.request('bluetooth_audio',{device_id:77,session:5,action});
+  for(const action of [{kind:'monitor',gain:100},{kind:'record',gain:100},
+      {kind:'play',clip:false,output:'headphones',volume:5},{kind:'play',clip:true,output:'speaker',volume:5},
+      {kind:'ping'}]){
+    assert.equal((await audio(action)).ok,false);
+  }
+  assert.equal((await audio({kind:'end'})).ok,true);
   assert.equal((await app.request('shutdown')).ok,true);
   assert.equal(await app.close(),0);
 });

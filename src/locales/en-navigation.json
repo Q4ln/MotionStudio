@@ -1,4 +1,5 @@
 {
+  "手柄组合键 键盘快捷键 窗口操作": "Controller shortcuts keyboard hotkeys window actions",
   "引擎未就绪": "Engine offline",
   "无法读取": "Unavailable",
   "已连接": "Connected",
@@ -87,6 +88,9 @@
   "输出已启用": "Output enabled",
   "输出已暂停": "Output paused",
   "快速开始": "Quick start",
+  "当前生效：": "Active: ",
+  "动作层": "Action layers",
+  "查看输入": "View input",
   "实时输入": "Live input",
   "查看全部输入": "View all inputs",
   "按下手柄按键或转动摇杆，预览会实时响应。": "Press controller buttons or move a stick to update the preview.",

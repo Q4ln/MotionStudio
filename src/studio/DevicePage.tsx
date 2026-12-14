@@ -1,7 +1,10 @@
-import {GuideLink} from './GuideLink';
-import {PerformancePanel} from './PerformancePanel';
+import {ControllerInfo} from './ControllerInfo';
+import {SegmentedControl} from './SegmentedControl';
+import {t} from '../i18n';
+import type {Metric} from './performance';
+import {PerformancePanel,PerformanceSummary,usePerformance} from './PerformancePanel';
 import {CopyAI,diagnosis} from './AIHelp';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useDeviceStatus } from './use-device-status';
 import { controllerConnectionHint,isInputDevice } from '../controller-discovery';
 import { buttonNames, labels, type Device, type Snapshot, type Status } from '../types';
@@ -10,7 +13,10 @@ import { StudioIcon } from './StudioIcon';
 import styles from './DevicePage.module.css';
 import motionStyles from './MotionControls.module.css';
 
-export default function DevicePage({ snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings, labEnabled, onLab }: {
+export default function DevicePage({ onExport, close, center, snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings, labEnabled, onLab }: {
+  onExport: () => void;
+  close: ReactNode;
+  center?: () => void;
   snapshot: Snapshot | null;
   devicePath: string;
   device?: Device | null;
@@ -30,16 +36,6 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
   onLab: () => void;
 }) {
   const { latest, status, restartCount, mapping, stopLabel } = useDeviceStatus(snapshot, device);
-  const calibrationDetails = useRef<HTMLDetailsElement>(null);
-  const hasCalibration = !!calibration;
-  useEffect(() => {
-    const details = calibrationDetails.current;
-    if (!revealCalibration || !details) return;
-    details.open = true;
-    const frame = requestAnimationFrame(() => details.scrollIntoView({ block: 'start' }));
-    return () => cancelAnimationFrame(frame);
-  }, [revealCalibration, hasCalibration]);
-
   const devices = snapshot?.devices ?? [];
   const pressed = buttonNames.filter((_, index) => status?.buttons[index]);
   const extended = buttonNames.slice(15).filter(button => device?.buttons.includes(button));
@@ -48,150 +44,203 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
   const physical = devices.filter(entry => isInputDevice(entry) && entry.gamepad);
   const inaccessible = physical.filter(entry => entry.open_error);
 
+  type View = 'live' | 'calibration' | 'diagnostics';
+  const [selected,setView] = useState<View>(revealCalibration ? 'calibration' : 'live');
+  const view = selected==='calibration' && !calibration ? 'live' : selected;
+  useEffect(()=>{
+    if(revealCalibration) setView('calibration');
+  },[revealCalibration]);
+  const data=usePerformance(snapshot?.engine_ready?status:undefined,restartCount,snapshot?.policy_error);
+  const [metric,selectMetric]=useState<Metric>('input');
+  function inspect(key?:Metric){
+    if(key)selectMetric(key);
+    setView('diagnostics');
+  }
+  const workspace=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const area=workspace.current;
+    if (!area) return;
+    area.scrollTop=0;
+    // On small windows the whole overlay scrolls, including the device list.
+    if(area.parentElement)area.parentElement.scrollTop=0;
+  },[view,devicePath]);
+  const choices=physical.filter(entry=>entry.path);
+  const missing=devicePath && !choices.some(entry=>entry.path===devicePath);
+
   return <div className={styles.page}>
-    <section className={styles.connection} aria-label="连接状态">
-      <div className="studio-device-controls">
-        <label className="studio-field">映射使用的手柄
-          <select value={devicePath} disabled={!canSelect} onChange={event => onSelect(event.target.value)}>
-            <option value="" disabled={active || latest?.ui_navigation}>选择手柄接口</option>
-            {devicePath && !devices.some(entry => entry.path === devicePath) &&
-              <option value={devicePath}>上次选择的接口 · 等待连接</option>}
-            {physical.filter(entry => entry.path).map(entry => (
-              <option key={entry.id} value={entry.path} disabled={entry.origin === 'virtual' || !!entry.open_error}>
-                {entry.name} · {entry.origin === 'virtual' ? '虚拟手柄' : entry.gyro ? '体感可用' : '无体感'} · {entry.buttons.length} 键 · 设备 #{entry.id}
-              </option>
-            ))}
-          </select>
-        </label>
+    <aside className={styles.connection} aria-label="连接状态">
+      <div className={styles.deviceList} role="group" aria-label="映射使用的手柄">
+        {choices.map(entry=>{
+          const current=entry.path===devicePath;
+          return <button key={entry.id} type="button" aria-pressed={current}
+            disabled={!canSelect || !!entry.open_error} onClick={()=>onSelect(entry.path)}>
+            <StudioIcon name="controllerStatus" size={20}/>
+            <span>
+              <strong translate="no">{entry.name}</strong>
+              <small>{entry.gyro?'体感可用':'无体感'} · {entry.buttons.length} 键 · 设备 #{entry.id}</small>
+              {current && status?.device && <ControllerInfo status={status}/>}
+            </span>
+            {current && <StudioIcon name="check" size={16}/>}
+          </button>;
+        })}
+        {missing && <p className={styles.connectionHint}>{device?.name ?? '上次选择的接口 · 等待连接'}</p>}
+        {!choices.length && <p className={styles.connectionHint}>等待设备连接。</p>}
+      </div>
+      <div className={styles.connectionActions}>
+          <button type="button" className="secondary-btn" disabled={!canScan} title={active && !canScan ? '停止后可重新检测' : undefined} onClick={onScan}>
+            <StudioIcon name="refresh" size={16} />重新检测
+          </button>
+        {devicePath && !active && !latest?.ui_navigation && <button type="button" className="ghost-btn"
+          disabled={!canSelect} onClick={()=>onSelect('')}>取消选择</button>}
+      </div>
+      <button type="button" className={styles.labLink} onClick={onLab}>
+        <StudioIcon name="gyro" size={18}/>{labEnabled?'进入实验室':'查看手柄实验室插件'}<StudioIcon name="arrow" size={15}/>
+      </button>
+    </aside>
+    <div ref={workspace} className={styles.workspace}>
+      <div className={styles.toolbar}>
+        <SegmentedControl value={view} aria-label="设备输入">
+          <button type="button" aria-pressed={view==='live'} onClick={()=>setView('live')}>实时输入</button>
+          {calibration && <button type="button" aria-pressed={view==='calibration'} onClick={()=>setView('calibration')}>设备校准</button>}
+          <button type="button" aria-pressed={view==='diagnostics'} onClick={()=>setView('diagnostics')}>输入诊断</button>
+        </SegmentedControl>
         <div className={styles.connectionActions}>
-          <GuideLink topic="connect" label="连接教程"/>
+          {center && <button type="button" className="secondary-btn" onClick={center}>DualSense 控制中心</button>}
           {active
             ? <button type="button" className={mapping ? 'danger-btn' : 'secondary-btn'} disabled={busy} onClick={onStop}>
               <StudioIcon name="stop" size={16} />{stopLabel}
             </button>
             : <button type="button" className="primary-btn" disabled={!canObserve || busy} onClick={onObserve}>开始观察输入</button>}
-          <button type="button" className="secondary-btn" disabled={!canScan} title={active && !canScan ? '停止后可重新检测' : undefined} onClick={onScan}>
-            <StudioIcon name="refresh" size={16} />重新检测
-          </button>
+          {close}
         </div>
       </div>
-      {!physical.length && !status?.device && <p className={styles.connectionHint}>{controllerConnectionHint(devices)}</p>}
-      {device && !physical.some(entry=>entry.path===device.path) && <p className={styles.connectionHint}>
-        <span translate="no">{device.name}</span> · {device.gyro ? '体感可用' : '无体感'}
-      </p>}
       {inaccessible.map(entry => <p className={styles.connectionError} role="alert" key={entry.id}>
         <strong translate="no">{entry.name}</strong> · {entry.open_error}
       </p>)}
       {!!inaccessible.length && <button type="button" className="secondary-btn" onClick={onSettings}>检查驱动与读取权限</button>}
       {(latest?.state === 'faulted' || latest?.state === 'waiting') && latest.message &&
         <p className={latest.state === 'faulted' ? styles.connectionError : styles.connectionHint} role={latest.state === 'faulted' ? 'alert' : 'status'}>{latest.message}</p>}
-    </section>
-    {snapshot?.engine_ready && status?.device && <PerformancePanel key={[devicePath,restartCount,status.revision,status.reconnects].join(':')}
-      status={status} logs={snapshot.logs} policyError={snapshot.policy_error} settings={onSettings}/>}
-    {device && <DeviceMonitor key={device.path + ':' + restartCount} device={device} status={status} />}
-    <div className={styles.deviceHeader}>
-      <span className="studio-muted">手柄体检 · 摇杆精度 · 陀螺仪采样 · 震动反馈</span>
-      <button type="button" className="secondary-btn" onClick={onLab}>
-        {labEnabled?'进入实验室':'查看手柄实验室插件'}<StudioIcon name="arrow" size={14}/>
-      </button>
-    </div>
-    {calibration && <details className={styles.details} ref={calibrationDetails}>
-      <summary className={styles.foldHeading}><strong>设备校准</strong><span>静止校准 · 六面校准 · 设备方向与噪声</span></summary>
-      {calibration}
-    </details>}
-    <details className={styles.details}>
-      <summary className={styles.foldHeading}><strong>输入诊断</strong><span>原始和处理后输入 · 设备接口</span></summary>
-      {device && <div className={styles.diagnostics}>
-        <div className={styles.deviceMeta}>
-          <strong translate="no">{device.name}</strong>
-          <span>设备 #{device.id}</span><span>VID {device.vendor.toString(16)} / PID {device.product.toString(16)}</span>
-        </div>
-        {extended.length > 0 && <div className={styles.buttonList}>
-          <strong>扩展按键</strong>
-          {extended.map(button => <span key={button} className={styles.buttonChip}
-            data-pressed={pressed.includes(button)}>{labels[button] || button}</span>)}
-        </div>}
-        <dl className={styles.metrics}>
-          <div><dt>体感事件</dt><dd>{stats ? Math.round(stats.gyro_hz) + ' Hz' : '—'}</dd></div>
-          <div><dt>处理耗时 P99</dt><dd>{stats ? stats.process_p99_us + ' μs' : '—'}</dd></div>
-          <div><dt>事件等待 P99</dt><dd>{stats ? stats.queue_p99_us + ' μs' : '—'}</dd></div>
-          {stats?.queue_max_us != null && <div><dt>事件等待峰值</dt><dd>{stats.queue_max_us} μs</dd></div>}
-          {stats?.gyro_host_gap_max_us != null && <div><dt>陀螺仪到达间隔峰值</dt><dd>{stats.gyro_host_gap_max_us} μs</dd></div>}
-          {stats?.sdl_poll_max_us != null && <div><dt>SDL 轮询耗时峰值</dt><dd>{stats.sdl_poll_max_us} μs</dd></div>}
-          {stats?.capture && <>
-            <div><dt>摇杆输入后端</dt><dd>{stats.capture.xinput_slot == null ? 'SDL' : 'XInput #' + (stats.capture.xinput_slot + 1)}</dd></div>
-            {!!stats.capture.xinput_packets && <>
-              <div><dt>XInput 变化包数</dt><dd>{stats.capture.xinput_packets}</dd></div>
-              <div><dt>回退到 SDL 次数</dt><dd>{stats.capture.xinput_fallbacks ?? 0}</dd></div>
-              <div><dt>XInput 读取耗时峰值</dt><dd>{stats.capture.xinput_read_max_us ?? 0} μs</dd></div>
-            </>}
-            <div><dt>界面状态生成耗时峰值</dt><dd>{stats.capture.status_build_max_us ?? 0} μs</dd></div>
-            {!!stats.capture.mapping_hz && <>
-              <div><dt>映射计算频率</dt><dd>{stats.capture.mapping_hz} Hz</dd></div>
-              <div><dt>跳过的计算步数</dt><dd>{stats.capture.mapping_skipped_ticks ?? 0}</dd></div>
-              <div><dt>等待映射超时次数</dt><dd>{stats.capture.output_wait_misses ?? 0}</dd></div>
-              <div><dt>映射到输出等待峰值</dt><dd>{stats.capture.output_handoff_max_us ?? 0} μs</dd></div>
-              <div><dt>长间隔中与界面状态生成重叠</dt><dd>{stats.capture.long_intervals_with_status ?? 0} / {stats.output_long_intervals ?? 0}</dd></div>
-              <div><dt>长间隔中包含输出快照</dt><dd>{stats.capture.long_intervals_with_writer_snapshot ?? 0} / {stats.output_long_intervals ?? 0}</dd></div>
-              <div><dt>输出快照耗时峰值</dt><dd>{stats.capture.writer_snapshot_max_us ?? 0} μs</dd></div>
-            </>}
-            <div><dt>采集到映射等待峰值</dt><dd>{stats.capture.handoff_max_us} μs</dd></div>
-            <div><dt>待映射事件数峰值</dt><dd>{stats.capture.queue_peak_events}</dd></div>
-            <div><dt>采集超时次数</dt><dd>{stats.capture.poll_timeouts}</dd></div>
-            <div><dt>输入重新同步次数</dt><dd>{stats.capture.stale_resyncs}</dd></div>
-            <div><dt>输出停滞次数</dt><dd>{stats.capture.output_stalls ?? 0}</dd></div>
-            <div><dt>输出停滞峰值</dt><dd>{((stats.capture.output_stall_max_us ?? 0) / 1000).toFixed(1)} ms</dd></div>
-          </>}
-          {status?.output_gamepad && stats?.feedback_tick_max_us != null && <div><dt>反馈处理耗时峰值</dt><dd>{stats.feedback_tick_max_us} μs</dd></div>}
-          {stats?.input_full_batches != null && <div><dt>达到单轮事件上限次数</dt><dd>{stats.input_full_batches}</dd></div>}
-          {status?.emitting && stats?.output_intervals != null && <>
-            <div><dt>输入分批让出次数</dt><dd>{stats.input_budget_yields ?? 0}</dd></div>
-            <div><dt>输出间隔超出目标 P99</dt><dd>{stats.output_intervals ? ((stats.output_overrun_p99_us ?? 0) >= 4096 ? '≥ 4096' : stats.output_overrun_p99_us ?? 0) + ' μs' : '—'}</dd></div>
-            <div><dt>输出间隔峰值</dt><dd>{stats.output_interval_max_us ?? 0} μs</dd></div>
-            <div><dt>间隔达两倍周期 / 总次数</dt><dd>{stats.output_long_intervals ?? 0} / {stats.output_intervals}</dd></div>
-            <div><dt>输出提交耗时峰值</dt><dd>{stats.output_flush_max_us ?? 0} μs</dd></div>
-            {status.output_backend === 'hid_maestro' && stats.output && <>
-              <div><dt>键鼠写入与确认耗时峰值</dt><dd>{stats.output.wait_max_us} μs</dd></div>
-              <div><dt>键鼠排队耗时峰值</dt><dd>{stats.output.queue_max_us} μs</dd></div>
-            </>}
-          </>}
-          {status?.output_gamepad && stats?.output?.pad_submit_max_us != null && <div><dt>手柄提交耗时峰值</dt><dd>{stats.output.pad_submit_max_us} μs</dd></div>}
-          {status?.output_gamepad && stats?.output?.usb_queue && <>
-            <div><dt>USB 排队数 / 峰值</dt><dd>{stats.output.usb_queue.depth} / {stats.output.usb_queue.peak_depth}</dd></div>
-            <div><dt>USB 等待读取峰值</dt><dd>{stats.output.usb_queue.peak_wait_us} μs</dd></div>
-          </>}
-          <div><dt>过期事件 / 重连</dt><dd>{stats ? stats.stale_events + ' / ' + status?.reconnects : '—'}</dd></div>
-        </dl>
+      {data.issues.length>0 && <div className={styles.alert} role="alert">
+        {data.issues.map(message=><p key={message}>{t(message)}</p>)}
+        {view==='diagnostics'
+          ? <button type="button" className="secondary-btn" onClick={onSettings}>组件管理</button>
+          : <button type="button" className="secondary-btn" onClick={()=>inspect()}>输入诊断</button>}
       </div>}
-      {latest && <OutputHealth stats={latest.stats} />}
-      {status && processed && <details className="studio-details">
-        <summary>已应用配置的输入预览</summary>
-        <p className="studio-muted">运行配置：<strong translate="no">{status.profile_name}</strong></p>
-        <table className={motionStyles.inputTable}>
-          <thead><tr><th>输入轴</th><th>原始输入</th><th>处理后输入</th></tr></thead>
-          <tbody>{['左摇杆水平','左摇杆垂直','右摇杆水平','右摇杆垂直','左扳机','右扳机'].map((label,i)=>
-            <tr key={label}><th scope="row">{label}</th>
-              <td translate="no">{status.axes[i]?.toFixed(3)??'—'}</td><td translate="no">{processed[i]?.toFixed(3)??'—'}</td>
-            </tr>
-          )}</tbody>
-        </table>
-      </details>}
-      <h3 className={styles.diagnosticHeading}>全部设备接口与诊断信息</h3>
-      <div className={styles.deviceHeader}>
-        <CopyAI label="复制 AI 诊断提示词" prompt={()=>diagnosis('Devices',{devices,devicePath,stats,state:status?.state,message:status?.message})} logs={snapshot?.logs.join('\n')}/>
-      </div>
-      {!devices.length && <p className="studio-muted">等待设备连接。</p>}
-      {devices.map(entry => <div className="studio-data-row" key={entry.id}>
-        <strong>{entry.name}</strong>
-        <span className="studio-muted">{entry.origin === 'virtual' ? '虚拟手柄' : entry.gamepad ? '标准手柄' : '原始接口'} · {entry.gyro ? '支持体感' : '无体感'} · {entry.accelerometer ? '加速度可用' : '无加速度'}</span>
-        <code>{entry.path}</code>
-        {entry.open_error && <span className="studio-error">{entry.open_error}</span>}
-      </div>)}
-      <div className={styles.deviceHeader}>
-        <div><h3>外部工具与 HidHide</h3><p className="studio-muted">在组件页检测驱动和管理实体手柄可见性。</p></div>
-        <button type="button" className="secondary-btn" onClick={onSettings}>组件管理</button>
-      </div>
-    </details>
+      {view==='live' && (device
+        ? <DeviceMonitor key={device.path + ':' + restartCount} device={device} status={status}
+            summary={<PerformanceSummary data={data} inspect={inspect}/>}/>
+        : <div className={styles.empty}>
+            <StudioIcon name="controllerStatus" size={48}/>
+            <strong>{choices.length?'未选择手柄':'等待设备连接。'}</strong>
+            <p>{choices.length?'选择手柄接口':controllerConnectionHint(devices)}</p>
+          </div>)}
+      {calibration && <div hidden={view!=='calibration'} className={styles.calibration}>{calibration}</div>}
+      {view==='diagnostics' && <section className={styles.inspector}>
+        <PerformancePanel data={data} selected={metric} select={selectMetric}/>
+        {device && <div className={styles.diagnostics}>
+          <div className={styles.deviceMeta}>
+            <strong translate="no">{device.name}</strong>
+            <span>设备 #{device.id}</span><span>VID {device.vendor.toString(16)} / PID {device.product.toString(16)}</span>
+          </div>
+          {extended.length > 0 && <div className={styles.buttonList}>
+            <strong>扩展按键</strong>
+            {extended.map(button => <span key={button} className={styles.buttonChip}
+              data-pressed={pressed.includes(button)}>{labels[button] || button}</span>)}
+          </div>}
+          <details className={styles.advanced}>
+            <summary>输入质量</summary>
+            <dl className={styles.metrics}>
+              <div><dt>过期事件 / 重连</dt><dd>{stats ? stats.stale_events + ' / ' + status?.reconnects : '—'}</dd></div>
+              {stats?.queue_max_us != null && <div><dt>事件等待峰值</dt><dd>{stats.queue_max_us} μs</dd></div>}
+              {stats?.gyro_host_gap_max_us != null && <div><dt>陀螺仪到达间隔峰值</dt><dd>{stats.gyro_host_gap_max_us} μs</dd></div>}
+              {stats?.sdl_poll_max_us != null && <div><dt>SDL 轮询耗时峰值</dt><dd>{stats.sdl_poll_max_us} μs</dd></div>}
+              {stats?.capture && <>
+                <div><dt>摇杆输入后端</dt><dd>{stats.capture.xinput_slot == null ? 'SDL' : 'XInput #' + (stats.capture.xinput_slot + 1)}</dd></div>
+                {!!stats.capture.xinput_packets && <>
+                  <div><dt>XInput 变化包数</dt><dd>{stats.capture.xinput_packets}</dd></div>
+                  <div><dt>回退到 SDL 次数</dt><dd>{stats.capture.xinput_fallbacks ?? 0}</dd></div>
+                  <div><dt>XInput 读取耗时峰值</dt><dd>{stats.capture.xinput_read_max_us ?? 0} μs</dd></div>
+                </>}
+                <div><dt>界面状态生成耗时峰值</dt><dd>{stats.capture.status_build_max_us ?? 0} μs</dd></div>
+                {!!stats.capture.mapping_hz && <>
+                  <div><dt>映射计算频率</dt><dd>{stats.capture.mapping_hz} Hz</dd></div>
+                  <div><dt>跳过的计算步数</dt><dd>{stats.capture.mapping_skipped_ticks ?? 0}</dd></div>
+                  <div><dt>等待映射超时次数</dt><dd>{stats.capture.output_wait_misses ?? 0}</dd></div>
+                  <div><dt>映射到输出等待峰值</dt><dd>{stats.capture.output_handoff_max_us ?? 0} μs</dd></div>
+                  <div><dt>长间隔中与界面状态生成重叠</dt><dd>{stats.capture.long_intervals_with_status ?? 0} / {stats.output_long_intervals ?? 0}</dd></div>
+                  <div><dt>长间隔中包含输出快照</dt><dd>{stats.capture.long_intervals_with_writer_snapshot ?? 0} / {stats.output_long_intervals ?? 0}</dd></div>
+                  <div><dt>输出快照耗时峰值</dt><dd>{stats.capture.writer_snapshot_max_us ?? 0} μs</dd></div>
+                </>}
+                <div><dt>采集到映射等待峰值</dt><dd>{stats.capture.handoff_max_us} μs</dd></div>
+                <div><dt>待映射事件数峰值</dt><dd>{stats.capture.queue_peak_events}</dd></div>
+                <div><dt>采集超时次数</dt><dd>{stats.capture.poll_timeouts}</dd></div>
+                <div><dt>输入重新同步次数</dt><dd>{stats.capture.stale_resyncs}</dd></div>
+              </>}
+              {stats?.input_full_batches != null && <div><dt>达到单轮事件上限次数</dt><dd>{stats.input_full_batches}</dd></div>}
+            </dl>
+          </details>
+          {status?.emitting && <details className={styles.advanced}>
+            <summary>输出状态</summary>
+            <dl className={styles.metrics}>
+              {stats?.capture && <>
+                <div><dt>输出停滞次数</dt><dd>{stats.capture.output_stalls ?? 0}</dd></div>
+                <div><dt>输出停滞峰值</dt><dd>{((stats.capture.output_stall_max_us ?? 0) / 1000).toFixed(1)} ms</dd></div>
+              </>}
+              {status?.output_gamepad && stats?.feedback_tick_max_us != null && <div><dt>反馈处理耗时峰值</dt><dd>{stats.feedback_tick_max_us} μs</dd></div>}
+              {stats?.output_intervals != null && <>
+                <div><dt>输入分批让出次数</dt><dd>{stats.input_budget_yields ?? 0}</dd></div>
+                <div><dt>输出间隔超出目标 P99</dt><dd>{stats.output_intervals ? ((stats.output_overrun_p99_us ?? 0) >= 4096 ? '≥ 4096' : stats.output_overrun_p99_us ?? 0) + ' μs' : '—'}</dd></div>
+                <div><dt>输出间隔峰值</dt><dd>{stats.output_interval_max_us ?? 0} μs</dd></div>
+                <div><dt>间隔达两倍周期 / 总次数</dt><dd>{stats.output_long_intervals ?? 0} / {stats.output_intervals}</dd></div>
+                <div><dt>输出提交耗时峰值</dt><dd>{stats.output_flush_max_us ?? 0} μs</dd></div>
+                {status.output_backend === 'hid_maestro' && stats.output && <>
+                  <div><dt>键鼠写入与确认耗时峰值</dt><dd>{stats.output.wait_max_us} μs</dd></div>
+                  <div><dt>键鼠排队耗时峰值</dt><dd>{stats.output.queue_max_us} μs</dd></div>
+                </>}
+              </>}
+              {status?.output_gamepad && stats?.output?.pad_submit_max_us != null && <div><dt>手柄提交耗时峰值</dt><dd>{stats.output.pad_submit_max_us} μs</dd></div>}
+              {status?.output_gamepad && stats?.output?.usb_queue && <>
+                <div><dt>USB 排队数 / 峰值</dt><dd>{stats.output.usb_queue.depth} / {stats.output.usb_queue.peak_depth}</dd></div>
+                <div><dt>USB 等待读取峰值</dt><dd>{stats.output.usb_queue.peak_wait_us} μs</dd></div>
+              </>}
+            </dl>
+          </details>}
+        </div>}
+        {latest && <OutputHealth stats={latest.stats} />}
+        {status && processed && <details className="studio-details">
+          <summary>已应用配置的输入预览</summary>
+          <p className="studio-muted">运行配置：<strong translate="no">{status.profile_name}</strong></p>
+          <table className={motionStyles.inputTable}>
+            <thead><tr><th>输入轴</th><th>原始输入</th><th>处理后输入</th></tr></thead>
+            <tbody>{['左摇杆水平','左摇杆垂直','右摇杆水平','右摇杆垂直','左扳机','右扳机'].map((label,i)=>
+              <tr key={label}><th scope="row">{label}</th>
+                <td translate="no">{status.axes[i]?.toFixed(3)??'—'}</td><td translate="no">{processed[i]?.toFixed(3)??'—'}</td>
+              </tr>
+            )}</tbody>
+          </table>
+        </details>}
+        <details className={styles.advanced}>
+          <summary>高级诊断</summary>
+          <h3 className={styles.diagnosticHeading}>全部设备接口与诊断信息</h3>
+          {!devices.length && <p className="studio-muted">等待设备连接。</p>}
+          {devices.map(entry => <div className="studio-data-row" key={entry.id}>
+            <strong>{entry.name}</strong>
+            <span className="studio-muted">{entry.origin === 'virtual' ? '虚拟手柄' : entry.gamepad ? '标准手柄' : '原始接口'} · {entry.gyro ? '支持体感' : '无体感'} · {entry.accelerometer ? '加速度可用' : '无加速度'}</span>
+            <code>{entry.path}</code>
+            {entry.open_error && <span className="studio-error">{entry.open_error}</span>}
+          </div>)}
+          <div className={styles.deviceHeader}>
+            <div><h3>外部工具与 HidHide</h3><p className="studio-muted">在组件页检测驱动和管理实体手柄可见性。</p></div>
+            <button type="button" className="secondary-btn" onClick={onSettings}>组件管理</button>
+          </div>
+        </details>
+        <div className={styles.actions}>
+          <CopyAI label="复制 AI 诊断提示词" prompt={()=>diagnosis('Devices',{devices,devicePath,stats,state:status?.state,
+            power:status?.power,message:status?.message,issues:data.issues,history:data.points})} logs={snapshot?.logs.join('\n')}/>
+          <button type="button" className="secondary-btn" disabled={busy} onClick={onExport}>导出诊断</button>
+        </div>
+      </section>}
+    </div>
   </div>;
 }
 
@@ -237,9 +286,9 @@ function OutputHealth({ stats }: { stats: Status['stats'] }) {
               <span>{item.release_protected ? '释放保护已就绪' : '释放保护未就绪'}</span>
             </div>
             <dl className={styles.metrics}>
-              <div><dt>等待 P99 / 峰值</dt><dd>{item.waits ? formatMs(item.wait_p99_us) + ' / ' + formatMs(item.wait_peak_us) : '—'}</dd></div>
-              <div><dt>等待次数 / 释放超时</dt><dd>{item.waits} / {item.release_timeouts}</dd></div>
-              <div><dt>≥ 5 / 20 / 50 / 100 ms</dt><dd>{item.over_5_ms} / {item.over_20_ms} / {item.over_50_ms} / {item.over_100_ms}</dd></div>
+                <div><dt>等待 P99 / 峰值</dt><dd>{item.waits ? formatMs(item.wait_p99_us) + ' / ' + formatMs(item.wait_peak_us) : '—'}</dd></div>
+                <div><dt>等待次数 / 释放超时</dt><dd>{item.waits} / {item.release_timeouts}</dd></div>
+                <div><dt>≥ 5 / 20 / 50 / 100 ms</dt><dd>{item.over_5_ms} / {item.over_20_ms} / {item.over_50_ms} / {item.over_100_ms}</dd></div>
             </dl>
           </section>)}
         </div>

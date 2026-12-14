@@ -20,6 +20,8 @@ pub const LABEL: &str = "binding-window";
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchScope {
+    #[serde(default)]
+    stop_function: Option<u8>,
     profile_id: String,
     profile_name: String,
     layer_id: String,

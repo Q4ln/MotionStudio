@@ -36,6 +36,47 @@ extern "C" fn matches_endpoint(id: *const u16, len: usize, container: *const u8)
         .is_some_and(|value| value.as_slice() == unsafe { slice::from_raw_parts(container, 16) })
 }
 
+/// Target a single physical output. No motor, trigger, LED or mic update flags.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioOutput { Speaker, Headphones }
+
+impl AudioOutput {
+    pub fn report(self, percent: u8) -> Result<[u8; 47]> {
+        ensure!(percent <= 100, "Invalid controller volume");
+        let mut report = [0; 47];
+        match self {
+            Self::Speaker => {
+                report[0] = 0x80 | 0x20;
+                report[5] = percent;
+                report[7] = 0x30;
+            }
+            Self::Headphones => {
+                report[0] = 0x80 | 0x10;
+                report[4] = ((u16::from(percent) * 127 + 50) / 100) as u8;
+            }
+        }
+        Ok(report)
+    }
+}
+
+#[test]
+fn audio_output_selects_only_requested_channel_and_scales_percent() {
+    for (target, flags, index, route, half, full) in [
+        (AudioOutput::Speaker, 0xa0, 5, 0x30, 50, 100),
+        (AudioOutput::Headphones, 0x90, 4, 0, 64, 127),
+    ] {
+        for (percent, expected) in [(0, 0), (50, half), (100, full)] {
+            let mut frame = [0; 47];
+            frame[0] = flags;
+            frame[index] = expected;
+            frame[7] = route;
+            assert_eq!(target.report(percent).unwrap(), frame);
+        }
+        assert!(target.report(101).is_err());
+    }
+}
+
 pub fn endpoint(device: &Device, mic: bool, mute: Option<bool>, volume: Option<u8>) -> Result<Option<(bool, i32)>> {
     ensure!(supports_triggers(device) && device.origin == InputOrigin::Physical, "Select a physical DualSense");
     ensure!(volume.unwrap_or_default() <= 100, "Invalid endpoint volume");

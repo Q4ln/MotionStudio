@@ -1,4 +1,5 @@
-import {useContext,useEffect,useRef,useState} from 'react';
+import {observeTrigger,type Probe} from './trigger-probe';
+import {useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {TravelPanel} from './TravelPanel';
 import type {PreviewProps} from './TriggerPreview';
 import {useControllerLayout} from './ControllerLayoutPicker';
@@ -14,7 +15,7 @@ import {defaultEffect,infer,keys,names,pct,preset,readSide,softPoint,stageDefaul
 import styles from './TriggerSettings.module.css';
 
 const descriptions:Record<Preset,string>={
-  standard:'完整模拟行程',short:'轻扣即满程',digital:'像按键一样触发',
+  standard:'完整模拟行程',short:'轻扣即满值，物理行程不变',digital:'像按键一样触发',
   dual:'轻拉与全拉分开绑定',progressive:'越压阻力越大',custom:'自由微调各项参数',
 };
 
@@ -108,7 +109,30 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
   }
   const presets=(Object.keys(names) as Preset[]).filter(id=>id!=='progressive');
   const dual=selected==='dual';
-  const live=status?.device?.path===device?.path&&['running','observing'].includes(status?.state??'');
+  const live=!!device&&status?.device?.path===device.path&&['running','observing'].includes(status?.state??'');
+  const [probes,setProbes]=useState<Record<Side,Probe>>({left:'unknown',right:'unknown'});
+  const [expanded,setExpanded]=useState<Record<Side,boolean>>({left:false,right:false});
+  const probe=probes[side];
+  const testing=!['unknown','analog','binary'].includes(probe);
+  const compact=probe==='binary'&&!expanded[side];
+  useEffect(()=>{if(compact)link(false);},[compact]);
+  const lastRaw=useRef<Record<Side,number|undefined>>({left:undefined,right:undefined});
+  const onSample=useCallback((left?:number,right?:number)=>{
+    lastRaw.current={left,right};
+    setProbes(prev=>{
+      const l=observeTrigger(prev.left,left),r=observeTrigger(prev.right,right);
+      return l===prev.left&&r===prev.right?prev:{left:l,right:r};
+    });
+  },[]);
+  useEffect(()=>{
+    if(!live){
+      setProbes({left:'unknown',right:'unknown'});
+      setExpanded({left:false,right:false});
+    }
+  },[live]);
+  useEffect(()=>{
+    if(request?.tab==='triggers')setExpanded({left:true,right:true});
+  },[request]);
   const inputPath='input.';
   const skip=value.rule.includes('skip')&&!value.rule.startsWith('no_');
   return <div ref={root} data-trigger-page="" className={settingStyles.page}>
@@ -117,24 +141,45 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
         <h2>扳机行程与输出</h2>
         {!live&&<button type="button" className="secondary-btn" disabled={!preview.canObserve} onClick={preview.onObserve}>开始实时预览</button>}
       </div>
-      <TravelPanel {...{profile,preview,side,select,labels,dirty,sony:false}}/>
+      <TravelPanel {...{profile,preview,side,select,labels,dirty,sony:false,onSample:live?onSample:undefined}}/>
       <p className={styles.note}>{profile.virtual_gamepad==='none'
         ?'当前为键鼠输出。预计输出只显示扳机行程换算，不会向游戏发送虚拟扳机输入。'
         :'预计输出按草稿行程计算，不含动作改键和防抖。映射运行时可查看实际虚拟手柄输出。'}</p>
-      {onCenter&&<button type="button" className="secondary-btn" onClick={()=>onCenter(side)}>自适应扳机 · DualSense 控制中心</button>}
+      {sony&&onCenter&&<div className={styles.probe}>
+        <span>{t('需要物理阻力？在 DualSense 控制中心设置自适应扳机。')}</span>
+        <button type="button" className="secondary-btn" onClick={()=>onCenter(side)}>自适应扳机 · DualSense 控制中心</button></div>}
     </section>
     <section className={styles.panel} data-setting-section="trigger-input">
       <div className={styles.head}>
         <h2>{labels[side]}</h2>
-        <div className={styles.tools}>
+        {!compact&&<div className={styles.tools}>
           <label><input type="checkbox" checked={linked} onChange={e=>{
             if(e.target.checked)copy();
             link(e.target.checked);
           }}/> 左右同步设置</label>
           <button type="button" disabled={linked} className="secondary-btn" onClick={copy}>{side==='left'?'复制到右扳机':'复制到左扳机'}</button>
           <button type="button" className="secondary-btn" onClick={()=>apply('standard')}>{linked?'恢复两侧默认':'恢复本侧默认'}</button>
-        </div>
+        </div>}
       </div>
+      {live&&<div className={styles.probe}>
+        <span role="status">{probe==='analog'?t('模拟输入 · 已检测到中间行程'):
+          probe==='binary'?t('可能是数字输入 · 两次按放都只检测到松开和按到底。'):
+          !testing?t('输入类型待确认，可缓慢按下当前扳机测试。'):
+          probe==='release'||probe==='down'||probe==='second'?t('请完全松开当前扳机。'):
+          probe==='again'?t('请再缓慢按到底，然后松开。'):t('请缓慢按到底，然后松开。')}</span>
+        {probe==='binary'&&<button type="button" className="ghost-btn" onClick={()=>setExpanded(p=>({...p,[side]:!p[side]}))}>
+          {expanded[side]?t('收起模拟设置'):t('显示全部设置')}</button>}
+        <button type="button" className="secondary-btn" onClick={()=>{
+          setProbes(p=>({...p,[side]:testing?'unknown':(lastRaw.current[side]??1)<=0.02?'ready':'release'}));
+          setExpanded(p=>({...p,[side]:false}));
+        }}>{testing?t('取消测试'):probe==='unknown'?t('测试输入类型'):t('重新测试')}</button>
+      </div>}
+      {compact?<div className={styles.bindings}>
+        <p className={styles.note}>{t('只有开关信号时，可绑定按键或动作层并调整松开防抖。短行程和双阶段需要模拟输入。原设置已保留。')}</p>
+        <div>{profile.actions.map((a,i)=>a.input===side+'_trigger'&&<button type="button" key={i} className="secondary-btn" onClick={()=>onEdit(i)}>{a.name} · {outputLabel(a.output)}</button>)}
+          <button type="button" className="secondary-btn" onClick={()=>onEdit(null,{input:side+'_trigger',name:labels[side]})}>添加动作</button>
+        </div>
+      </div>:<>
       <p className={styles.note}>开启同步会把本侧设置复制到另一侧，不更改动作绑定。<span role="status">{copied}</span></p>
       <div className={styles.presets} role="group" aria-label="扳机预设">
         {presets.map(id=><button key={id} type="button" aria-pressed={id===selected} aria-label={t(names[id])}
@@ -151,9 +196,10 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
         <Range label="起始死区" settingPath={inputPath+k.min} value={pct(value.min)} min={0}
           max={Math.floor((value.max-0.01)*100+0.0001)} step={1} unit="%" onChange={n=>change({min:Math.round(n)/100})}/>
       </div>
+      </>}
     </section>
 
-    <SettingSection id="trigger-stages" key={side+String(dual)} title="双阶段动作设置" defaultOpen={dual||selected==='custom'} summary={t(triggerModes[value.rule])}>
+    {!compact&&<SettingSection id="trigger-stages" key={side+String(dual)} title="双阶段动作设置" defaultOpen={dual||selected==='custom'} summary={t(triggerModes[value.rule])}>
       {layerMode&&<div className="studio-actions">
         <p className={styles.note}>双段扳机规则只在基础层设置，所有配置层共用。</p>
         <button type="button" className="secondary-btn" onClick={onEditBase}>编辑基础层</button>
@@ -177,10 +223,10 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
         {value.soft>=0&&' · '}{value.rule==='no_full'?t('仅轻拉'):t('全拉位置 {0}%').replace('{0}',String(pct(value.max)))}
       </p>
       <StageBindings {...{profile,side,onEdit}}/>
-    </SettingSection>
-    <SettingSection id="trigger-digital" title="高级输入设置" defaultOpen={selected==='custom'} summary={value.digital?'数字扳机':'模拟扳机'}>
-      <Toggle label="使用数字扳机" settingPath={inputPath+k.digital} value={value.digital} onChange={digital=>change({digital})}/>
-      <p className={styles.note}>触发位置按有效行程计算。防抖参数与快速全拉时间窗由左右扳机共用。</p>
+    </SettingSection>}
+    <SettingSection id="trigger-digital" key={String(compact)} title="高级输入设置" defaultOpen={compact||selected==='custom'} summary={compact?t('松开防抖'):value.digital?'数字扳机':'模拟扳机'}>
+      {!compact&&<><Toggle label="使用数字扳机" settingPath={inputPath+k.digital} value={value.digital} onChange={digital=>change({digital})}/>
+      <p className={styles.note}>触发位置按有效行程计算。防抖参数与快速全拉时间窗由左右扳机共用。</p></>}
       <div className={settingStyles.fieldGrid}>
         <Range label="松开防抖缓冲" settingPath="input.trig_hysteresis" value={pct(input.trig_hysteresis)} min={0} max={50} step={1} unit="%" onChange={n=>setShared('trig_hysteresis',n/100)}/>
         <Range label="松开防抖时间" settingPath="input.trig_debounce_ms" value={input.trig_debounce_ms} min={native.trigger_debounce_ms} max={5000} step={1} unit=" ms" slider={false} onChange={n=>setShared('trig_debounce_ms',n)}/>

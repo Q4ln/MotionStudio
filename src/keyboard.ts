@@ -8,7 +8,7 @@ export function keyboardKeyFromEvent(event:Pick<KeyboardEvent,'code'|'key'>):str
   const physical=keyboardKeys.find(key=>key.code===event.code);
   if(physical)return physical.name;
   // Older embedded browsers may omit code. Never collapse a known numpad
-  // location or accept the reserved F12 through the logical-key fallback.
+  // location or accept F12 as synthetic output through the logical-key fallback.
   if(event.code)return '';
   const logical=event.key===' '?'SPACE':event.key==='Escape'?'ESC':event.key==='Control'?'CTRL':event.key.toUpperCase();
   return keyNames.includes(logical)?logical:'';

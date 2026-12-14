@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useEffect,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import type {ControllerOverlayConfig} from '../types';
@@ -43,16 +44,16 @@ export function ControllerOverlaySettings({value,busy,onChange}:{
   return <section className={styles.section} aria-label="悬浮显示">
     <div className={styles.heading}><div><h2>悬浮显示与 OBS</h2><p className="studio-muted">在桌面校对映射，或将按键和鼠标动作录给观众看。</p></div></div>
     <div className={overlayStyles.choiceRow}><span>显示位置</span>
-      <div className={overlayStyles.modes} role="group" aria-label="显示位置">
+      <SegmentedControl value={String(settings.enabled)+String(!!settings.obs_enabled)} aria-label="显示位置">
         {destinations.map(({label,desktop,obs})=><button key={label} type="button" disabled={busy}
           aria-pressed={settings.enabled===desktop&&!!settings.obs_enabled===obs}
           onClick={()=>change({enabled:desktop,obs_enabled:obs})}>{label}</button>)}
-      </div>
+      </SegmentedControl>
     </div>
-    <div className={overlayStyles.choiceRow}><span>显示内容</span><div className={overlayStyles.modes} role="group" aria-label="悬浮显示内容">
+    <div className={overlayStyles.choiceRow}><span>显示内容</span><SegmentedControl value={content ?? ''} aria-label="悬浮显示内容">
       {([['key_mouse','键鼠输出'],['controller','三维手柄'],['both','手柄和键鼠']] as const).map(([id,label])=>
         <button key={id} type="button" aria-pressed={content===id} disabled={busy} onClick={()=>change({content:id})}>{label}</button>)}
-    </div></div>
+    </SegmentedControl></div>
     {settings.obs_enabled&&<div className={overlayStyles.recording}>
       <label className="studio-field">OBS 浏览器源地址
         <input readOnly value={source?.url??''} onFocus={event=>event.currentTarget.select()}/>

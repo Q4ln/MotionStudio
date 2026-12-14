@@ -8,6 +8,8 @@ pub mod tuning;
 use tuning::{Mixer, Tuning};
 #[cfg(windows)]
 pub(crate) mod dualsense_bt;
+#[cfg(windows)]
+pub mod bt_audio;
 mod protocol;
 pub mod transport;
 use anyhow::{Context, Result};

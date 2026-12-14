@@ -67,8 +67,8 @@ export function FirstRun({step,devices,connectionHint,device,profile,profiles,re
         </div></div>
         <p>
           {keyboardMode
-            ? '启动映射后，手柄输入将发送到游戏，按 F12 可以停止映射。如需按游戏改键，可点下方「编辑游戏动作」快速录入或套用模板。'
-            : '启动映射后，手柄输入将发送到游戏。按 F12 可以停止映射。'}
+            ? '启动映射后，手柄输入将发送到游戏。如需按游戏改键，可点下方「编辑游戏动作」快速录入或套用模板。'
+            : '启动映射后，手柄输入将发送到游戏。'}
         </p>
       </>}
       {step>0&&!connected&&<p role="alert">手柄已断开，请重新连接或返回选择手柄。</p>}

@@ -1,7 +1,7 @@
+import {LayerSlot} from './LayerSlot';
 import {useNavigationMotion,useDialogMotion,reduceMotion} from './useStudioMotion';
-import {GuideContext} from './GuideLink';
 import {t,type Language} from '../i18n';
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { StudioIcon, type StudioIconName } from './StudioIcon';
@@ -40,6 +40,7 @@ import {actionIds, studioKeyId, windowKey, type StudioKeys} from '../studio-keys
 import {shortcutLabel} from '../shortcuts';
 type Props = {
   studioKeys: StudioKeys;
+  stopFunction: number;
   support: { isOpen: boolean; show: () => void; close: () => void };
   page: StudioPage;
   pinned?: PluginId[];
@@ -54,6 +55,7 @@ type Props = {
   children: ReactNode;
   currentController: ReactNode;
   layerControls?: ReactNode;
+  activeLayers?: string[];
   controllerNavigation: ReactNode;
   profileId: string;
   activeProfileId?: string | null;
@@ -74,7 +76,7 @@ type Props = {
   onExportCurrent?: () => void;
   onShowNotes: () => void;
   onGuide: () => void;
-  onHelp: () => void;
+  onOpenManual: () => void;
   outputOn: boolean;
   waiting: boolean;
   preparing?: boolean;
@@ -144,6 +146,7 @@ function PendingBar({visible,children}:{visible:boolean;children:ReactNode}){
 
 export function StudioShell(props: Props) {
   const layout=useSidebar();
+  const [layerSlot,setLayerSlot]=useState<HTMLDivElement|null>(null);
   const [moreOpen,setMoreOpen]=useState(false);
   const more=useRef<HTMLDialogElement>(null);
   useLayoutEffect(()=>{if(moreOpen)more.current?.showModal();},[moreOpen]);
@@ -163,7 +166,6 @@ export function StudioShell(props: Props) {
   useLayoutEffect(()=>setHint(null),[layout.dock,props.page,props.language,moreOpen]);
   const pinned=props.pinned??[];
   const pinnedActive=isPlugin(props.page)&&pinned.includes(props.page)||!!props.userPins?.some(i=>i.id===props.activeUser);
-  const openGuide = useContext(GuideContext);
   const systemTab = systemTabFor(props.page);
   const motion=useNavigationMotion((systemTab&&!pinnedActive?'system':props.page)+'/'+(props.activeUser??''));
   const lastSystemTab = useRef<SystemTab>('settings');
@@ -237,8 +239,7 @@ export function StudioShell(props: Props) {
     { label: '软件更新', icon: 'settings', keywords:[t('更新来源'),t('检查更新'),t('启动时自动检查更新')].join(' '), run: openUpdates },
     { label: '导入配置', icon: 'folder', keywords: 'msconfig 配置码', run: () => props.onImportConfig(), disabled: blocked },
     { label: '快速上手', icon: 'help', run: props.onGuide },
-    { label: '图文教程', icon: 'book', keywords: '使用教程 用户指南 guide manual', run: ()=>openGuide('cover') },
-    { label: '快捷键', icon: 'help', run: props.onHelp },
+    { label: '快捷键', icon: 'keybinds', keywords:'手柄组合键 键盘快捷键 窗口操作', run:()=>openSettingsSection('system-shortcuts') },
   ];
   const closeSearch=useDialogMotion(palette,searchOpen,()=>palette.current?.close());
   const allCommands: Command[] = searchOpen ? [
@@ -325,8 +326,11 @@ export function StudioShell(props: Props) {
             </div>
           </div>
           <div className={styles.navGroup}>
-            <button type="button" aria-label={t('全局搜索')} data-shortcut={shortcutLabel(props.studioKeys.search)} aria-haspopup="dialog" onClick={openSearch}>
-              <StudioIcon name="search" size={18}/><span>全局搜索</span><kbd>{shortcutLabel(props.studioKeys.search)}</kbd>
+            <button type="button" className={styles.supportButton} aria-label={t('支持开发')} aria-haspopup="dialog" onClick={props.support.show}>
+              <StudioIcon name="heart" size={18}/><span>支持开发</span>
+            </button>
+            <button type="button" aria-label={t('全局搜索')} data-shortcut={props.studioKeys.search?shortcutLabel(props.studioKeys.search):undefined} aria-haspopup="dialog" onClick={openSearch}>
+              <StudioIcon name="search" size={18}/><span>全局搜索</span>{props.studioKeys.search&&<kbd>{shortcutLabel(props.studioKeys.search)}</kbd>}
             </button>
             <button type="button" data-destination aria-current={systemTab&&!pinnedActive?'page':undefined} aria-label={t('系统设置')} onClick={openSystem}>
               <StudioIcon name="settings" size={18}/><span>系统设置</span>
@@ -347,8 +351,7 @@ export function StudioShell(props: Props) {
         onClick={event=>{if(event.target===more.current)closeMore();}}>
         <div data-pad-zone="dialog-body">
           <button type="button" onClick={()=>launch(props.onGuide)}><StudioIcon name="play" size={17}/>快速上手</button>
-          <button type="button" onClick={()=>launch(()=>openGuide('cover'))}><StudioIcon name="book" size={17}/>图文教程</button>
-          <button type="button" onClick={()=>launch(props.onHelp)}><StudioIcon name="keybinds" size={17}/>快捷键</button>
+          <button type="button" onClick={()=>launch(props.onOpenManual)}><StudioIcon name="book" size={17}/>图文教程</button>
           <hr/>
           <label>侧栏<select value={layout.preference} onChange={event=>layout.setMode(event.target.value as SidebarMode)}>
             <option value="auto">自动</option><option value="expanded">始终展开</option><option value="dock">始终收起</option>
@@ -362,7 +365,6 @@ export function StudioShell(props: Props) {
             外观主题<span className={styles.theme}>{light?'☀':'☾'} {light?'浅色':'深色'}</span>
           </button>
           <hr/>
-          <button type="button" className={styles.supportButton} onClick={()=>launch(props.support.show)}><StudioIcon name="heart" size={17}/>支持开发</button>
           <button type="button" onClick={()=>launch(props.onShowNotes)}>关于 Motion Studio<small>v{RELEASE_NOTES_VERSION}</small></button>
         </div>
       </dialog>}
@@ -371,7 +373,7 @@ export function StudioShell(props: Props) {
           <div className={styles.profileTools}>
             <h1 className={styles.srOnly}>{heading.label}</h1>
             <div className={styles.profileSelect} data-profile-picker>
-              <StudioIcon name="profiles" size={18} /><span>当前配置</span>
+              <StudioIcon name="profiles" size={18} />
               <CurrentProfilePicker
                 value={props.profileId}
                 activeId={props.activeProfileId}
@@ -390,20 +392,21 @@ export function StudioShell(props: Props) {
               />
               {props.dirty && <span className={styles.dirtyDot} title="有未保存的修改" />}
             </div>
+            <div className={styles.layerSlot} ref={setLayerSlot}/>
             <UiModeSwitch mode={props.uiMode} onChange={props.onUiMode} disabled={props.capturing} />
             {props.layerControls}
           </div>
           <div className={styles.toolbarActions}>
-            {(props.uiMode === 'pro' || props.gamepadOn) && <label className={styles.gamepadMode}>
-              <input type="checkbox" checked={props.gamepadOn} onChange={props.onGamepad}
-                disabled={outputBlocked || (!props.gamepadOn && !props.gamepadAvailable)}/>
-              手柄操作界面
-            </label>}
+            {(props.uiMode === 'pro' || props.gamepadOn) && <button type="button" className={styles.gamepadMode}
+              aria-label={t('手柄操作界面')} title={t('手柄操作界面')} aria-pressed={props.gamepadOn} onClick={props.onGamepad}
+              disabled={outputBlocked || (!props.gamepadOn && !props.gamepadAvailable)}>
+              <StudioIcon name="controllerStatus" size={19}/>
+            </button>}
             <button type="button" className={styles.calibrationAction + ' secondary-btn'}
               aria-label="陀螺仪静止校准" title={calibrationHint}
               disabled={calibration.blocked} onClick={calibration.onStart}>
               <StudioIcon name="gyro" size={16} />
-              {props.calibrating ? '正在校准…' : '静止校准'}
+              <span>{props.calibrating ? '正在校准…' : '静止校准'}</span>
             </button>
             <div className={styles.outputControls}>
               <button type="button" data-running={stopAction} className={styles.mappingAction + ' ' + (stopAction ? 'danger-btn' : 'primary-btn')}
@@ -426,9 +429,11 @@ export function StudioShell(props: Props) {
         {props.controllerNavigation}
         <div className={styles.scrollArea} ref={scrollArea} data-pad-scroll>
           <main ref={motion.content} className={styles.main} id="studio-workspace" data-pad-zone="content">
+            <LayerSlot.Provider value={layerSlot}>
             {systemTab ? <SystemTabs active={systemTab} inPlugin={isPlugin(props.page)||!!props.activeUser} navigate={props.onNavigate}>
               {props.children}
             </SystemTabs> : props.children}
+            </LayerSlot.Provider>
           </main>
         </div>
         <footer className={[styles.footer, props.pending ? styles.footerPending : ''].join(' ')} data-pad-zone="footer">
@@ -452,13 +457,13 @@ export function StudioShell(props: Props) {
                   disabled={(!props.canApply && !props.canSave) || outputBlocked}
                   onClick={props.canApply ? props.onApply : props.onSave}
                 >
-                  {props.outputOn ? '保存并应用' : '保存配置'}<kbd>{shortcutLabel(props.studioKeys.save)}</kbd>
+                  {props.outputOn ? '保存并应用' : '保存配置'}{props.studioKeys.save&&<kbd>{shortcutLabel(props.studioKeys.save)}</kbd>}
                 </button>
               ) : (
                 <>
-                  {props.dirty && <button type="button" className="secondary-btn" disabled={!props.canSave || outputBlocked} onClick={props.onSave}>仅保存<kbd>{shortcutLabel(props.studioKeys.save)}</kbd></button>}
+                  {props.dirty && <button type="button" className="secondary-btn" disabled={!props.canSave || outputBlocked} onClick={props.onSave}>仅保存{props.studioKeys.save&&<kbd>{shortcutLabel(props.studioKeys.save)}</kbd>}</button>}
                   <button type="button" className="primary-btn" disabled={!props.canApply || outputBlocked} onClick={props.onApply}>
-                    {props.dirty ? '保存并切换应用' : '切换并应用'}<kbd>{shortcutLabel(props.studioKeys.apply)}</kbd>
+                    {props.dirty ? '保存并切换应用' : '切换并应用'}{props.studioKeys.apply&&<kbd>{shortcutLabel(props.studioKeys.apply)}</kbd>}
                   </button>
                 </>
               )}
@@ -473,8 +478,11 @@ export function StudioShell(props: Props) {
               {calibration.progress !== undefined && <progress className={styles.calibrationProgress}
                 aria-label="传感器校准进度" max={1} value={calibration.progress} />}
               <span className={styles.statusMessage} title={props.status}>{props.status}</span>
+              {props.outputOn && <span className={styles.liveLayers} title={props.activeLayers?.join(' → ') || t('基础层')}>
+                {t('当前生效：')}{props.activeLayers?.join(' → ') || t('基础层')}
+              </span>}
               <span className={styles.connection}>{props.deviceCount ? props.deviceCount + ' 台设备' : '未连接设备'}</span>
-              <span className={styles.stopHint}><kbd>F12</kbd> 停止映射</span>
+              {props.stopFunction>0 && <span className={styles.stopHint}><kbd>F{props.stopFunction}</kbd> 停止映射</span>}
             </div>
           </div>
         </footer>

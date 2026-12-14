@@ -48,3 +48,7 @@
   .presets {grid-template-columns:repeat(2,minmax(0,1fr))}
   .presets button {padding:10px}
 }
+
+.probe { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:10px 0; color:var(--text-mid); font-size:12px; line-height:1.6; }
+.probe span { flex:1 1 220px; }
+.probe button { font-size:12px; padding:4px 10px; min-height:28px; }

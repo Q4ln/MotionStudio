@@ -37,9 +37,11 @@ export function FeedbackSettings({center,canProbe,profileId,profile,device,statu
    }
   }
  });
- return <div className={styles.peripherals}>
-  <p className={styles.hint}>把游戏发给虚拟手柄的震动和灯光传回实体手柄。Xbox 支持震动，DualShock 4 / DualSense 还支持灯光，实际效果取决于手柄硬件。</p>
-  <div className={settingStyles.fieldGrid}>
+ const showPreview=!layerMode&&profile.virtual_gamepad!=='none';
+ return <div className={center?[styles.peripherals,styles.feedback,settingStyles.editorGrid].join(' '):styles.peripherals} data-preview={showPreview}>
+  {!center&&<p className={styles.hint}>把游戏发给虚拟手柄的震动和灯光传回实体手柄。Xbox 支持震动，DualShock 4 / DualSense 还支持灯光，实际效果取决于手柄硬件。</p>}
+  <div className={center?styles.forward:settingStyles.fieldGrid}>
+   {center&&<h3>游戏震动与灯光</h3>}
    {center&&profile.virtual_gamepad==='dualsense'&&<div>
     <Toggle label="DualSense 原生反馈" settingPath="feedback.dualsense_bt_haptics" disabled={layerMode} value={native} onChange={setNative}/>
     <p className={styles.hint}>同时转发游戏的震动指令、触觉波形、自适应扳机和扬声器音效。实际播放效果取决于游戏和手柄固件。</p>
@@ -50,6 +52,7 @@ export function FeedbackSettings({center,canProbe,profileId,profile,device,statu
     {config.rumble_enabled&&<Range label="普通震动强度" settingPath="feedback.rumble_gain" value={config.rumble_gain} min={0} max={2} step={0.05} unit="×" onChange={v=>set('rumble_gain',v)}/>}
    </div>}
    <Toggle label="回传游戏灯光" settingPath="feedback.lightbar_enabled" value={config.lightbar_enabled} onChange={v=>set('lightbar_enabled',v)}/>
+   {center&&<p className={styles.hint}>游戏灯光需要虚拟 DualShock 4 或 DualSense 输出，并由游戏提供。</p>}
   </div>
   {(!center||config.audio_haptics_enabled)&&profile.virtual_gamepad==='dualsense'&&<>
    <Toggle label="APEX 6 Pro 音圈触觉（实验性）" settingPath="feedback.audio_haptics_enabled" disabled={layerMode} value={config.audio_haptics_enabled} onChange={v=>set('audio_haptics_enabled',v)}/>
@@ -65,13 +68,15 @@ export function FeedbackSettings({center,canProbe,profileId,profile,device,statu
     <p>接收音频帧：<span translate="no">{runtime.haptics.received_frames}</span> · 发送波形包：<span translate="no">{runtime.haptics.sent_packets}</span> · 缓冲：<span translate="no">{runtime.haptics.queued_ms} ms</span></p>
    </div>}
   </>}
-  {!layerMode&&profile.virtual_gamepad!=='none'&&<HapticLab key={profile.virtual_gamepad+'/'+native+'/'+config.audio_haptics_enabled}
+  {showPreview&&<HapticLab center={center} key={profile.virtual_gamepad+'/'+native+'/'+config.audio_haptics_enabled}
     canProbe={canProbe} profileId={profileId} status={status} device={device} native={native}
     apex={profile.virtual_gamepad==='dualsense'&&config.audio_haptics_enabled} rumble={!native&&config.rumble_enabled}
     value={config.haptic_tuning} onChange={v=>set('haptic_tuning',v)}/>}
+  <div className={center?styles.feedbackStatus:styles.feedbackNotes}>
   {device&&<p className={styles.hint}>所选接口：{device.rumble?'支持震动':'未报告震动支持'} · {device.lightbar?'支持灯光':'未报告灯光支持'}</p>}
   {profile.virtual_gamepad==='none'?<p className={styles.hint}>选择虚拟手柄输出后，游戏反馈回传才会运行。</p>:runtime?.active&&!status?.haptic_probe?.running?<p role="status">{runtime.awaiting_new_command?'等待新的游戏反馈':'正在回传游戏反馈'} · <span translate="no">{Math.round(runtime.rumble[0]*100)}% / {Math.round(runtime.rumble[1]*100)}%</span></p>:null}
-  <p className={styles.hint}>停止映射、断连或录键时会自动停震，防止手柄一直震不停。</p>
+  {!center&&<p className={styles.hint}>停止映射、断连或录键时会自动停震，防止手柄一直震不停。</p>}
+  </div>
  </div>;
 }
 

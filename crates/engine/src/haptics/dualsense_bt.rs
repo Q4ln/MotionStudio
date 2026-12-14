@@ -11,7 +11,7 @@ use std::{
 };
 
 const FRAME: usize = 32;
-const PERIOD: Duration = Duration::from_nanos(10_666_667); // 32 stereo samples at 3 kHz
+pub(super) const PERIOD: Duration = Duration::from_nanos(10_666_667); // 32 stereo samples at 3 kHz
 
 fn report(counter: u8, samples: &[u8; 64]) -> [u8; 142] {
     let mut report = [0; 142];
@@ -191,7 +191,7 @@ fn double_report(
     Ok(frame)
 }
 
-fn encode_speaker(
+pub(super) fn encode_speaker(
     encoder: &mut opus::Encoder,
     front: &[[i16; 2]; 512],
     dest: &mut [u8],
@@ -215,6 +215,14 @@ fn encode_speaker(
     Ok(())
 }
 
+pub(super) fn speaker_encoder() -> Result<opus::Encoder> {
+    let mut enc =
+        opus::Encoder::new(48000, opus::Channels::Stereo, opus::Application::LowDelay)?;
+    enc.set_bitrate(opus::Bitrate::Bits(160000))?;
+    enc.set_vbr(false)?;
+    Ok(enc)
+}
+
 pub(crate) fn start(path: &str, speaker: bool, grips: bool) -> Result<Session> {
     ensure!(
         !cfg!(test)
@@ -224,11 +232,7 @@ pub(crate) fn start(path: &str, speaker: bool, grips: bool) -> Result<Session> {
     );
     let path = CString::new(path)?;
     let encoder = if speaker {
-        let mut enc =
-            opus::Encoder::new(48000, opus::Channels::Stereo, opus::Application::LowDelay)?;
-        enc.set_bitrate(opus::Bitrate::Bits(160000))?;
-        enc.set_vbr(false)?;
-        Some(enc)
+        Some(speaker_encoder()?)
     } else {
         None
     };

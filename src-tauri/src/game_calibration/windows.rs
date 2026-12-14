@@ -711,7 +711,7 @@ impl Panel {
             panel.curve(curve, view.language, view.draft_scale);
         } else if view.measuring.as_deref() == Some("trial") {
             panel.heading = "正在试转 360°";
-            panel.detail = tr("请观察是否完整转一圈。试转结束后自动停止，再对齐参照物并调整数值。F12 可停止映射。开始和结束方向相同，也可能已转过多圈。").into();
+            panel.detail = tr("请观察是否完整转一圈。试转结束后自动停止，再对齐参照物并调整数值。开始和结束方向相同，也可能已转过多圈。").into();
             panel.actions = [Some(Cancel), Some(Close), None, None, None, None];
         } else if let Some(axis) = view.measuring.as_deref() {
             panel.heading = if axis == "yaw" {

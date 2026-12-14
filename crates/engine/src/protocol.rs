@@ -6,8 +6,8 @@ use std::{
     path::PathBuf,
 };
 
-// v49 adds the observation-only training session and integrated camera view.
-pub const PROTOCOL_VERSION: u32 = 50;
+// v51 adds explicit DualSense speaker/headphone routing.
+pub const PROTOCOL_VERSION: u32 = 51;
 pub const MAX_MESSAGE: usize = 512 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -101,6 +101,8 @@ pub enum Command {
     },
     CancelCurveProbe { session_id: CalibrationSessionId },
     SetStopOnDisconnect { enabled: bool },
+    BluetoothAudio { device_id: u32, session: u64, action: crate::haptics::bt_audio::Action },
+    SetControllerAudio { device_id: u32, output: crate::dualsense_relay::AudioOutput, volume: u8 },
     SetControllerLights { lights: crate::controller_lights::Lights },
     SetUiBindings { bindings: crate::navigation::UiBindings },
     SetPadShortcuts {
@@ -370,6 +372,8 @@ pub struct TrainingView {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bt_audio: Option<crate::haptics::bt_audio::Meter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub training: Option<TrainingView>,
     pub state: String,
     pub message: String,
@@ -468,6 +472,7 @@ impl Default for Status {
             output_backend: None,
             output_gamepad: None,
             mouse_display_sync: None,
+            bt_audio: None,
             training: None,
             output_preview: None,
             feedback: Default::default(),

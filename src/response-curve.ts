@@ -380,6 +380,30 @@ export function isGainAccelBezier(points: readonly ResponsePoint[]): boolean {
   return false;
 }
 
+// Both editors store gain points. Only older profiles need coordinate inference.
+export function gyroEditorMode(acc: GyroAcceleration): 'shape' | 'accel' {
+  if (acc.curve !== 'bezier') {
+    return acc.curve === 'linear' && acc.fast_multiplier <= 1 && acc.editor_mode !== 'accel' ? 'shape' : 'accel';
+  }
+  if (acc.editor_mode) return acc.editor_mode;
+  const points = acc.bezier_points ?? [];
+  const last = points.at(-1);
+  // The shape editor commits its final anchor and both scale fields together.
+  // Free gain anchors can move independently, even below 3x (issue #4).
+  if (last && (Math.abs(last[0] - acc.full_dps) > 0.01 ||
+      Math.abs(last[1] - acc.fast_multiplier) > 0.0001)) return 'accel';
+  // Multi-segment shape curves are reduced from the 128-sample grid above.
+  // An off-grid internal anchor (e.g. 7°/s at 70°/s full scale) was set by hand.
+  if (last && last[0] > 0) {
+    const step = last[0] / 128;
+    for (let i = 3; i < points.length - 1; i += 3) {
+      const x = points[i][0];
+      if (Math.abs(x - Math.round(x / step) * step) > 0.006) return 'accel';
+    }
+  }
+  return isGainAccelBezier(points) ? 'accel' : 'shape';
+}
+
 export function gyroAccelerationToIo(acc: GyroAcceleration): {
   ioBezier: ResponsePoint[];
   preset: CurveChoiceId | 'legacy';
@@ -388,7 +412,7 @@ export function gyroAccelerationToIo(acc: GyroAcceleration): {
   scale: number;
 } {
   if (acc.curve === 'bezier' && acc.bezier_points?.length) {
-    if (isGainAccelBezier(acc.bezier_points)) {
+    if (gyroEditorMode(acc) === 'accel') {
       return {
         ioBezier: presetIoBezier('linear'),
         preset: 'legacy',

@@ -10,7 +10,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  width: clamp(160px, 21vw, 250px);
+  width: clamp(140px, 18vw, 240px);
+  min-width:0;
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid var(--panel-border);

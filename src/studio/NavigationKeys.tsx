@@ -38,11 +38,11 @@ export function MappingShortcuts({value,onChange,disabled}:{value:UiBindings;onC
   }
   return <><fieldset className="studio-shortcuts" disabled={disabled}>
     <legend>映射控制</legend>
-    {row({label:'启动映射',value:value.start_function??0,options:[t('未绑定'),...functionKeys.slice(0,11)],
+    {row({label:'启动映射',value:value.start_function??0,options:[t('未绑定'),...functionKeys],
       choose:index=>onChange({...value,start_function:index})})}
-    {row({label:'停止映射并释放输出',value:value.stop_function-1,options:functionKeys,
-      choose:index=>onChange({...value,stop_function:index+1})})}
-    <p>F12 始终可用于紧急停止。</p>
+    {row({label:'停止映射并释放输出',value:value.stop_function,options:[t('未绑定'),...functionKeys],
+      choose:index=>onChange({...value,stop_function:index})})}
+    <p>停止键默认是 F12。设为「未绑定」后，可用窗口或托盘菜单停止映射。</p>
     {choice&&<OptionDialog title={t(choice.label)} value={String(choice.value)} onClose={close}
       groups={[{options:choice.options.map((label,i)=>({label,value:String(i),localize:false}))}]}
       onChoose={index=>{if(!disabled)choice.choose(Number(index));close();}}/>}

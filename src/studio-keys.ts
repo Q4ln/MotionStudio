@@ -3,11 +3,11 @@ import type {Shortcut} from './types';
 
 export const studioActions = {search:'搜索页面和操作', save:'保存当前配置', apply:'应用当前配置'} as const;
 export type StudioAction = keyof typeof studioActions;
-export type StudioKeys = Record<StudioAction, Shortcut>;
+export type StudioKeys = Record<StudioAction, Shortcut | null>;
 export const actionIds = Object.keys(studioActions) as StudioAction[];
 const control = (key:string):Shortcut => ({key, ctrl:true, shift:false, alt:false});
 export const defaultStudioKeys:StudioKeys = {search:control('K'), save:control('S'), apply:control('ENTER')};
-export const studioKeyId = (key:Shortcut) => shortcutTriggerIdentity({kind:'keyboard',key});
+export const studioKeyId = (key:Shortcut|null) => key ? shortcutTriggerIdentity({kind:'keyboard',key}) : null;
 export const storageKey = 'motion-studio-window-shortcuts';
 export function readStudioKeys():StudioKeys {
   try {

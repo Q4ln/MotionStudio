@@ -35,8 +35,6 @@
 .card p { margin: 0; }
 .card > button { justify-self: start; }
 .card > button[aria-haspopup='dialog'] { justify-self: stretch; }
-.recordMode { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
-.recordMode button[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 40%, var(--panel-border)); background: color-mix(in srgb, var(--accent) 7%, var(--bg-2)); color: var(--accent); }
 .shortcutActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .status { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-mid); font-size: 12px; padding: 14px 0 0; margin-top: 16px; border-top: 1px solid var(--panel-border); }
 .error { color: var(--danger-text); font-size: 12px; overflow-wrap: anywhere; }

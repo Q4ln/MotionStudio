@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useLayoutEffect, type ReactNode, type RefObject} from 'react';
-import {ControllerInfo} from './ControllerInfo';
+import {ControllerInfo, powerLabel} from './ControllerInfo';
 import {t} from '../i18n';
 import {hasPhysicalRawInput, isInputDevice} from '../controller-discovery';
 import type {Snapshot} from '../types';
@@ -39,23 +39,39 @@ export function CurrentController({card,snapshot,devicePath,blocked,onDevices,se
   const name = (reconnecting && last.current?.name) || current?.name || t(!ready ? '当前手柄' : devices.length ? '选择手柄' : '检测手柄');
   const percent=live?status?.power?.percent:null;
   const link=live?status?.power?.connection:null;
-  const compact=percent!=null?percent+'%':link==='wired'?'USB':link==='bluetooth'?'BT':connected?'✓':'—';
+  const power=live?status?.power:null;
+  const charging=power?.charging;
+  const battery=power && (percent!=null || charging || power.charged) && <span className={styles.battery}
+      data-low={percent!=null&&percent<=20&&!charging} data-charging={charging}
+      title={powerLabel(power)} aria-label={powerLabel(power)} role="img">
+    <svg aria-hidden="true" width="21" height="12" viewBox="0 0 21 12" fill="currentColor">
+      <rect x=".75" y=".75" width="17" height="10.5" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.5"/>
+      <rect x="19" y="4" width="2" height="4" rx="1"/>
+      {charging?<path d="M10.6 1.4 5.9 6.7H9l-1.1 4 5-5.8H9.7Z"/>:
+        <rect x="2.5" y="2.5" width={13.5*Math.min(100,Math.max(0,percent??100))/100} height="7" rx="1"/>}
+    </svg>
+    {percent!=null && percent+'%'}
+  </span>;
+  const compact=link==='wired'?'USB':link==='bluetooth'?'BT':connected?'✓':'—';
   const info=<span className={styles.info}>
       <span className={styles.status}>
-        <StudioIcon name="controllerStatus" size={17}/><span>{t(state)}</span>
-        <svg className={styles.chevron} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
-          <path d="m4 2 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
+        <span>{t(state)}</span>{battery}
       </span>
       <strong translate="no">{name}</strong>
       {live && status && <ControllerInfo status={status}/>}
+      <span className={styles.action}>
+        <StudioIcon name="controllerStatus" size={18}/>{t('查看输入')}
+        <svg className={styles.chevron} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+          <path d="M2 8h11m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </span>
     </span>;
   return <button ref={card} type="button" className={styles.trigger} aria-label={t('当前手柄')} aria-describedby={infoId}
       aria-haspopup="dialog" aria-expanded={selectedPage} disabled={blocked} data-device-trigger
       onClick={onDevices} data-connected={connected}>
-      <span className={styles.mini} aria-hidden="true" data-running={!!live&&status?.emitting} data-low={percent!=null&&percent<=20&&!status?.power?.charging}>
+      <span className={styles.mini} aria-hidden="true" data-running={!!live&&status?.emitting}>
         <StudioIcon name="controllerStatus" size={27}/>
-        <small>{compact}</small>
+        <small>{battery||compact}</small>
       </span>
       <span id={infoId} className={styles.details}>{info}</span>
       <span className={styles.flyout} aria-hidden="true">{info}</span>
@@ -66,10 +82,10 @@ export function CurrentController({card,snapshot,devicePath,blocked,onDevices,se
 function dockMotion(dialog:HTMLDialogElement, card:HTMLButtonElement|null, closing:boolean) {
   if (!card || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box=card.getBoundingClientRect();
-  const {width,height}=dialog.getBoundingClientRect();
+  const {width,height,left,top}=dialog.getBoundingClientRect();
   if (!width || !height || !box.width || !box.height) return;
 
-  const x=Math.max(0,box.left), y=Math.max(0,box.top);
+  const x=box.left-left, y=box.top-top;
   const sx=box.width/width, sy=box.height/height;
   // Expand along the horizontal axis first. The far edge unfolds toward the
   // viewer while the near edge stays attached to the controller card.
@@ -83,7 +99,7 @@ function dockMotion(dialog:HTMLDialogElement, card:HTMLButtonElement|null, closi
     frame(0,0,0,0,48,.12),
     frame(.28,.34,.18,-26,34,.96),
     frame(.65,.79,.71,-12,16),
-    frame(1,1,1,0,0),
+    frame(1,1,1,0,18),
   ],{
     duration:closing?290:360, direction:closing?'reverse':'normal',
     easing:closing?'cubic-bezier(.42,0,.65,1)':'cubic-bezier(.25,.08,.2,1)',
@@ -91,13 +107,13 @@ function dockMotion(dialog:HTMLDialogElement, card:HTMLButtonElement|null, closi
   });
 }
 
-export function DeviceOverlay({children,card,onClose,center}:{
-  children:ReactNode; card:CardRef; onClose:()=>void; center?:()=>void;
+export function DeviceOverlay({children,card,onClose}:{
+  children:(close:ReactNode)=>ReactNode; card:CardRef; onClose:()=>void;
 }) {
   const ref=useRef<HTMLDialogElement>(null);
   const motion=useRef<Animation | undefined>(undefined);
   const closing=useRef(false);
-  const title=useId();
+  const backdropPress=useRef(false);
   useLayoutEffect(()=>{
     const dialog=ref.current!;
     dialog.showModal();
@@ -132,17 +148,15 @@ export function DeviceOverlay({children,card,onClose,center}:{
         {duration:180,easing:'ease-out'});
     };
   }
-  return <dialog ref={ref} className={styles.overlay} aria-labelledby={title}
-    onCancel={event=>{event.preventDefault();event.stopPropagation();dismiss();}}>
-    <header data-pad-zone="dialog-header">
-      <StudioIcon name="controllerStatus" size={22}/>
-      <h2 id={title}>设备输入</h2>
-      {center&&<button type="button" className="secondary-btn" onClick={center}>DualSense 控制中心</button>}
-      <button type="button" className="ghost-btn" data-dialog-close aria-label={t('关闭')} onClick={dismiss}>
+  return <dialog ref={ref} className={styles.overlay} aria-label={t('设备输入')}
+    onCancel={event=>{event.preventDefault();event.stopPropagation();dismiss();}}
+    onPointerDown={event=>{backdropPress.current=event.target===event.currentTarget;}}
+    onClick={event=>{if(backdropPress.current && event.target===event.currentTarget)dismiss();}}>
+    <div className={styles.body} data-pad-zone="dialog-body">
+      {children(<button type="button" className={styles.close} data-dialog-close aria-label={t('关闭')} onClick={dismiss}>
         <StudioIcon name="close" size={19}/>
-      </button>
-    </header>
-    <div className={styles.body} data-pad-zone="dialog-body">{children}</div>
+      </button>)}
+    </div>
     <div data-pad-hints/>
   </dialog>;
 }

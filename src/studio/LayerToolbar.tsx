@@ -1,5 +1,6 @@
-import {GuideLink} from './GuideLink';
-import {useContext, useMemo, useState} from 'react';
+import {createPortal} from 'react-dom';
+import {LayerSlot} from './LayerSlot';
+import {useContext, useMemo, useState, useRef, useLayoutEffect} from 'react';
 import type {Profile, ProfileLayer, Status} from '../types';
 import {chordParts} from '../types';
 import {actionUsers, commandSources, invalidLayer, newLayer} from '../layers';
@@ -65,75 +66,80 @@ export function LayerToolbar(props: Props) {
 
   const disabled = blocked || recording;
 
+  const slot = useContext(LayerSlot);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
+  const [open,setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const dialog = menu.current;
+    const button = anchor.current;
+    if (!open || !dialog || !button) return;
+    const position = () => {
+      const box = button.getBoundingClientRect();
+      dialog.style.left = Math.max(8, Math.min(box.left, window.innerWidth-dialog.offsetWidth-8))+'px';
+      dialog.style.top = box.bottom+6+'px';
+    };
+    dialog.showModal();
+    position();
+    dialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    const observer = new ResizeObserver(position);
+    observer.observe(button.closest('header') ?? button);
+    window.addEventListener('resize',position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize',position);
+      dialog.close();
+      if (button.isConnected) button.focus({preventScroll:true});
+    };
+  },[open,slot]);
+
+  function choose(id:string) {
+    setOpen(false);
+    onSelect(id);
+  }
+
   return (
-    <div className={styles.layerWrap} data-layer-selector data-pad-zone="layer-bar">
-      <div className={styles.layerBar}>
-        <div className={styles.layerTabs} role="group" aria-label="配置层切换">
-          <button
-            type="button"
-            className={styles.layerPill}
-            aria-pressed={!selected}
-            disabled={disabled}
-            onClick={() => onSelect('')}
-          >
-            {active && !activeNames.length && <span className={styles.liveDot} aria-hidden="true" />}
-            <span>基础层</span>
-          </button>
-          {layers.map((layer, i) => {
-            const isLive = activeNames.includes(layer.name);
-            const count = counts[i] ?? 0;
-            return (
-              <button
-                key={layer.id}
-                type="button"
-                className={styles.layerPill}
-                aria-pressed={selected === layer.id}
-                disabled={disabled}
-                onClick={() => onSelect(layer.id)}
-              >
-                {isLive && <span className={styles.liveDot} title={t('运行中')} aria-hidden="true" />}
-                <span translate="no">{layer.name || t('新配置层')}</span>
-                {count > 0 && <span className={styles.pillCount}>{count}</span>}
-              </button>
-            );
-          })}
-          {layers.length < 8 && (
-            <button
-              type="button"
-              className={styles.addLayerBtn}
-              disabled={disabled}
-              onClick={() => setCreating(true)}
-            >
-              ＋ 新建层
+    <>
+      {slot && createPortal(<div className={styles.layerWrap} data-layer-selector>
+        <span aria-hidden="true">/</span>
+        <button ref={anchor} type="button" className={styles.trigger} data-custom={!!editingLayer}
+          aria-haspopup="dialog" aria-expanded={open} title={t('配置层切换')+' · '+(editingLayer?.name || t('基础层'))}
+          disabled={disabled} onClick={()=>setOpen(true)}>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 7l8-4 8 4-8 4zM2 11l8 4 8-4"/>
+          </svg>
+          <span translate="no">{editingLayer?.name || t('基础层')}</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none"/></svg>
+        </button>
+        {open && <dialog ref={menu} className={styles.menu} aria-label={t('动作层')}
+          onCancel={e=>{e.preventDefault();setOpen(false);}}
+          onClick={e=>{if(e.target===menu.current)setOpen(false);}}>
+          <div data-pad-zone="dialog-body">
+            <strong>{t('动作层')}</strong>
+            <div className={styles.layerTabs} role="group" aria-label={t('配置层切换')}>
+              {[undefined,...layers].map((layer,i)=>{
+                const id=layer?.id ?? '';
+                const live=layer ? activeNames.includes(layer.name) : active && !activeNames.length;
+                return <button type="button" key={id} aria-pressed={id===selected} disabled={disabled} onClick={()=>choose(id)}>
+                  <span aria-hidden="true">{id===selected?'✓':''}</span>
+                  <span><b translate="no">{layer ? layer.name || t('新配置层') : t('基础层')}</b>
+                    {layer && <small>{triggerSummary(layer)}</small>}
+                  </span>
+                  {live && <span className={styles.liveDot} title={t('运行中')} aria-label={t('运行中')} role="img"/>}
+                  {layer && <small title={t('已改 {0} 项').replace('{0}',String(counts[i-1]))}>{counts[i-1]}</small>}
+                </button>;
+              })}
+            </div>
+            {layers.length<8 && <button type="button" disabled={disabled} onClick={()=>{setOpen(false);setCreating(true);}}>
+              {t('＋ 新建层')}
+            </button>}
+            <button type="button" disabled={disabled} onClick={()=>{setOpen(false);setManaging(true);}}>
+              <StudioIcon name="settings" size={16}/>管理层
             </button>
-          )}
-        </div>
-        <div className={styles.barActions}>
-          <GuideLink topic="layers" label="配置层教程" compact/>
-          {active && layers.length > 0 && (
-            <span className={styles.active} role="status">
-              运行：
-              {activeNames.length ? (
-                <span translate="no" title={activeNames.join(' → ')}>
-                  {activeNames.map((name, i) => (
-                    <span key={i}>{i > 0 ? ' → ' : ''}{name}</span>
-                  ))}
-                </span>
-              ) : '基础层'}
-            </span>
-          )}
-          <button
-            type="button"
-            className={styles.manage}
-            title="管理配置层"
-            disabled={disabled}
-            onClick={() => setManaging(true)}
-          >
-            <StudioIcon name="settings" size={14} />
-            <span>管理层</span>
-          </button>
-        </div>
-      </div>
+          </div>
+          <div data-pad-hints/>
+        </dialog>}
+      </div>,slot)}
 
       {editingLayer && (
         <div className={styles.editingBanner} role="status">
@@ -202,7 +208,7 @@ export function LayerToolbar(props: Props) {
           onClose={() => setManaging(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 

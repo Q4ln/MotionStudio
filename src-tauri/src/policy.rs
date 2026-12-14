@@ -80,7 +80,8 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
             }
             let start = ui.start_function;
             let down = |vk| unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) < 0 };
-            let pressed = start != 0 && down(0x6f + i32::from(start));
+            let pressed = motion_core::navigation::function_vk(start).is_some_and(down);
+            let stop_down = motion_core::navigation::function_vk(ui.stop_function).is_some_and(down);
             let status = &snapshot.status;
             let serial = (snapshot.restart_count, status.mapping_shortcut_serial);
             let pad_edge = previous_pad.replace(serial).is_some_and(|(worker, last)| {
@@ -97,7 +98,7 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
             if (keyboard_edge || (pad_edge && status.mapping_shortcut_start && ui.start_pad.is_some()
                 && matches!(status.state.as_str(), "idle" | "observing")))
                 && snapshot.engine_ready && !snapshot.status.emitting && !snapshot.status.binding_capture
-                && ![0x10,0x11,0x12,0x5b,0x5c,0x7b,0x6f+i32::from(ui.stop_function)].into_iter().any(down)
+                && ![0x10,0x11,0x12,0x5b,0x5c].into_iter().any(down) && !stop_down
                 && !state.shortcut_capture_until.lock().unwrap().is_some_and(|until| Instant::now() < until)
             {
                 use tauri::Emitter;
@@ -180,7 +181,7 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
             let panel_enabled = running && !capture && snapshot.engine_ready
                 && snapshot.status.emitting && state.overlay_plugin.active()
                 && state.settings.lock().unwrap().quick_panels;
-            if let Err(e) = panels.poll(&app, panel_enabled, down) {
+            if let Err(e) = panels.poll(&app, panel_enabled, |vk| !stop_down && down(vk)) {
                 state.client.log(e)
             }
             let current_input_revision = state.switch_input_revision.load(Ordering::Acquire);

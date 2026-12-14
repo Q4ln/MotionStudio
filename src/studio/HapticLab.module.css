@@ -22,9 +22,6 @@
 .actions progress{accent-color:var(--accent);min-width:0;flex:1}
 .actions>span{flex:1}
 .actions h3+span{flex:initial}
-.selector{display:flex;gap:3px;border-radius:var(--control-radius);background:var(--bg-1);padding:3px}
-.selector button{border:0;background:transparent;color:var(--text-muted);padding:5px 10px;border-radius:var(--control-radius);cursor:pointer}
-.selector button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 12%,var(--bg-2));color:var(--accent);font-weight:600}
 .panel .custom{margin:0;padding-top:4px}
 .custom fieldset>button{justify-self:start}
 @media(max-width:700px){.stats{grid-template-columns:1fr auto}}

@@ -1,4 +1,3 @@
-import {GuideLink} from './GuideLink';
 import {CopyAI,diagnosis} from './AIHelp';
 import {useId, useState, type ReactNode} from 'react';
 import type { ComponentKind, ComponentRemoval, ComponentStatus, IoRates, Snapshot } from '../types';
@@ -167,7 +166,6 @@ export function SystemPage(props: Props) {
       <PreferenceGroup title="组件管理" icon="settings">
         <div className={prefs.row}>
           <p>升级后可沿用已就绪的驱动。安装时只会补齐缺少的驱动。</p>
-          <GuideLink topic="connect" label="安装教程"/>
         </div>
         <div className={prefs.actions}>
           {needsInstall&&<button type="button" className="primary-btn" disabled={maintenanceBlocked} onClick={props.onInstallAll}>一键安装所需组件</button>}
@@ -239,7 +237,7 @@ export function SystemPage(props: Props) {
             <p>自动隐藏不依赖官方管理工具。此处仅供手动维护已有规则。</p>
             <button type="button" className="secondary-btn" disabled={busy||automaticBusy} onClick={()=>props.onOpen('hidhide')}>官方管理工具</button>
             {components?.hidhide.status==='running'&&!components.cliAvailable&&<p>未检测到手动管理工具，自动隐藏仍可正常使用。</p>}
-            <p>启动映射时自动藏起实体手柄，只让游戏看到虚拟手柄；停止、按 F12 或退出软件后自动恢复。</p>
+            <p>启动映射时自动藏起实体手柄，只让游戏看到虚拟手柄；停止映射或退出软件后自动恢复。</p>
             {automaticBusy && <p className={styles.notice}>自动隐藏会话运行期间，请先停止映射，再手动修改隐藏规则。</p>}
             {components?.devices.map(device => <div className="studio-device-rule" key={device.id}>
               <div><strong>{device.name || device.description}</strong>
@@ -329,7 +327,6 @@ export function SystemPage(props: Props) {
         <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRecover}>重启引擎</button>
       </div>
       <div className={prefs.row}>
-        <GuideLink topic="troubleshooting" label="常见问题"/>
         <div className={prefs.actions}>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onDiagnostics}>导出诊断</button>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRestore}>恢复设置备份</button>

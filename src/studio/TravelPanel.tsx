@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import type {Profile} from '../types';
 import {t} from '../i18n';
 import type {PreviewProps} from './TriggerPreview';
@@ -16,11 +17,13 @@ function Meter({label,value,marks=[]}:{label:string;value?:number;marks?:number[
   </div>;
 }
 
-export function TravelPanel({profile,preview,side,select,labels,dirty,sony}:{
-  profile:Profile;preview:PreviewProps;side:Side;select:(side:Side)=>void;labels:Record<Side,string>;dirty:boolean;sony:boolean;
+export function TravelPanel({profile,preview,side,select,labels,dirty,sony,onSample}:{
+  profile:Profile;preview:PreviewProps;side:Side;select:(side:Side)=>void;labels:Record<Side,string>;dirty:boolean;sony:boolean;onSample?:(left?:number,right?:number)=>void;
 }){
   const sample=useLiveDeviceStatus(preview.device,preview.status);
   const live=preview.device?sample:undefined;
+  const left=live?.axes[4],right=live?.axes[5];
+  useEffect(()=>{onSample?.(left,right);},[onSample,left,right]);
   const pad=live?.emitting&&live.output_gamepad?.connected?live.output_preview?.pad:null;
   return <div className={styles.readouts} data-trigger-readouts="">
     {sides.map(s=>{

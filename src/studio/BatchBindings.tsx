@@ -10,6 +10,7 @@ import {Dialog} from './Controls';
 import styles from './BatchBindings.module.css';
 
 export type BatchScope = {
+  stopFunction?:number;
   profileId: string;
   profileName: string;
   layerId: string;
@@ -202,13 +203,13 @@ export function BatchBindings({scope,progress,onProgress,busy=false,captureLease
       output:true,
       pointerArea:captureArea.current,
       wheelReady,
-      cancelOnEmergency:true,
+      stopFunction:scope.stopFunction,
       onValue:value=>{if (inputGeneration.current===step) record.current(value);},
       onPreview:setPreview,
       onCancel:()=>void stop(),
       onError:setLocalError,
     });
-  },[recording,step,stop]);
+  },[recording,step,stop,scope.stopFunction]);
 
   useEffect(()=>{
     activeRow.current?.scrollIntoView({block:'nearest',inline:'nearest'});

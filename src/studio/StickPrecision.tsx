@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {save} from '@tauri-apps/plugin-dialog';
@@ -231,12 +232,12 @@ export function StickPrecision({status,busy}:{status?:Status;busy:boolean}){
     <div className={panel.deviceHeader}><h3>摇杆精度诊断</h3><span>轨迹点密度 · 步进 · Xbox 回读</span></div>
     <div className={styles.body}>
       <div className={styles.row}>
-        <div className={panel.viewModes}>
+        <SegmentedControl value={right} compact aria-label="摇杆">
           {[false,true].map(r=><button key={String(r)} type="button" disabled={!!running}
             aria-pressed={right===r} onClick={()=>{
               if(r!==right){setRight(r);setReport(undefined);setError('');}
             }}>{r?'右摇杆':'左摇杆'}</button>)}
-        </div>
+        </SegmentedControl>
         {running?<button type="button" className="secondary-btn" onClick={end}>提前结束</button>:
           <button type="button" className="primary-btn" disabled={!available||busy} onClick={()=>void start()}>
             {report?'重新采样 · 10 秒':'开始采样 · 10 秒'}
@@ -255,10 +256,10 @@ export function StickPrecision({status,busy}:{status?:Status;busy:boolean}){
           <span className={styles.info}>摇杆输入后端 <b>{trace.xinput_slot==null?'SDL':'XInput #'+(trace.xinput_slot+1)}</b></span>
           <span className={styles.info}>轮询设置 <b>{trace.io_rates.polling_hz} Hz</b></span>
           {trace.emitting&&<span className={styles.info}>输出设置 <b>{trace.display_sync?.live?'跟随显示刷新':(trace.io_rates.output_hz||trace.io_rates.polling_hz)+' Hz'}</b></span>}
-          <div className={panel.viewModes} aria-label="同步放大轨迹">
+          <SegmentedControl value={view.zoom} compact aria-label="同步放大轨迹">
             {[1,4,16,64].map(zoom=><button type="button" key={zoom} aria-pressed={view.zoom===zoom}
               onClick={()=>setView(zoom===1?HOME:{...view,zoom})}>{zoom}×</button>)}
-          </div>
+          </SegmentedControl>
         </div>
         <p className={styles.hint}>每张图右上角为不同坐标数。对比同一段轨迹，查看采样点从哪一步开始变稀。</p>
         <div className={styles.grid} data-streams={streams}>

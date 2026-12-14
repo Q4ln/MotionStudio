@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {memo, useContext, useEffect, useId, useRef, useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
@@ -10,7 +11,7 @@ import {
   gyroAccelerationToIo,
   gyroPreviewToIoBezier,
   ioBezierToGyroGainBezier,
-  isGainAccelBezier,
+  gyroEditorMode,
   presetIoBezier,
   type CurveChoiceId,
   type StickCurveSource,
@@ -140,28 +141,25 @@ export function AccelerationSettings({profile, update}: Props) {
   const a = profile.gyro.acceleration;
   const jsm = usesJsmAim(profile.gyro);
   const setAccelField = (key: string, value: unknown) =>
-    update(p => {(p.gyro.acceleration as unknown as Record<string, unknown>)[key] = value;});
+    update(p => {
+      p.gyro.acceleration.editor_mode = 'accel';
+      (p.gyro.acceleration as unknown as Record<string, unknown>)[key] = value;
+    });
   const bezierPaths = [
     'gyro.acceleration.curve',
+    'gyro.acceleration.editor_mode',
     'gyro.acceleration.bezier_points',
     'gyro.acceleration.fast_multiplier',
     'gyro.acceleration.start_dps',
     'gyro.acceleration.full_dps',
   ];
 
-  const isDataAccelMode =
-    (a.curve === 'bezier' && isGainAccelBezier(a.bezier_points ?? [])) ||
-    a.curve === 'custom' ||
-    (a.curve !== 'bezier' && (a.curve !== 'linear' || a.fast_multiplier > 1));
-
-  const [modeOverride, setModeOverride] = useState<'shape' | 'accel' | null>(null);
+  const isDataAccelMode = gyroEditorMode(a) === 'accel';
   const [convertingGainBezier, setConvertingGainBezier] = useState(false);
   const [convertFailed, setConvertFailed] = useState(false);
   const convertToken = useRef(0);
 
-  const panelMode: 'shape' | 'accel' = pro
-    ? (modeOverride ?? (isDataAccelMode ? 'accel' : 'shape'))
-    : 'shape';
+  const panelMode = pro && isDataAccelMode ? 'accel' : 'shape';
 
   const {ioBezier: derivedIo, preset: detectedPreset, strength, fullDps, scale} = gyroAccelerationToIo(a);
   const bezierKey = JSON.stringify(a.bezier_points ?? []);
@@ -202,7 +200,6 @@ export function AccelerationSettings({profile, update}: Props) {
   function commitIo(nextIo: ResponsePoint[], nextFullDps = activeFullDps, nextScale = activeScale, keepDraft = false) {
     const gainBezier = ioBezierToGyroGainBezier(nextIo, nextFullDps, nextScale);
     draftRef.current = keepDraft ? {key: JSON.stringify(gainBezier), points: nextIo} : null;
-    setModeOverride('shape');
     update(p => {
       p.gyro.acceleration.curve = 'bezier';
       p.gyro.acceleration.full_dps = nextFullDps;
@@ -210,18 +207,19 @@ export function AccelerationSettings({profile, update}: Props) {
         p.gyro.acceleration.start_dps = Math.max(0, nextFullDps - 10);
       }
       p.gyro.acceleration.fast_multiplier = nextScale;
+      p.gyro.acceleration.editor_mode = 'shape';
       p.gyro.acceleration.bezier_points = gainBezier;
     });
   }
 
   function selectPreset(choice: CurveChoiceId) {
     setSyncedNotice('');
-    setModeOverride('shape');
     if (choice === 'linear') {
       setEditingCustom(false);
       draftRef.current = null;
       update(p => {
         p.gyro.acceleration.curve = 'linear';
+        delete p.gyro.acceleration.editor_mode;
         p.gyro.acceleration.fast_multiplier = 1;
         p.gyro.acceleration.bezier_points = [];
       });
@@ -246,7 +244,6 @@ export function AccelerationSettings({profile, update}: Props) {
   function switchPanelMode(next: 'shape' | 'accel') {
     setSyncedNotice('');
     setConvertFailed(false);
-    setModeOverride(next);
     if (next === 'accel') {
       if (isDataAccelMode) return;
       const start = a.start_dps > 0 && a.start_dps < 800 ? a.start_dps : 40;
@@ -255,6 +252,7 @@ export function AccelerationSettings({profile, update}: Props) {
       setEditingCustom(false);
       update(p => {
         p.gyro.acceleration.curve = 'linear';
+        p.gyro.acceleration.editor_mode = 'accel';
         p.gyro.acceleration.start_dps = start;
         p.gyro.acceleration.full_dps = full;
         p.gyro.acceleration.fast_multiplier = p.gyro.acceleration.fast_multiplier > 1 ? p.gyro.acceleration.fast_multiplier : 1.6;
@@ -267,6 +265,7 @@ export function AccelerationSettings({profile, update}: Props) {
     setEditingCustom(false);
     update(p => {
       p.gyro.acceleration.curve = 'linear';
+      delete p.gyro.acceleration.editor_mode;
       p.gyro.acceleration.fast_multiplier = 1;
       p.gyro.acceleration.bezier_points = [];
     });
@@ -274,9 +273,9 @@ export function AccelerationSettings({profile, update}: Props) {
 
   async function selectAccelStyle(style: 'linear' | 'natural' | 'sigmoid' | 'bezier') {
     setConvertFailed(false);
-    setModeOverride('accel');
     if (style !== 'bezier') {
       update(p => {
+        p.gyro.acceleration.editor_mode = 'accel';
         p.gyro.acceleration.curve = style;
         p.gyro.acceleration.bezier_points = [];
         if (p.gyro.acceleration.fast_multiplier <= 1) {
@@ -309,6 +308,7 @@ export function AccelerationSettings({profile, update}: Props) {
     }
     update(p => {
       p.gyro.acceleration.curve = 'bezier';
+      p.gyro.acceleration.editor_mode = 'accel';
       p.gyro.acceleration.bezier_points = path;
     });
   }
@@ -363,10 +363,9 @@ export function AccelerationSettings({profile, update}: Props) {
     {pro && (
       <div className={styles.curveInlineRow}>
         <SettingLabel label="曲线模式"/>
-        <div className={styles.activationModes} role="group" aria-label="体感曲线模式">
+        <SegmentedControl value={panelMode} aria-label="体感曲线模式">
           <button
             type="button"
-            className="secondary-btn"
             aria-pressed={panelMode === 'shape'}
             onClick={() => switchPanelMode('shape')}
           >
@@ -374,13 +373,12 @@ export function AccelerationSettings({profile, update}: Props) {
           </button>
           <button
             type="button"
-            className="secondary-btn"
             aria-pressed={panelMode === 'accel'}
             onClick={() => switchPanelMode('accel')}
           >
             高速加速（慢速 1×）
           </button>
-        </div>
+        </SegmentedControl>
       </div>
     )}
 
@@ -390,7 +388,7 @@ export function AccelerationSettings({profile, update}: Props) {
         <SettingField label="提速方式" path={bezierPaths}>
           <div className={styles.curveInlineRow}>
             <SettingLabel label="提速方式"/>
-            <div className={styles.activationModes} role="group" aria-label="提速方式">
+            <SegmentedControl value={accelStyle} aria-label="提速方式">
               {(
                 [
                   ['linear', '线性提速'],
@@ -402,7 +400,6 @@ export function AccelerationSettings({profile, update}: Props) {
                 <button
                   key={id}
                   type="button"
-                  className="secondary-btn"
                   aria-pressed={accelStyle === id}
                   disabled={convertingGainBezier}
                   onClick={() => void selectAccelStyle(id)}
@@ -410,7 +407,7 @@ export function AccelerationSettings({profile, update}: Props) {
                   {label}
                 </button>
               ))}
-            </div>
+            </SegmentedControl>
           </div>
         </SettingField>
         {convertFailed && <p role="status" className={styles.hint}>曲线暂未更新，请检查当前参数。</p>}
@@ -598,14 +595,14 @@ function SmoothingPresets({profile,update}:Props) {
   return <SettingField label="防抖预设" path={paths}>
     <div className={settingStyles.row}>
       <SettingLabel label="防抖预设" help="预设只调整平滑方式和强度。按键扰动抑制、加速曲线、死区、吸附和刹车保持不变。"/>
-      <div className={styles.activationModes} role="group" aria-label="防抖预设">
-        {smoothingPresets.map(([label,ms])=><button key={ms} type="button" className="secondary-btn" aria-pressed={selected===ms}
+      <SegmentedControl value={selected ?? "manual"} aria-label="防抖预设">
+        {smoothingPresets.map(([label,ms])=><button key={ms} type="button" aria-pressed={selected===ms}
           onClick={()=>{setManual(false);update(p=>setSmoothingPreset(p.gyro,ms));}}>{label}</button>)}
-        <button type="button" className="secondary-btn" aria-pressed={selected===undefined} onClick={event=>{
+        <button type="button" aria-pressed={selected===undefined} onClick={event=>{
           setManual(true);
           event.currentTarget.closest('details')?.querySelector<HTMLElement>('[data-smoothing-controls] :is(button[role="switch"],select):not(:disabled)')?.focus();
         }}>自定义</button>
-      </div>
+      </SegmentedControl>
       {selected===undefined&&<span className={styles.hint}>可在下方分别调整各项平滑参数，修改会实时更新预览。</span>}
     </div>
   </SettingField>;
@@ -682,10 +679,10 @@ export function StabilitySettings({profile,update,onOpenDevice,deviceNoise}:Prop
         <div>
           {splitSmoothing&&<div className={settingStyles.row}>
             <span>预览方向</span>
-            <div className={styles.activationModes} role="group" aria-label="预览方向">
-              <button type="button" className="secondary-btn" aria-pressed={previewAxis==='horizontal'} onClick={()=>setPreviewAxis('horizontal')}>水平移动</button>
-              <button type="button" className="secondary-btn" aria-pressed={previewAxis==='vertical'} onClick={()=>setPreviewAxis('vertical')}>垂直移动</button>
-            </div>
+            <SegmentedControl value={previewAxis} aria-label="预览方向">
+              <button type="button" aria-pressed={previewAxis==='horizontal'} onClick={()=>setPreviewAxis('horizontal')}>水平移动</button>
+              <button type="button" aria-pressed={previewAxis==='vertical'} onClick={()=>setPreviewAxis('vertical')}>垂直移动</button>
+            </SegmentedControl>
           </div>}
           <StabilityCurve kind="smoothing" {...graph} gyro={previewGyro}/>
         </div>

@@ -64,7 +64,11 @@ export function DraftHistory({entry,saved,blocked,edit}:{
   return <div className={s.undo}>
     <button className="ghost-btn" disabled={blocked||!counts[0]} title={t('撤销上一步')+' · Ctrl+Z'} aria-label={t('撤销上一步')} onClick={()=>move(false)}>↶</button>
     <button className="ghost-btn" disabled={blocked||!counts[1]} title={t('重做')+' · Ctrl+Y'} aria-label={t('重做')} onClick={()=>move(true)}>↷</button>
-    <button className="secondary-btn" disabled={blocked} onClick={()=>setOpen(true)}>配置历史</button>
+    <button className="ghost-btn" disabled={blocked} title={t('配置历史')} aria-label={t('配置历史')} onClick={()=>setOpen(true)}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/>
+      </svg>
+    </button>
     {open&&<Versions entry={entry} blocked={blocked} close={()=>setOpen(false)} restore={profile=>{edit({...entry,profile});setOpen(false)}}/>}
   </div>
 }

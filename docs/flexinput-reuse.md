@@ -8,7 +8,9 @@ Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` remains unchanged.
 - The existing per-event path feeds runtime/signals.rs. Online variance uses advancing sensor timestamps only. One-second counter differences measure polls, input changes and output reports separately. The graph does not change event timing or integration.
 - `crates/devices/src/sdl_raw.rs::event_feedback` handles game lighting and motors. The SDL adapter lacks ownership controls for player and microphone indicators. Studio uses the existing 47-byte effect writer on the selected SDL worker, following `crates/devices/src/gyro.rs::player_led_mask` and the DualSense valid flags. Only changed LED fields are enabled. The existing relay remains responsible for adaptive triggers and haptics.
 - `crates/devices/src/sdl_raw.rs::event_devices` may enumerate HIDMaestro companions without the SDL virtual flag. Studio excludes names containing HIDMaestro case-insensitively before selection, retaining the existing origin checks and `crates/core/src/own_virtual.rs::is_own_usb_serial` guard.
+- Trigger input testing uses the existing status axes 4 and 5 from `crates/devices/src/sdl_raw.rs::event_snapshot` and `take_raw_event` at the commit above. SDL exposes values without a reliable analog capability flag. Studio reports observed travel per side in the editor only, without a second reader, profile changes or changes to input processing.
 - Studio computes rainbow, trigger depth and battery indicator values from the existing runtime clock, selected pad axes and power sample. It reuses the same feedback path and player LED masks above without extra polling. The bundled, removable editor uses existing profile effects and trigger preview commands.
+- FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` has no independent physical speaker/headset level API in `crates/devices/src/gyro.rs`. The controls in `crates/usbip/src/audio.rs` address the virtual device. Studio sends only the selected volume and routing fields through the same SDL worker as the indicators. The [DualSense Tester output controls](https://github.com/daidr/dualsense-tester/blob/main/src/router/DualSense/views/OutputPanel.vue) and [volume ranges](https://github.com/daidr/dualsense-tester/blob/main/src/utils/dualsense/audioVolume.ts) provided protocol references. No audio stream or additional device handle is opened.
 - The plugin reuses the physical container matching in dualsense_relay.rs and FlexInput `crates/devices/src/devnode.rs` for Windows endpoint volume and mute. No default audio device fallback or global mixer control.
 
 ## Controller mapping shortcuts
@@ -21,7 +23,7 @@ FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` uses one digital enable in 
 
 ## DualSense trigger controls
 
-At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/device_cal.rs::apply_trigger_range` and `crates/engine/src/eval/modules/jsm/analog.rs` determine calibrated soft and full pulls before digital snap. Studio inverts that calibration for hardware zones, leaving the action state machine untouched. Progressive resistance composes suffix masks from the existing Feedback encoder because its public effect uses a single force. Preview uses the same resolver and selected SDL writer as normal mapping.
+At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/device_cal.rs::apply_trigger_range` and `crates/engine/src/eval/modules/jsm/analog.rs` determine calibrated soft and full pulls before digital snap. Studio inverts that calibration for hardware zones, leaving the action state machine untouched. Progressive resistance composes suffix masks from the existing Feedback encoder because its public effect uses a single force. Preview uses the same resolver and selected SDL writer as normal mapping. Studio renews the preview while the editor is active. The engine restores output on explicit release or a missed 1.5-second heartbeat, without a fixed session limit.
 
 At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/devices/src/gyro.rs::encode_trigger_effect` already implements the DualSense effects but is private to the device backend. Expose its parameter struct, fields and encoder without changing the encoding. Studio selects modes from `crates/core/src/automap.rs::TriggerMode`, maps user levels 1–8 to 0–7, and arbitrates per-side game and profile effects through the selected SDL capture worker. No extra device handle, polling loop or SDL library. Original hashes and license notices are retained.
 
@@ -857,3 +859,40 @@ FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/ac
 ## Optional mapping lifecycle
 
 FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/devices/src/sdl_raw.rs::event_devices` and `event_connected` already supply enumeration and connection state. Studio consumes the existing snapshots to request the regular mapping start at launch or on a selected physical device arrival. It rechecks the session and device before starting. On loss, the optional stop policy uses the same runtime stop and release path in place of the normal reconnect wait. No extra SDL reader, input processing, vendor changes or timing changes.
+
+### Configurable Studio stop key
+
+At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/virtual/src/keyboard.rs` maps F1–F12 for HID output. Studio's physical stop-key polling is host policy. Reuse the existing `SetUiBindings` and emergency release path, with F12 as the default and zero for no keyboard binding. No vendor, SDL or output catalogue changes.
+
+## DualSense direct Bluetooth audio tests
+
+FlexInput commit `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`. The physical paths in
+`crates/devices/src/sdl_backend.rs::DeviceBackend::send` and
+`crates/devices/src/layouts.rs::dualsense_outputs` expose controller feedback.
+`crates/usbip/src/audio.rs` serves the virtual device. None provides a physical
+Bluetooth microphone source or a headphone test stream. Studio uses
+`crates/devices/src/gyro.rs::dualsense_bt_crc32` and FlexInput's SDL HID bindings
+to the existing verified DLL. No vendor files changed.
+
+`crates/engine/src/haptics/bt_audio.rs` shares Studio's stereo Opus encoder and
+512-to-480 conversion with `haptics/dualsense_bt.rs`. Report fields were checked
+against [dualsense-tester](https://github.com/daidr/dualsense-tester/tree/5bc7ecee9f9bd09c7a562b5f0f2cbc0c35c710f9/src/utils/dualsense)
+(`microphoneProtocol.ts`, `btAudioStream.ts`) and its
+`src/composables/useDualSenseMicrophone.ts`. The worker uses only the selected
+physical Bluetooth interface. Clip samples remain in the worker, capped at ten
+seconds. The UI renews the session every 500 ms with a two-second lease.
+During explicit microphone tests in observation mode the capture owner keeps
+polling for disconnects but suppresses mixed reports and their trailing events.
+SDL 3.4.16's HIDAPI PS5 driver otherwise interprets both subtypes of 0x31 as pad
+state. Normal capture still processes timestamped events in FIFO order.
+
+## Gyro curve editor coordinates (issue #4)
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` exposes
+`crates/engine/src/eval/modules/jsm/cc.rs` as `jsm_motion_curves`.
+Its `Settings` and `sensitivity` concern runtime response. Studio stores an optional
+`gyro.acceleration.editor_mode` for display and editing because normalized response
+curves and free gain curves share the same serialized gain points. Legacy profiles
+use the stored scales and anchor positions to infer the editor. Studio's
+`crates/engine/src/engine/jsm.rs` continues to sample the original gain points.
+The metadata does not affect evaluation. No vendor changes.

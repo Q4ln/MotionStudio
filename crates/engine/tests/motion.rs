@@ -7,6 +7,23 @@ use motion_core::{
 };
 use motion_filters::{FilterConfig, Stage};
 
+#[test]
+fn gyro_curve_editor_mode_survives_profile_reload() {
+    use motion_core::profile::CurveEditorMode;
+    let mut p = profile();
+    assert_eq!(p.gyro.acceleration.editor_mode, None);
+    p.gyro.acceleration.curve = Curve::Bezier;
+    let path = vec![[0., 0.5], [1., 1.], [4., 1.], [7., 1.],
+                    [35., 1.], [49., 2.7], [70., 2.7]];
+    p.gyro.acceleration.bezier_points = path.clone();
+    for mode in [CurveEditorMode::Accel, CurveEditorMode::Shape] {
+        p.gyro.acceleration.editor_mode = Some(mode);
+        let restored = parse_profile(&toml::to_string(&p).unwrap()).unwrap();
+        assert_eq!(restored.gyro.acceleration.editor_mode, Some(mode));
+        assert_eq!(restored.gyro.acceleration.bezier_points, path);
+    }
+}
+
 fn profile() -> Profile {
     let mut p = parse_profile(include_str!("../../../examples/gyro-mouse.toml")).unwrap();
     p.stick_deadzone = 0.; // Motion tests isolate upstream motion from source calibration.

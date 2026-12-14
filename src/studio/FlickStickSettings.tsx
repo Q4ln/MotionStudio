@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {memo, useId, useRef} from 'react';
 import type {Profile} from '../types';
 import {useLanguage} from '../i18n';
@@ -76,10 +77,10 @@ export const FlickStickSettings = memo(function FlickStickSettings({profile,upda
       </div></SettingField>
       {enabled&&<div className={layout.modes}>
         <SettingField label="摇杆模式" path={modePaths.slice(1)} inheritance={false}>
-          <div className={styles.activationModes} role="group" aria-label="摇杆模式">
-            {modes.map(([key,label])=><button key={key} type="button" className="secondary-btn" aria-pressed={key===mode}
+          <SegmentedControl value={mode} aria-label="摇杆模式">
+            {modes.map(([key,label])=><button key={key} type="button" aria-pressed={key===mode}
               onClick={()=>choose(key)}>{label}</button>)}
-          </div>
+          </SegmentedControl>
         </SettingField>
         <span>{modes.find(([key])=>key===mode)![2]}</span>
       </div>}

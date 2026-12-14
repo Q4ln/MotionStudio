@@ -1,3 +1,4 @@
+import {SegmentedControl} from './SegmentedControl';
 import {useState} from 'react';
 import {t} from '../i18n';
 import type {MouseTracePoint,PadTracePoint} from '../types';
@@ -73,19 +74,19 @@ export function OutputWaveform({mouse,pad,mouseTime,padTime,hasPad,sampleMs}:{
   const unit=isMouse?cumulative?'计数':'计数/秒':'%';
   const peak=Math.max(0,...points.flatMap(point=>[Math.abs(point.x),Math.abs(point.y)]));
   return <div className={styles.waveform}>
-    <div className={styles.tools} role="group" aria-label="波形输出来源">
+    <SegmentedControl value={selected} compact aria-label="波形输出来源">
       {([['mouse','鼠标'],...(hasPad?[['right','右摇杆'],['left','左摇杆']]:[])] as [Source,string][]).map(([value,label])=>
-        <button type="button" className="ghost-btn" key={value} aria-pressed={selected===value} onClick={()=>{setSource(value);setCursor(undefined);}}>{label}</button>)}
-    </div>
+        <button type="button" key={value} aria-pressed={selected===value} onClick={()=>{setSource(value);setCursor(undefined);}}>{label}</button>)}
+    </SegmentedControl>
     <div className={styles.waveOptions}>
-      {isMouse?<div className={styles.tools} role="group" aria-label="鼠标波形类型">
-        <button type="button" className="ghost-btn" aria-pressed={!cumulative} onClick={()=>setCumulative(false)}>位移速度</button>
-        <button type="button" className="ghost-btn" aria-pressed={cumulative} onClick={()=>setCumulative(true)}>累计位移</button>
-      </div>:<span className={styles.explanation}>最终摇杆幅度</span>}
-      <div className={styles.tools} role="group" aria-label="波形时间范围">
-        {[500,1000,3000].map(ms=><button type="button" className="ghost-btn" key={ms} aria-pressed={windowMs===ms}
+      {isMouse?<SegmentedControl value={cumulative} compact aria-label="鼠标波形类型">
+        <button type="button" aria-pressed={!cumulative} onClick={()=>setCumulative(false)}>位移速度</button>
+        <button type="button" aria-pressed={cumulative} onClick={()=>setCumulative(true)}>累计位移</button>
+      </SegmentedControl>:<span className={styles.explanation}>最终摇杆幅度</span>}
+      <SegmentedControl value={windowMs} compact aria-label="波形时间范围">
+        {[500,1000,3000].map(ms=><button type="button" key={ms} aria-pressed={windowMs===ms}
           onClick={()=>{setWindowMs(ms);setCursor(undefined);}}>{ms/1000} s</button>)}
-      </div>
+      </SegmentedControl>
     </div>
     <div className={styles.legend}>
       <span className={styles.horizontal}>X · 水平</span><span className={styles.vertical}>Y · 垂直</span>

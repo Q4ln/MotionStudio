@@ -163,7 +163,7 @@ export function layerSettingOverridden(layer: ProfileLayer, path: string): boole
 const linkedSettings=[
   ['gyro.activation','gyro.activation_mode','gyro.pause_input'],
   ['gyro.motion.mode','gyro.output','gyro.motion.edge.mode'],
-  ['gyro.acceleration.curve','gyro.acceleration.bezier_points'],
+  ['gyro.acceleration.curve','gyro.acceleration.bezier_points','gyro.acceleration.editor_mode'],
   ['enabled','only','rotate_only','stick_aim'].map(key=>'gyro.motion.flick.'+key),
   ['enabled','model','bezier_points','points'].map(key=>'gyro.right_stick_curve.'+key),
   ['stick_mouse.response_model','stick_mouse.response_bezier','stick_mouse.response_points'],

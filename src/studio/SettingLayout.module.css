@@ -116,7 +116,6 @@
   --motion-soft:color-mix(in srgb,var(--accent) 9%,var(--bg-2));
   --motion-ring:color-mix(in srgb,var(--accent) 16%,transparent);
   --motion-placeholder:var(--text-muted);
-  --motion-shadow:0 1px 3px #0f172a14,0 1px 2px #0f172a0a;
   --section-radius:16px;
   --motion-columns:repeat(2,minmax(0,1fr));
   --motion-gap:24px;
@@ -192,8 +191,10 @@
 .editorGrid .help > button:global(.ghost-btn):is(:hover,:focus-visible,[aria-expanded=true]) {
   color:var(--accent); border-color:var(--accent); background:var(--motion-soft);
 }
-.editorGrid .field:has(.help:hover) { z-index:3; }
+/* Let the tooltip alone clear the sticky profile tabs (z-index: 4). */
+.editorGrid .field:has(.help:focus-within) { z-index:auto; }
 .editorGrid .help > p {
+  z-index:5;
   top:auto; bottom:calc(100% + 8px); left:50%; translate:-50% 0; width:max-content; max-width:240px;
   padding:7px 11px; background:#0f172a; color:#f8fafc; border-radius:6px; border:0; font-size:12px; line-height:1.45;
 }

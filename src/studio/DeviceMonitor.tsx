@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import {SegmentedControl} from './SegmentedControl';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Quaternion, Vector3 } from 'three';
 import { buttonNames, type Device, type Status } from '../types';
 import Controller from './Controller';
@@ -33,7 +34,7 @@ function anglesFor(pose: Quaternion) {
   ].map(value => Math.abs(value) < 0.05 ? 0 : value);
 }
 
-export function DeviceMonitor({ device, status }: { device: Device; status?: Status }) {
+export function DeviceMonitor({ device, status, summary }: { device: Device; status?: Status; summary:ReactNode }) {
   const [follow, setFollow] = useState(true);
   const [failure, setFailure] = useState<ControllerPreviewFailure>();
   const [origin, setOrigin] = useState<{ revision: number; pose: Quaternion }>();
@@ -53,20 +54,20 @@ export function DeviceMonitor({ device, status }: { device: Device; status?: Sta
     : status?.state === 'preparing_output' ? '正在准备输出'
     : status ? '正在观察输入' : '开始观察后显示实时输入。';
 
-  return <section className={'app-card ' + styles.monitor}>
+  return <section className={styles.monitor}>
     <div className={styles.deviceHeader}>
       <div>
-        <h2>实时输入</h2>
+        <h2 translate="no">{device.name}</h2>
         <p className="studio-muted" role="status">{mode}</p>
       </div>
       <div className={styles.previewControls}>
       {!following && <ControllerLayoutPicker/>}
-      {device.gyro && <div className={styles.viewModes} role="group" aria-label="手柄预览视角">
-        <button type="button" className="ghost-btn" aria-pressed={following} disabled={!pose || !!failure}
+      {device.gyro && <SegmentedControl value={following} compact aria-label="手柄预览视角">
+        <button type="button" aria-pressed={following} disabled={!pose || !!failure}
           onClick={() => setFollow(true)}>跟随姿态</button>
-        <button type="button" className="ghost-btn" aria-pressed={!following}
+        <button type="button" aria-pressed={!following}
           onClick={() => setFollow(false)}>固定正视</button>
-      </div>}
+      </SegmentedControl>}
       </div>
     </div>
     <div className={styles.statusLayout}>
@@ -87,15 +88,16 @@ export function DeviceMonitor({ device, status }: { device: Device; status?: Sta
             <span>{displayedLayout === 'ps' ? 'R2' : 'RT'} <strong>{status ? reading((status.axes[5] ?? 0) * 100, 0, '%') : '—'}</strong></span>
           </div>
         </div>
+        {summary}
         {failure && <p className={styles.previewHint}>{failure === 'graphics'
           ? '三维图形功能暂时不可用，已切换到固定正视。'
           : '三维模型文件载入失败，已切换到固定正视。'}</p>}
       </div>
       <div className={styles.panel}>
-        <div className={styles.readoutModes + ' ' + styles.viewModes} role="group" aria-label="实时信号视图">
-          <button type="button" className="ghost-btn" aria-pressed={!showOutput} onClick={()=>setShowOutput(false)}>体感数据</button>
-          <button type="button" className="ghost-btn" aria-pressed={showOutput} onClick={()=>setShowOutput(true)}>输出预览</button>
-        </div>
+        <SegmentedControl value={showOutput} compact aria-label="实时信号视图">
+          <button type="button" aria-pressed={!showOutput} onClick={()=>setShowOutput(false)}>体感数据</button>
+          <button type="button" aria-pressed={showOutput} onClick={()=>setShowOutput(true)}>输出预览</button>
+        </SegmentedControl>
         <OutputMonitor key={`${status?.revision}:${status?.output_preview?.generation}:${status?.emitting}`}
           status={status} visible={showOutput}/>
         {!showOutput && <>

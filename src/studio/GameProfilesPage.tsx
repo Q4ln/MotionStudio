@@ -1,5 +1,4 @@
 import {useNavigationMotion} from './useStudioMotion';
-import {GuideLink, tabGuide} from './GuideLink';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel} from './controller-layout';
 import {LayerChanges,changeRows,type PatchLayer} from './LayerChanges';
@@ -230,20 +229,6 @@ export function GameProfilesPage(props: Props) {
   const unboundCount = useMemo(() => profile.actions.filter(action => !action.input.trim()).length, [profile.actions]);
   return <SettingContext.Provider value={settingContext}>
   <div className={styles.page} data-layout={tab === 'actions' || tab === 'gameActions' ? 'mapping' : 'settings'} ref={pageRef}>
-    {showLayerBar && (
-      <LayerToolbar
-        profile={base}
-        profileId={props.profileId}
-        selected={props.editingLayerKey}
-        onSelect={props.onSelectLayer}
-        onUpdate={props.onUpdateBase}
-        onBind={props.onBindLayer}
-        blocked={props.layerBlocked}
-        status={status}
-        onlyChanges={onlyChanges}
-        onToggleOnlyChanges={() => setOnlyChanges(current => !current)}
-      />
-    )}
     <div className={styles.profileNavigation} ref={navigationRef}>
       <nav ref={motion.nav} className={styles.configTabs} aria-label="游戏配置分类" data-pad-zone="game-tabs">
         {shownTabs.map(item=><button key={item.id} type="button" aria-current={tab===item.id?'page':undefined}
@@ -254,7 +239,6 @@ export function GameProfilesPage(props: Props) {
         </button>)}
       </nav>
       <section className={styles.gameOutput} aria-label="游戏配置与输出">
-        <GuideLink topic={tabGuide(tab,virtual)} label="本页教程" compact/>
         <label htmlFor={outputModeId}>输出方式</label>
         <select id={outputModeId} className={styles.outputSelect} value={profile.virtual_gamepad}
           title={sensorsRequired?t('当前开启了传感器直通，只能切换到支持六轴传感器的虚拟手柄。'):undefined}
@@ -270,6 +254,20 @@ export function GameProfilesPage(props: Props) {
         </select>
       </section>
     </div>
+    {showLayerBar && (
+      <LayerToolbar
+        profile={base}
+        profileId={props.profileId}
+        selected={props.editingLayerKey}
+        onSelect={props.onSelectLayer}
+        onUpdate={props.onUpdateBase}
+        onBind={props.onBindLayer}
+        blocked={props.layerBlocked}
+        status={status}
+        onlyChanges={onlyChanges}
+        onToggleOnlyChanges={() => setOnlyChanges(current => !current)}
+      />
+    )}
     {tab==='actions'&&props.uiMode==='pro'&&<p className={styles.profileContext}>{virtual ? '点击手柄按键即可改键，也可以一键填入标准手柄布局。' : '把手柄按键映射成游戏里的键盘或鼠标操作。'}</p>}
     {tab==='actions'&&props.uiMode==='simple'&&proFeatures.length>0&&<div className={settingStyles.shared}>
       <p className={settingStyles.notice}>{t('当前配置包含专业功能（{0}），切到专业模式可完整编辑。').replace('{0}',proFeatures.map(item=>t(item)).join('、'))}</p>
@@ -297,7 +295,7 @@ export function GameProfilesPage(props: Props) {
             axes={status?.device&&status.device.path===device?.path?status.axes:undefined}
             canMeasure={props.canMeasure} onFlickCalibration={props.onFlickCalibration}/>}
           {tab==='compensation' && <GameCurveCompensation profile={profile} update={onUpdate} onCalibrateCurve={props.onCalibrateCurve}/>}
-          {tab==='triggers' && <TriggerSettings onCenter={props.onDualSense?side=>props.onDualSense?.('triggers',side):undefined} key={device?.path} dirty={props.dirty} onEdit={props.onEdit} status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
+          {tab==='triggers' && <TriggerSettings onCenter={props.onDualSense?side=>props.onDualSense?.('triggers',side):undefined} key={JSON.stringify([device?.path,device?.id,status?.reconnects])} dirty={props.dirty} onEdit={props.onEdit} status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
           {tab==='feedback' && <section className="app-card" data-setting-section="feedback-general">
             <div className={styles.feedbackHeading}>
               <h2>震动与灯光</h2>
