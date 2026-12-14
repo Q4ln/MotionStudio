@@ -100,6 +100,8 @@ pub enum Command {
         align: bool,
     },
     CancelCurveProbe { session_id: CalibrationSessionId },
+    SetStopOnDisconnect { enabled: bool },
+    SetControllerLights { lights: crate::controller_lights::Lights },
     SetUiBindings { bindings: crate::navigation::UiBindings },
     SetPadShortcuts {
         bindings: Vec<crate::shortcut::PadShortcut>,
@@ -163,6 +165,10 @@ pub struct StickTrace {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct GyroQuality {
+    #[serde(default)]
+    pub interval_us: Option<f64>,
+    #[serde(default)]
+    pub jitter_us: Option<f64>,
     pub window: u64,
     pub elapsed_us: u64,
     pub received: u64,
@@ -264,7 +270,17 @@ pub struct RecoveryEvent {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PerformanceWindow {
+    pub elapsed_ms: u64,
+    pub poll_hz: f64,
+    pub events_hz: f64,
+    pub output_hz: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_window: Option<PerformanceWindow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery: Option<std::sync::Arc<RecoveryStats>>,
     #[serde(default)]
@@ -310,6 +326,8 @@ pub struct Stats {
     pub sdl_poll_max_us: u64,
     #[serde(default)]
     pub sdl_polls: u64,
+    #[serde(default)]
+    pub input_events: u64,
     #[serde(default)]
     pub sdl_poll_total_us: u64,
     #[serde(default)]
@@ -404,6 +422,10 @@ pub struct Status {
     pub motion: crate::motion::MotionTelemetry,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curve_probe: Option<CurveProbeStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<crate::sdl::PowerInfo>,
+    #[serde(default)]
+    pub light_error: bool,
     pub input_serial: u64,
     #[serde(default)]
     pub mapping_shortcut_serial: u64,
@@ -466,6 +488,8 @@ impl Default for Status {
             calibration_progress: 0.0,
             motion: Default::default(),
             curve_probe: None,
+            power: None,
+            light_error: false,
             input_serial: 0,
             mapping_shortcut_serial: 0,
             mapping_shortcut_start: false,

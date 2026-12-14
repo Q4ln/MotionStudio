@@ -1,4 +1,5 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {useDialogMotion} from './useStudioMotion';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { GamepadTarget } from '../types';
 import { StudioIcon } from './StudioIcon';
 import dialogStyles from './CreateProfileDialog.module.css';
@@ -74,6 +75,7 @@ export function Range({ label, value, min, max, step, onChange, unit = '', help,
   const field = <div className={settingStyles.range} data-slider={slider}>
     <SettingLabel label={label} htmlFor={id} help={help}/>
     {slider && <input aria-label={label+'滑块'} type="range" min={min} max={max} step={step}
+      style={{'--range-fill':(max>min&&Number.isFinite(value)?Math.max(0,Math.min(100,(value-min)*100/(max-min))):0)+'%'} as CSSProperties}
       value={Number.isFinite(value)?value:min} onChange={event=>onChange(event.target.valueAsNumber)}/>}
     <div className={settingStyles.number}>
       <NumericInput id={id} value={value} min={min} max={max} step={step} onChange={onChange}/>
@@ -114,12 +116,13 @@ export function Dialog({ title, onClose, onSubmit, actions, children, descriptio
       if(document.documentElement.dataset.gamepad==='on' && opener instanceof HTMLElement && opener.isConnected && !opener.matches(':disabled'))opener.focus({preventScroll:true});
     };
   }, []);
+  const dismiss=useDialogMotion(ref,true,onClose);
   return <dialog className={[dialogStyles.dialog,className].filter(Boolean).join(' ')} ref={ref} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); dismiss(); }}>
     <form onSubmit={event => { event.preventDefault(); event.stopPropagation(); onSubmit?.(); }}>
       <header className="studio-dialog-heading" data-pad-zone="dialog-header">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="ghost-btn" data-cancel-capture data-dialog-close onClick={onClose} aria-label="关闭"><StudioIcon name="close" size={17} /></button>
+        <button type="button" className="ghost-btn" data-cancel-capture data-dialog-close onClick={dismiss} aria-label="关闭"><StudioIcon name="close" size={17} /></button>
       </header>
       <div data-pad-hints/>
       {description && <p>{description}</p>}

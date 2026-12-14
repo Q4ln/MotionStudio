@@ -13,6 +13,8 @@ const {outputFiles}=await build({
     import {pinnedPlugins} from './src/studio/plugin-manager';
     import {PluginsPage} from './src/studio/PluginsPage';
     import {SystemIntegration} from './src/studio/SystemIntegration';
+    import {NotificationSettings} from './src/studio/NotificationSettings';
+    import {SoftwareUpdate} from './src/studio/SoftwareUpdate';
     import {defaultStudioKeys} from './src/studio-keys';
     import {setLanguage} from './src/i18n';
     export function render(page,uiMode,language='zh-CN',items=[]){
@@ -20,7 +22,10 @@ const {outputFiles}=await build({
       return renderToStaticMarkup(<StudioShell page={page} pinned={pinnedPlugins(items)} uiMode={uiMode} language={language}
         studioKeys={defaultStudioKeys} profiles={[]} games={[]} support={{}} stationaryCalibration={{}}>
         {page==='plugins'&&<PluginsPage manager={{items}}/>}
-        {page==='integration'&&<SystemIntegration/>}
+        {page==='settings'&&<SystemIntegration settings={{}}>
+          <NotificationSettings settings={{}}/>
+          <SoftwareUpdate update={{auto:true,languageSource:'sealos'}}/>
+        </SystemIntegration>}
       </StudioShell>);
     }
   `},
@@ -37,18 +42,26 @@ runInNewContext(outputFiles[0].text,{module,require:createRequire(import.meta.ur
 const {render}=module.exports;
 
 for(const mode of ['simple','pro']){
-  test(mode+' mode has one settings entry for all four sections and all registered plugins',()=>{
-    for(const page of ['components','integration','plugins','settings','training','lab','filters','overlay']){
+  test(mode+' mode has one settings entry for three sections and all registered plugins',()=>{
+    for(const page of ['settings','components','plugins','training','lab','filters','overlay','dualsense']){
       const html=render(page,mode);
       const sidebar=html.match(/<nav\b.*?<\/nav>/s)[0];
       assert.equal(sidebar.match(/aria-label="系统设置"/g)?.length,1);
       assert.match(sidebar,/aria-current="page" aria-label="系统设置"/);
       assert.doesNotMatch(sidebar,/组件管理|系统集成|更新诊断|体感训练场|手柄实验室|悬浮显示/);
-      const tab=['training','lab','filters','overlay'].includes(page)?'plugins':page;
-      assert.equal(html.match(/role="tab"/g).length,4);
+      const tab=['training','lab','filters','overlay','dualsense'].includes(page)?'plugins':page;
+      assert.equal(html.match(/role="tab"/g).length,3);
       assert.equal(html.match(/aria-selected="true"/g).length,1);
       assert.ok(html.includes('id="system-tab-'+tab+'" aria-selected="true"'));
-      if(page==='integration')assert.doesNotMatch(html,/体感训练场|从文件安装/);
+      if(page==='settings'){
+        assert.match(html,/id="system-integration".*id="system-mapping".*id="system-notifications".*id="system-update"/s);
+        assert.equal(html.match(/aria-label="启用软件通知"/g)?.length,1);
+        assert.match(html,/低电量提醒.*显示位置.*显示器.*提醒电量.*显示时长.*预览配置提示/s);
+        assert.match(html,/checked=""[^>]*>关闭窗口时最小化到托盘/);
+        assert.match(html,/开机自动启动.*自动启动时最小化到托盘/s);
+        assert.match(html,/启动软件后自动开启映射.*连接手柄后自动开启映射.*手柄断开后自动停止映射/s);
+        assert.doesNotMatch(html,/体感训练场|从文件安装|id="system-tab-integration"/);
+      }
       if(page==='plugins')assert.match(html,/体感训练场.*从文件安装.*在线安装/s);
       if(page==='plugins')assert.match(html,/手柄实验室.*从文件安装.*在线安装.*悬浮显示与 OBS.*从文件安装.*在线安装/s);
       if(tab==='plugins'&&page!==tab)assert.match(html,/返回插件列表/);
@@ -58,6 +71,7 @@ for(const mode of ['simple','pro']){
 test('plugins use translated labels and tabs stay off the main editor',()=>{
   assert.match(render('plugins','simple','en'),/System settings.*Plugins.*Install from file.*Controller Lab.*Overlay &amp; OBS/s);
   assert.doesNotMatch(render('games','pro'),/id="system-panel"/);
+  assert.match(render('settings','pro','en'),/Startup and closing.*Automatic mapping.*App notifications.*Software update/s);
 });
 
 test('sidebar pin requires an installed, enabled, registered plugin in either mode',()=>{
@@ -74,7 +88,7 @@ test('sidebar pin requires an installed, enabled, registered plugin in either mo
     assert.match(sidebar(item),/aria-current="page" aria-label="体感训练场"/);
     assert.equal(sidebar(item).match(/aria-current="page"/g).length,1);
     for(const change of [{installed:false},{enabled:false},{pinned:false},{id:'unknown'}]){
-      assert.doesNotMatch(sidebar({...item,...change}),/固定的插件/);
+      assert.doesNotMatch(sidebar({...item,...change}),/体感训练场/);
     }
     assert.match(render('plugins',mode,'zh-CN',[item]),/取消固定.*停用.*进入训练场/s);
     assert.match(render('plugins',mode,'zh-CN',[{...item,pinned:false}]),/固定到侧栏/);
@@ -92,4 +106,11 @@ test('overlay appears only as an enabled plugin pin and has its own active entry
     assert.match(sidebar(),/体感训练场.*手柄实验室/s);
     items[2].enabled=true;
   }
+});
+
+test('sidebar keeps plugin management accessible without pins and groups secondary actions under More',()=>{
+  const sidebar=render('games','pro').match(/<nav\b.*?<\/nav>/s)[0];
+  assert.match(sidebar,/配置编辑.*配置列表.*自动切换.*全局输出.*前往插件管理.*全局搜索.*系统设置.*更多.*收起侧栏/s);
+  assert.doesNotMatch(sidebar,/配置管理|图文教程|支持开发|快速上手/);
+  assert.match(sidebar,/aria-keyshortcuts="Control\+B"/);
 });

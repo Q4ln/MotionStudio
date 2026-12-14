@@ -55,6 +55,7 @@ pub struct AppState {
     pub switch_input_revision: Arc<std::sync::atomic::AtomicU64>,
     pub startup_warnings: Vec<String>,
     pub overlay: overlay::Overlay,
+    pub dualsense_plugin: Arc<std::sync::atomic::AtomicBool>,
     pub overlay_plugin: controller_overlay::PluginRuntime,
     pub game_calibration: game_calibration::CalibrationWindow,
 }
@@ -127,10 +128,23 @@ pub fn apply_cursor_profile(state: &AppState, id: &str) -> Result<(), String> {
 pub fn notify_profile(state: &AppState, id: &str) {
     if let Ok(entry) = state.store.load(id) {
         let settings = state.settings.lock().unwrap().clone();
+        if !settings.notifications.profile { return; }
         if let Err(error) = state.overlay.show(&settings, &entry.profile.name) {
             state.client.log(error);
         }
     }
+}
+#[tauri::command]
+fn update_notice(window: tauri::WebviewWindow, state: State<'_, AppState>, plugins: bool) -> Result<(), String> {
+    if window.label() != "main" { return Err("Main window required".into()); }
+    let settings = state.settings.lock().map_err(text)?.clone();
+    let en = settings.language == motion_core::storage::Language::En;
+    let message = if plugins && settings.notifications.plugins {
+        if en { "Plugin updates available" } else { "插件有可用更新" }
+    } else if !plugins && settings.notifications.software {
+        if en { "Motion Studio update available" } else { "Motion Studio 有新版本" }
+    } else { return Ok(()); };
+    state.overlay.show(&settings, message)
 }
 #[tauri::command]
 async fn preview_overlay(state: State<'_, AppState>) -> Result<(), String> {
@@ -227,6 +241,13 @@ fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResu
     } else {
         None
     };
+    if warning.is_none() {
+        let settings = state.settings.lock().unwrap();
+        if settings.notifications.saved {
+            let label = if settings.language == motion_core::storage::Language::En { "Profile saved" } else { "配置已保存" };
+            let _ = state.overlay.show(&settings, &format!("{label} · {}", entry.profile.name));
+        }
+    }
     Ok(SaveResult {
         applied: should_apply && warning.is_none(),
         entry,
@@ -515,10 +536,24 @@ async fn start_mapping(
     emit: bool,
     remember: Option<bool>,
     resume_observation: Option<bool>,
+    automatic: Option<(u32, u64, u32)>,
 ) -> Result<Settings, String> {
     let state = state.inner().clone();
     background(move || {
         let _lock = state.operations.lock().map_err(text)?;
+        if let Some((restart, revision, device)) = automatic {
+            let snapshot = state.client.snapshot.lock().map_err(text)?;
+            let status = &snapshot.status;
+            if !emit || !snapshot.engine_ready || snapshot.restart_count != restart
+                || status.revision != revision || status.emitting || status.ui_navigation
+                || !matches!(status.state.as_str(), "idle" | "observing")
+                || !snapshot.devices.iter().any(|d| d.path == device_path && d.id == device
+                    && d.gamepad && d.open_error.is_none()
+                    && d.origin == motion_core::sdl::InputOrigin::Physical)
+            {
+                return Err("当前输入状态已变化，请重新检测组件。".into());
+            }
+        }
         let resume = resume_observation.unwrap_or(false);
         if resume {
             let snapshot = state.client.snapshot.lock().map_err(text)?;
@@ -1173,9 +1208,13 @@ fn main() {
                 warnings.push(format!("Motion Studio reopen: {error}"));
             }
             config_open::listen(handle.clone());
+            if let Err(error) = plugins::provision_center(&store.root) {
+                warnings.push(format!("DualSense: {error}"));
+            }
             let client = Client::new(handle);
             let state = AppState {
                 client: client.clone(),
+                dualsense_plugin: Arc::new(std::sync::atomic::AtomicBool::new(plugins::enabled(&store.root, "dualsense"))),
                 store,
                 settings: Arc::new(Mutex::new(settings)),
                 overlay: overlay::Overlay::start(),
@@ -1208,8 +1247,12 @@ fn main() {
         .on_window_event(|window, event| {
             if window.label() != "main" { return; }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                let (to_tray, language) = state.settings.lock()
+                    .map(|s| (s.close_to_tray, s.language))
+                    .unwrap_or_default();
                 // Never leave the user with an invisible app if tray creation failed.
-                if window.try_state::<tray::TrayMenu>().is_some() && window.hide().is_ok() {
+                if to_tray && window.try_state::<tray::TrayMenu>().is_some() && window.hide().is_ok() {
                     api.prevent_close();
                     // WebView visibility events can be delayed until the window reopens.
                     let state = window.state::<AppState>().inner().clone();
@@ -1222,6 +1265,8 @@ fn main() {
                             }) { state.client.log(error); }
                         }
                     });
+                } else if window.state::<quick::Editing>().blocked() && !tray::confirm_exit(window, language) {
+                    api.prevent_close();
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
@@ -1248,6 +1293,7 @@ fn main() {
             game_calibration::open_calibration_window,
             integration::system_integration,
             plugins::plugin_manager,
+            plugins::dualsense_audio,
             user_plugins::user_plugin,
             user_plugins::user_plugin_sample,
             user_plugins::ai_text,
@@ -1255,6 +1301,8 @@ fn main() {
             updates::check_studio_update,
             updates::download_studio_update,
             updates::install_studio_update,
+            update_notice,
+            controller_overlay::notification_displays,
             preview_overlay,
             controller_overlay::controller_overlay_state,
             controller_overlay::controller_overlay_displays,

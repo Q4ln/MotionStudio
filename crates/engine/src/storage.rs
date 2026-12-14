@@ -58,9 +58,15 @@ pub struct Settings {
     pub hide_targets: BTreeMap<String, String>,
     #[serde(default,skip_serializing_if="std::ops::Not::not")]
     pub quick_panels: bool,
+    pub dualsense_lights: crate::controller_lights::Lights,
+    pub battery_threshold: u8,
+    pub auto_start_mapping: bool,
+    pub map_on_connect: bool,
+    pub stop_on_disconnect: bool,
+    pub notifications: Notifications,
+    pub close_to_tray: bool,
     pub overlay_enabled: bool,
     pub overlay_duration_ms: u32,
-    // Retained for compatibility with settings saved by older versions.
     pub overlay_position: OverlayPosition,
     pub controller_overlay: ControllerOverlaySettings,
     pub language: Language,
@@ -95,6 +101,13 @@ impl Default for Settings {
             auto_hide: true,
             hide_targets: BTreeMap::new(),
             quick_panels: false,
+            dualsense_lights: Default::default(),
+            battery_threshold: 20,
+            auto_start_mapping: false,
+            map_on_connect: false,
+            stop_on_disconnect: false,
+            notifications: Notifications::default(),
+            close_to_tray: true,
             overlay_enabled: true,
             overlay_duration_ms: 2500,
             overlay_position: OverlayPosition::default(),
@@ -111,6 +124,28 @@ impl Default for Settings {
             shortcut_rules: None,
             calibrations: BTreeMap::new(),
             motion_calibrations: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Notifications {
+    pub mapping: bool,
+    pub profile: bool,
+    pub fault: bool,
+    pub battery: bool,
+    pub connection: bool,
+    pub saved: bool,
+    pub software: bool,
+    pub plugins: bool,
+    pub monitor: Option<String>,
+}
+impl Default for Notifications {
+    fn default() -> Self {
+        Self {
+            mapping: true, profile: true, fault: true, battery: true,
+            connection: false, saved: false, software: false, plugins: false, monitor: None,
         }
     }
 }
@@ -466,6 +501,8 @@ impl Settings {
         self.io_rates.validate()?;
         self.validate_games()?;
         self.controller_overlay.validate()?;
+        anyhow::ensure!(self.dualsense_lights.valid(), "Invalid controller lights");
+        anyhow::ensure!(matches!(self.battery_threshold, 0 | 10 | 20 | 30), "Invalid battery threshold");
         if !(1000..=8000).contains(&self.overlay_duration_ms) {
             bail!("配置提示显示时长应在 1 到 8 秒之间");
         }

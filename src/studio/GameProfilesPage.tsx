@@ -1,7 +1,9 @@
+import {useNavigationMotion} from './useStudioMotion';
 import {GuideLink, tabGuide} from './GuideLink';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel} from './controller-layout';
 import {LayerChanges,changeRows,type PatchLayer} from './LayerChanges';
+import {MotionOutputContext} from './MotionOutputDrawer';
 import {LayerToolbar} from './LayerToolbar';
 import {LiveMotionStrip} from './LiveInputPreview';
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -89,6 +91,7 @@ function RelatedSettings({profile,tab,uiMode,onTab,onUiMode}:{profile:Profile;ta
 }
 
 type Props = Omit<ActionMappingsProps, 'view' | 'touchOnly' | 'onClearTouch'> & {
+  onDualSense?:(panel:'feedback'|'triggers'|'touch',side?:'left'|'right')=>void;
   profileId: string;
   dirty: boolean;
   tab: GameTab;
@@ -123,6 +126,7 @@ export function GameProfilesPage(props: Props) {
   useEffect(()=>{if(tab!=='actions')setMappingStick(undefined);},[tab]);
   const [touchOnly, setTouchOnly] = useState(false);
   const [searchHint,setSearchHint]=useState<string|null>(null);
+  const motion=useNavigationMotion(tab,true);
   const pageRef = useRef<HTMLDivElement>(null);
   const navigationRef = useRef<HTMLDivElement>(null);
   const outputModeId = useId();
@@ -241,7 +245,7 @@ export function GameProfilesPage(props: Props) {
       />
     )}
     <div className={styles.profileNavigation} ref={navigationRef}>
-      <nav className={styles.configTabs} aria-label="游戏配置分类" data-pad-zone="game-tabs">
+      <nav ref={motion.nav} className={styles.configTabs} aria-label="游戏配置分类" data-pad-zone="game-tabs">
         {shownTabs.map(item=><button key={item.id} type="button" aria-current={tab===item.id?'page':undefined}
           disabled={blocked || (measuring && tab!==item.id)} data-cancel-capture
           onClick={()=>selectTab(item.id)}>
@@ -278,13 +282,13 @@ export function GameProfilesPage(props: Props) {
       : <><p className={settingStyles.notice}>正在进行游戏内校准，结束后可继续编辑。</p>
         <button type="button" className="secondary-btn" onClick={props.onOpenCalibration}>返回校准悬浮窗</button></>}</div>}
     {conflicts && <div className={styles.warning}>体感或快速转向使用了虚拟右摇杆。请在上方选择虚拟手柄，或将对应的输出改为鼠标。</div>}
-    <div key={props.editingLayerKey} data-pad-zone="game-panel" className={styles.tabPanel}>
+    <div ref={motion.content} key={props.editingLayerKey} data-pad-zone="game-panel" className={styles.tabPanel}>
       {props.editingLayer&&onlyChanges?<fieldset disabled={blocked||!!capture||measuring} className="studio-content"><LayerChanges patch={props.onPatchLayer} rows={changeRows(base,props.editingLayer,v=>v.split('+').map(k=>controllerInputLabel(k,layout,(device?.touchpads??0)>=2)).join(' + '))}/></fieldset>:tab==='actions' || tab==='gameActions' ? <ActionMappings initialStick={mappingStick} view={tab} profileId={props.profileId} profile={profile} baseProfile={props.baseProfile} layerId={props.editingLayerKey}
         onEditBase={props.onEditBase} onOverviewSetting={props.onTab} device={device} status={status} blocked={blocked}
         capture={capture} onCapture={props.onCapture} onCaptureOutput={props.onCaptureOutput} onCancelCapture={props.onCancelCapture} onAssignEscape={props.onAssignEscape}
         onUpdate={onUpdate} onEdit={props.onEdit} onBatch={props.onBatch} onTab={selectTab} touchOnly={touchOnly} onClearTouch={()=>setTouchOnly(false)}
         uiMode={props.uiMode} onUiMode={props.onUiMode}/> :
-        <fieldset className="studio-content" disabled={blocked || !!capture || measuring}>
+        <fieldset className={`studio-content ${settingStyles.editorGrid}`} data-parameter-editor="" disabled={blocked || !!capture || measuring}>
           <RelatedSettings profile={profile} tab={tab} uiMode={props.uiMode} onTab={selectTab} onUiMode={props.onUiMode}/>
           {tab==='sticks' && <StickInputSettings profile={profile} update={onUpdate} onMap={side=>{setMappingStick(side);selectTab('actions');}}
             axes={status?.device && status.device.path===device?.path ? status.axes : undefined}/>}
@@ -293,14 +297,20 @@ export function GameProfilesPage(props: Props) {
             axes={status?.device&&status.device.path===device?.path?status.axes:undefined}
             canMeasure={props.canMeasure} onFlickCalibration={props.onFlickCalibration}/>}
           {tab==='compensation' && <GameCurveCompensation profile={profile} update={onUpdate} onCalibrateCurve={props.onCalibrateCurve}/>}
-          {tab==='triggers' && <TriggerSettings key={device?.path} dirty={props.dirty} onEdit={props.onEdit} status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
+          {tab==='triggers' && <TriggerSettings onCenter={props.onDualSense?side=>props.onDualSense?.('triggers',side):undefined} key={device?.path} dirty={props.dirty} onEdit={props.onEdit} status={status} profileId={props.profileId} canObserve={props.canObserve} onObserve={props.onObserve} device={device} profile={profile} layerMode={layerMode&&!props.editingLayer?.patch} update={onUpdate} onEditBase={props.onEditBase}/>}
           {tab==='feedback' && <section className="app-card" data-setting-section="feedback-general">
-            <h2>震动与灯光</h2>
+            <div className={styles.feedbackHeading}>
+              <h2>震动与灯光</h2>
+              {props.onDualSense&&<button className="secondary-btn" type="button" onClick={()=>props.onDualSense?.('feedback')}>DualSense 控制中心</button>}
+            </div>
             <FeedbackSettings canProbe={props.canMeasure} profileId={props.profileId} profile={profile} device={device}
               status={status} layerMode={layerMode} update={onUpdate}/>
           </section>}
           {tab==='touch' && <section className="app-card">
-            <h2>触控设置</h2>
+            <div className={styles.feedbackHeading}>
+              <h2>触控设置</h2>
+              {props.onDualSense&&<button className="secondary-btn" type="button" onClick={()=>props.onDualSense?.('touch')}>DualSense 控制中心</button>}
+            </div>
             <TouchpadSettings profile={profile} device={device} status={status} update={onUpdate}/>
             <div className="studio-actions">
               <button type="button" className="secondary-btn" onClick={()=>{setTouchOnly(true);onTab('gameActions');}}>查看触控绑定</button>
@@ -309,8 +319,8 @@ export function GameProfilesPage(props: Props) {
           </section>}
           {tab==='motion' && <LiveMotionStrip profile={profile} device={device} status={status}
             canObserve={props.canObserve} blocked={settingsBlocked} onObserve={props.onObserve}/>}
-          {tab==='motion' && <MotionSettings {...props.motion} profile={profile} profileId={props.profileId} update={onUpdate}
-            canMeasure={props.canMeasure} onOpenCalibration={props.onOpenCalibration}/>}
+          {tab==='motion' && <MotionOutputContext.Provider value={status}><MotionSettings {...props.motion} profile={profile} profileId={props.profileId} update={onUpdate}
+            canMeasure={props.canMeasure} onOpenCalibration={props.onOpenCalibration}/></MotionOutputContext.Provider>}
         </fieldset>}
     </div>
   </div></SettingContext.Provider>;

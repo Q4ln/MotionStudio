@@ -15,7 +15,9 @@ const changed = (q:GyroQuality) => q.received - q.invalid - q.repeated;
 function aggregate(windows:GyroQuality[]) {
   return windows.reduce((sum,q) => {
     const next = {...sum};
-    for (const key of Object.keys(sum) as (keyof GyroQuality)[]) next[key] += q[key];
+    for (const key of Object.keys(sum) as (keyof GyroQuality)[]) {
+      if(key!=='interval_us'&&key!=='jitter_us') next[key] += q[key];
+    }
     return next;
   });
 }

@@ -1,3 +1,4 @@
+import {reduceMotion} from './useStudioMotion';
 import {GuideLink} from './GuideLink';
 import {createContext, useContext, useEffect, useId, useState, type ReactNode} from 'react';
 import type {Profile,ProfileLayer} from '../types';
@@ -50,6 +51,15 @@ export function SettingSection({id, title, summary, children, defaultOpen = fals
     try { const saved=localStorage.getItem(storageKey); return saved === null ? defaultOpen : saved === 'open'; }
     catch { return defaultOpen; }
   });
+  // Keep lazy fields mounted until the native details transition has collapsed.
+  const [retained,retain]=useState(false);
+  useEffect(()=>{
+    if(!lazy)return;
+    if(open){retain(true);return;}
+    if(!retained || reduceMotion()){retain(false);return;}
+    const timer=window.setTimeout(()=>retain(false),200);
+    return ()=>window.clearTimeout(timer);
+  },[lazy,open,retained]);
   useEffect(()=>{if(request?.section === id) setOpen(true);},[id,request]);
   return <details className={styles.section} open={open} data-setting-section={id}
     onToggle={event=>{
@@ -63,7 +73,7 @@ export function SettingSection({id, title, summary, children, defaultOpen = fals
       {id==='motion-smoothing' && <GuideLink topic="stabilization" label="防抖教程"/>}
       {(id==='motion-calibration'||id==='flick-calibration') && <GuideLink topic="calibration" label="校准教程"/>}
     </summary>
-    <div className={styles.sectionBody}>{(!lazy || open) && children}</div>
+    <div className={styles.sectionBody}>{(!lazy || open || retained) && children}</div>
   </details>;
 }
 
@@ -79,11 +89,13 @@ export function SettingLabel({label, htmlFor, help, unit}: {label: string; htmlF
 export function SettingHelp({label, children}: {label: string; children: ReactNode}) {
   const [open,setOpen]=useState(false);
   const id=useId();
-  return <div className={styles.help} onBlur={event=>{
+  const [dismissed,dismiss]=useState(false);
+  return <div className={styles.help} data-dismissed={dismissed} onMouseLeave={()=>dismiss(false)} onBlur={event=>{
+    dismiss(false);
     if(!event.currentTarget.contains(event.relatedTarget))setOpen(false);
-  }} onKeyDown={event=>{if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();setOpen(false);}}}>
+  }} onKeyDown={event=>{if(event.key==='Escape'&&(open||event.currentTarget.closest('[data-parameter-editor]'))){event.preventDefault();event.stopPropagation();setOpen(false);dismiss(true);}}}>
     <button type="button" className="ghost-btn" aria-expanded={open} aria-controls={id}
-      aria-label={t('{0}说明').replace('{0}',t(label))} onClick={()=>setOpen(!open)}>?</button>
+      aria-label={t('{0}说明').replace('{0}',t(label))} onClick={()=>{dismiss(open);setOpen(!open);}}>?</button>
     <p id={id} hidden={!open}>{typeof children==='string'?t(children):children}</p>
   </div>;
 }

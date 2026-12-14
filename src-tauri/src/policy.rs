@@ -8,8 +8,38 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Default)]
+struct BatteryAlert {
+    device: Option<u32>,
+    level: u8,
+}
+impl BatteryAlert {
+    fn update(&mut self, status: &Status, threshold: u8) -> Option<u8> {
+        let id = status.device.as_ref().map(|d| d.id);
+        if self.device != id {
+            self.device = id;
+            self.level = 0;
+        }
+        let power = status.power.as_ref()?;
+        if threshold == 0 || power.charging || power.charged {
+            self.level = 0;
+            return None;
+        }
+        let percent = power.percent?;
+        if percent > threshold.saturating_add(3) {
+            self.level = 0;
+        }
+        if percent > threshold { return None; }
+        let band = if percent <= 10 { 10 } else { threshold };
+        if self.level != 0 && band >= self.level { return None; }
+        self.level = band;
+        Some(percent)
+    }
+}
+
 pub fn start(state: AppState, app: tauri::AppHandle) {
     std::thread::spawn(move || {
+        let mut battery = BatteryAlert::default();
         let mut cursor = CursorEdges::default();
         let mut shortcut_edges = Vec::new();
         let mut input_revision = 0;
@@ -18,6 +48,8 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
         let mut previous_start = None;
         let mut previous_pad = None;
         let mut applied_ui = None;
+        let mut applied_disconnect = None;
+        let mut applied_lights = None;
         let mut last_scope = None;
         let mut last_cursor_settings = None;
         let mut pending_edge = None;
@@ -26,7 +58,26 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
         while !state.client.stopping.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(50));
             let snapshot = state.client.snapshot.lock().unwrap().clone();
-            let ui = state.settings.lock().unwrap().ui_bindings.clone();
+            let (ui, stop_on_disconnect) = {
+                let settings = state.settings.lock().unwrap();
+                if settings.notifications.battery && snapshot.engine_ready && !matches!(snapshot.status.state.as_str(), "faulted" | "waiting") {
+                    if let Some(value) = battery.update(&snapshot.status, settings.battery_threshold) {
+                        let title = if settings.language == motion_core::storage::Language::En {
+                            "Controller battery low"
+                        } else { "手柄电量低" };
+                        let _ = state.overlay.show(&settings, &format!("{title} · {value}%"));
+                    }
+                }
+                (settings.ui_bindings.clone(), settings.stop_on_disconnect)
+            };
+            let disconnect = (snapshot.restart_count, stop_on_disconnect);
+            if snapshot.engine_ready && applied_disconnect != Some(disconnect) {
+                if let Ok(_guard) = state.operations.try_lock() {
+                    if state.client.request(Command::SetStopOnDisconnect { enabled: stop_on_disconnect }).is_ok() {
+                        applied_disconnect = Some(disconnect);
+                    }
+                }
+            }
             let start = ui.start_function;
             let down = |vk| unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) < 0 };
             let pressed = start != 0 && down(0x6f + i32::from(start));
@@ -51,6 +102,17 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
             {
                 use tauri::Emitter;
                 let _ = app.emit_to("main","studio-tray","shortcut-start");
+            }
+            let lights = if state.dualsense_plugin.load(Ordering::Acquire) {
+                state.settings.lock().unwrap().dualsense_lights
+            } else { Default::default() };
+            let desired_lights = (snapshot.restart_count, lights);
+            if snapshot.engine_ready && applied_lights != Some(desired_lights) {
+                if let Ok(_operation) = state.operations.try_lock() {
+                    if state.client.request(Command::SetControllerLights { lights }).is_ok() {
+                        applied_lights = Some(desired_lights);
+                    }
+                }
             }
             let desired = (snapshot.restart_count, ui);
             if snapshot.engine_ready && applied_ui.as_ref() != Some(&desired) {
@@ -375,6 +437,21 @@ fn rebase_after_capture(edges: &mut [ShortcutEdges], last: &mut u64, revision: u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn battery_alert_uses_bands_and_rearms_after_charging() {
+        let mut alert = BatteryAlert::default();
+        let mut status = Status::default();
+        assert_eq!(alert.update(&status, 20), None);
+        for (percent, charging, expected) in [
+            (20, false, Some(20)), (21, false, None), (20, false, None),
+            (10, false, Some(10)), (9, false, None), (9, true, None), (9, false, Some(9))
+        ] {
+            status.power = Some(motion_core::sdl::PowerInfo { percent: Some(percent), charging, ..Default::default() });
+            assert_eq!(alert.update(&status, 20), expected);
+        }
+        assert_eq!(alert.update(&status, 0), None);
+    }
     use motion_core::shortcut::Shortcut;
     #[test]
     fn quick_capture_of_the_same_key_cannot_trigger_on_its_still_held_press() {

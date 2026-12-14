@@ -98,5 +98,5 @@
   "无法确认 ViGEmBus 驱动包。{0}": "Could not verify the ViGEmBus driver package. {0}",
   "USB/IP 卸载已取消或未完成（{0}），请重新检测。": "USB/IP removal was cancelled or did not finish ({0}). Check again.",
   "正在等待 Windows 完成首次手柄检测…": "Waiting for Windows to finish the initial controller scan…",
-  "首次手柄检测超时。请在组件管理中检查驱动状态，再到更新诊断重启引擎。": "The initial controller scan timed out. Check the drivers in Components, then restart the engine in Updates & diagnostics."
+  "首次手柄检测超时。请在组件管理中检查驱动状态，再到系统设置重启引擎。": "The initial controller scan timed out. Check the drivers in Components, then restart the engine in System settings."
 }

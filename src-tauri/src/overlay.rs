@@ -1,11 +1,13 @@
 //! Ordinary desktop notification surface. No game hooks or focus activation.
-use motion_core::storage::Settings;
+use motion_core::storage::{OverlayPosition, Settings};
 use std::sync::{Arc, Condvar, Mutex};
 
 #[derive(Clone, Debug)]
 struct Notice {
     name: String,
     duration: std::time::Duration,
+    position: OverlayPosition,
+    monitor: Option<String>,
     fault: bool,
 }
 fn label(value: &str) -> String {
@@ -39,6 +41,7 @@ impl Overlay {
         self.show_notice(settings, name, false, false)
     }
     pub fn show_start(&self, settings: &Settings, profile: Option<&str>) -> Result<(), String> {
+        if !settings.notifications.mapping { return Ok(()); }
         let title = if settings.language == motion_core::storage::Language::En {
             "Mapping started"
         } else {
@@ -51,6 +54,7 @@ impl Overlay {
         self.show_notice(settings, &text, false, true)
     }
     pub fn show_stop(&self, settings: &Settings) -> Result<(), String> {
+        if !settings.notifications.mapping { return Ok(()); }
         let title = if settings.language == motion_core::storage::Language::En {
             "Mapping stopped"
         } else {
@@ -59,6 +63,7 @@ impl Overlay {
         self.show_notice(settings, title, false, false)
     }
     pub fn show_fault(&self, settings: &Settings) -> Result<(), String> {
+        if !settings.notifications.fault { return Ok(()); }
         let text = if settings.language == motion_core::storage::Language::En {
             "Mapping error · Check Motion Studio"
         } else {
@@ -82,6 +87,8 @@ impl Overlay {
         slot.dismiss = false;
         slot.showing_start = start;
         slot.pending = Some(Notice {
+            position: settings.overlay_position,
+            monitor: settings.notifications.monitor.clone(),
             name: label(name),
             fault,
             duration: std::time::Duration::from_millis(u64::from(
@@ -114,10 +121,15 @@ impl Overlay {
         }
     }
 }
-fn position(work: [i32; 4], size: [i32; 2], margin: i32) -> [i32; 2] {
+fn position(work: [i32; 4], size: [i32; 2], margin: i32, corner: OverlayPosition) -> [i32; 2] {
+    use OverlayPosition::*;
+    let axis = |lo: i32, hi: i32, length: i32, start: bool| {
+        let end = (hi - length).max(lo);
+        if start { (lo + margin).min(end) } else { (end - margin).max(lo) }
+    };
     [
-        (work[2] - size[0] - margin).max(work[0]),
-        (work[3] - size[1] - margin).max(work[1]),
+        axis(work[0], work[2], size[0], matches!(corner, TopLeft | BottomLeft)),
+        axis(work[1], work[3], size[1], matches!(corner, TopLeft | TopRight)),
     ]
 }
 
@@ -134,11 +146,60 @@ mod native {
         System::LibraryLoader::GetModuleHandleW,
         UI::{HiDpi::*, WindowsAndMessaging::*},
     };
+    unsafe fn target_monitor(name: Option<&str>) -> HMONITOR {
+        struct Lookup<'a> { name: &'a str, found: HMONITOR }
+        unsafe extern "system" fn visit(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
+            let lookup = &mut *(data as *mut Lookup<'_>);
+            let mut info: MONITORINFOEXW = zeroed();
+            info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+            if GetMonitorInfoW(monitor, &mut info.monitorInfo) != 0 {
+                let n = info.szDevice.iter().position(|c| *c == 0).unwrap_or(info.szDevice.len());
+                if String::from_utf16_lossy(&info.szDevice[..n]) == lookup.name {
+                    lookup.found = monitor;
+                    return 0;
+                }
+            }
+            1
+        }
+        if let Some(name) = name {
+            let mut lookup = Lookup { name, found: std::ptr::null_mut() };
+            EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(visit), (&mut lookup as *mut Lookup<'_>) as LPARAM);
+            if !lookup.found.is_null() { return lookup.found; }
+        }
+        MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST)
+    }
+
     const EX_STYLE: u32 =
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT;
     const COLOR_BG: u32 = 0x00231d18;
     const COLOR_FAULT: u32 = 0x002b265f;
     const NAME_PADDING: i32 = 12;
+    // Offset in logical pixels and layered window opacity. The transition
+    // fits inside the configured timeout, including rapid replacements.
+    fn notice_frame(elapsed: u128, remaining: u128, animate: bool) -> (i32, u8) {
+        if !animate {
+            return (0, 245);
+        }
+        let enter = (1.0 - elapsed.min(190) as f64 / 190.0).powi(3);
+        let exit = (1.0 - remaining.min(170) as f64 / 170.0).powi(2);
+        let hidden = enter.max(exit);
+        ((14.0 * hidden).round() as i32, (245.0 * (1.0 - hidden)).round() as u8)
+    }
+
+    #[test]
+    fn notice_motion_stays_inside_timeout() {
+        assert_eq!(notice_frame(0, 1000, true), (14, 0));
+        assert_eq!(notice_frame(190, 810, true), (0, 245));
+        assert_eq!(notice_frame(830, 170, true), (0, 245));
+        assert_eq!(notice_frame(1000, 0, true), (14, 0));
+        assert_eq!(notice_frame(0, 1000, false), (0, 245));
+        assert_eq!(notice_frame(999, 1, false), (0, 245));
+        for t in 1..=190 {
+            assert!(notice_frame(t, 900, true).1 >= notice_frame(t - 1, 900, true).1);
+            assert!(notice_frame(900, t, true).0 <= notice_frame(900, t - 1, true).0);
+        }
+    }
+
     struct Paint {
         notice: Option<Notice>,
         scale: f64,
@@ -279,6 +340,10 @@ mod native {
                 return Err(format!("无法创建配置提示窗口：{}", GetLastError()));
             }
             let mut deadline: Option<Instant> = None;
+            let mut direction = 1;
+            let mut anchor = [0, 0];
+            let mut animate = false;
+            let mut last_frame = (0, 245);
             loop {
                 let (pending, dismiss, shutdown) = {
                     let mut state = slot.0.lock().map_err(|_| "配置提示线程不可用")?;
@@ -296,8 +361,7 @@ mod native {
                     deadline = None;
                 }
                 if let Some(notice) = pending {
-                    let monitor =
-                        MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
+                    let monitor = target_monitor(notice.monitor.as_deref());
                     let mut info: MONITORINFO = zeroed();
                     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
                     if GetMonitorInfoW(monitor, &mut info) == 0 {
@@ -312,8 +376,15 @@ mod native {
                     let point = position(
                         [work.left, work.top, work.right, work.bottom],
                         size,
-                        px(14, paint.scale),
+                        px(14, paint.scale), notice.position,
                     );
+                    let mut enabled = 0i32;
+                    animate = SystemParametersInfoW(
+                        SPI_GETCLIENTAREAANIMATION, 0, (&mut enabled as *mut i32).cast(), 0,
+                    ) != 0 && enabled != 0;
+                    anchor = point;
+                    direction = if matches!(notice.position, OverlayPosition::TopLeft | OverlayPosition::BottomLeft) { -1 } else { 1 };
+                    last_frame = notice_frame(0, notice.duration.as_millis(), animate);
                     deadline = Some(Instant::now() + notice.duration);
                     paint.notice = Some(notice);
                     let region = CreateRoundRectRgn(
@@ -327,11 +398,11 @@ mod native {
                     if SetWindowRgn(hwnd, region, 0) == 0 {
                         DeleteObject(region);
                     }
-                    SetLayeredWindowAttributes(hwnd, 0, 245, LWA_ALPHA);
+                    SetLayeredWindowAttributes(hwnd, 0, last_frame.1, LWA_ALPHA);
                     SetWindowPos(
                         hwnd,
                         HWND_TOPMOST,
-                        point[0],
+                        point[0] + direction * px(last_frame.0, paint.scale),
                         point[1],
                         size[0],
                         size[1],
@@ -345,13 +416,20 @@ mod native {
                         ShowWindow(hwnd, SW_HIDE);
                         deadline = None;
                         paint.notice = None;
-                    } else if remaining < Duration::from_millis(220) {
-                        SetLayeredWindowAttributes(
-                            hwnd,
-                            0,
-                            ((remaining.as_millis() * 245) / 220) as u8,
-                            LWA_ALPHA,
-                        );
+                    } else if let Some(notice) = paint.notice.as_ref().filter(|_| animate) {
+                        let elapsed = notice.duration.saturating_sub(remaining);
+                        let frame = notice_frame(elapsed.as_millis(), remaining.as_millis(), true);
+                        if frame.0 != last_frame.0 {
+                            SetWindowPos(
+                                hwnd, std::ptr::null_mut(),
+                                anchor[0] + direction * px(frame.0, paint.scale), anchor[1], 0, 0,
+                                SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                            );
+                        }
+                        if frame.1 != last_frame.1 {
+                            SetLayeredWindowAttributes(hwnd, 0, frame.1, LWA_ALPHA);
+                        }
+                        last_frame = frame;
                     }
                 }
                 let mut message: MSG = zeroed();
@@ -401,6 +479,26 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn category_switches_skip_notices_but_leave_preview_available() {
+        let overlay = Overlay(Arc::new((Mutex::new(Slot::default()), Condvar::new())));
+        let mut settings: Settings = serde_json::from_str(r#"{"version":1}"#).unwrap();
+        assert!(settings.notifications.mapping && settings.notifications.battery);
+        assert!(!settings.notifications.connection && !settings.notifications.saved);
+        assert!(!settings.auto_start_mapping && !settings.map_on_connect && !settings.stop_on_disconnect);
+        settings.notifications.mapping = false;
+        settings.notifications.fault = false;
+        overlay.show_start(&settings, None).unwrap();
+        overlay.show_stop(&settings).unwrap();
+        overlay.show_fault(&settings).unwrap();
+        assert!(overlay.0 .0.lock().unwrap().pending.is_none());
+        settings.overlay_position = OverlayPosition::TopLeft;
+        settings.notifications.monitor = Some("display-2".into());
+        overlay.show(&settings, "Preview").unwrap();
+        let notice = overlay.0 .0.lock().unwrap().pending.take().unwrap();
+        assert_eq!(notice.position, OverlayPosition::TopLeft);
+        assert_eq!(notice.monitor.as_deref(), Some("display-2"));
+    }
     #[test]
     fn start_notice_is_localized_and_does_not_dismiss_a_replacement() {
         let overlay = Overlay(Arc::new((Mutex::new(Slot::default()), Condvar::new())));
@@ -471,9 +569,13 @@ mod tests {
     }
     #[test]
     fn bottom_right_handles_secondary_monitors_and_tiny_work_areas() {
-        assert_eq!(position([-1920, 0, 0, 1040], [180, 32], 14), [-194, 994]);
-        assert_eq!(position([1920, -1080, 3840, 0], [180, 32], 14), [3646, -46]);
-        assert_eq!(position([0, 0, 120, 32], [120, 32], 14), [0, 0]);
+        let work = [-1920, -1100, 0, -60];
+        assert_eq!(position(work, [180,32], 14, OverlayPosition::TopLeft), [-1906,-1086]);
+        assert_eq!(position(work, [180,32], 14, OverlayPosition::TopRight), [-194,-1086]);
+        assert_eq!(position(work, [180,32], 14, OverlayPosition::BottomLeft), [-1906,-106]);
+        assert_eq!(position([-1920, 0, 0, 1040], [180, 32], 14, OverlayPosition::BottomRight), [-194, 994]);
+        assert_eq!(position([1920, -1080, 3840, 0], [180, 32], 14, OverlayPosition::BottomRight), [3646, -46]);
+        assert_eq!(position([0, 0, 120, 32], [120, 32], 14, OverlayPosition::BottomRight), [0, 0]);
     }
     #[test]
     fn long_unicode_names_and_control_characters_cannot_change_notice_structure() {

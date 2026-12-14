@@ -16,7 +16,6 @@ export const simpleStudioPages = [
   'profiles',
   'switching',
   'components',
-  'integration',
   'plugins',
   'settings',
 ] as const;

@@ -10,7 +10,7 @@ Motion Studio is the successor to JSM Studio. It is a Windows controller mapper 
 
 从 [Motion Studio 官网](https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/index.html#download) 优先下载 Windows x64 便携版 ZIP，也可选择安装版。[GitHub Releases](https://github.com/hotuns/MotionStudio/releases) 提供备用下载、SHA-256 校验值和版本说明。
 
-将 ZIP 完整解压到独立的可写文件夹，运行根目录的 `Motion Studio.exe`。保留 `portable.flag`，移动时先退出托盘程序，再复制整个文件夹。便携版的 `Data` 与安装版数据分开。要沿用安装版配置，请在「系统设置 → 系统集成」主动导入。两个版本不能同时运行，驱动仍由 Windows 共享。两种版本都可以在「系统设置 → 更新诊断」检查更新，详见[软件更新与发布](docs/software-updates.md)。
+将 ZIP 完整解压到独立的可写文件夹，运行根目录的 `Motion Studio.exe`。保留 `portable.flag`，移动时先退出托盘程序，再复制整个文件夹。便携版的 `Data` 与安装版数据分开。要沿用安装版配置，请在「系统设置」主动导入。两个版本不能同时运行，驱动仍由 Windows 共享。两种版本都可以在「系统设置」检查更新，详见[软件更新与发布](docs/software-updates.md)。
 
 从 [JSM Studio](https://github.com/hotuns/JSM_Studio) 迁移时，在「游戏配置」或「配置库」选择「导入文本配置」，打开旧版导出的 TXT，核对转换报告，再创建新的 Studio 配置。两款应用各自保存本机数据，试用时请一次只启动一个映射会话。复杂的轻按／长按绑定和部分高级 JSM 命令需要按报告核验或补配。详见 [JSM 导入与兼容范围](docs/jsm-import.md)。
 
@@ -153,7 +153,7 @@ HidHide 用于解决实体和映射输出同时被游戏读取的问题。安装
 
 一份配置包含配置名、动作、体感、摇杆、配置层和虚拟手柄设置，可以直接导出分享。设备路径、HidHide 规则、静止零偏、全局切换规则、界面语言和浮层偏好属于本机，不混入分享文件。0.8.0 配置层和触发方式需要对应版本读取；旧配置缺失新字段时使用原行为的默认值。
 
-便携版配置位于程序目录下的 `Data/Studio`，安装版使用当前用户的 `AppData/Roaming/io.hotuns.motionstudio`。可在「系统设置 → 系统集成」打开配置目录。测试可用 MOTION_STUDIO_DATA_DIR 指定隔离目录。保存采用临时文件、刷新、原子替换，并保留上一份有效文件的 .bak。配置 ID 不随名字改变。
+便携版配置位于程序目录下的 `Data/Studio`，安装版使用当前用户的 `AppData/Roaming/io.hotuns.motionstudio`。可在「系统设置」打开配置目录。测试可用 MOTION_STUDIO_DATA_DIR 指定隔离目录。保存采用临时文件、刷新、原子替换，并保留上一份有效文件的 .bak。配置 ID 不随名字改变。
 
 示例见 examples/。格式版本为 `schema_version = 1`。旧配置中的 `virtual_gamepad = true` 对应 `"xbox_360"`，`false` 对应 `"none"`。保存或导出时写入目标名称，DualShock 4 使用 `"dualshock_4"`。新版本自动补齐新增设置的默认值，旧单键动作可直接读取；组合键、滚轮、侧键及连续滚动配置需要 0.4.0 或后续版本。未知字段和版本会被明确拒绝。动作说明见 [docs/bindings.md](docs/bindings.md)，完整体感说明见 [docs/motion.md](docs/motion.md)。
 

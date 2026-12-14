@@ -138,3 +138,32 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 @media (max-width: 760px) {
   .studio-device-rule { flex-wrap: wrap; }
 }
+
+@media (prefers-reduced-motion:no-preference) {
+  dialog[data-dismissing] { pointer-events:none; }
+  dialog[data-dismissing]::backdrop { opacity:0; transition:opacity 120ms; }
+  .studio-toast {
+    animation:toastEnter 190ms ease-out, toastExit 170ms ease-in 3330ms forwards;
+    pointer-events:none;
+  }
+  @keyframes toastEnter { from { opacity:0; translate:14px 0; } }
+  @keyframes toastExit { to { opacity:0; translate:14px 0; } }
+  @supports (interpolate-size:allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size:allow-keywords;
+      block-size:0;
+      opacity:0;
+      overflow:clip;
+      transition:block-size 200ms cubic-bezier(.2,.75,.25,1), opacity 155ms,
+        content-visibility 200ms allow-discrete;
+    }
+    details[open]::details-content {
+      block-size:auto; opacity:1; overflow:visible;
+      transition:block-size 200ms cubic-bezier(.2,.75,.25,1), opacity 155ms,
+        content-visibility 200ms allow-discrete, overflow 0s 200ms allow-discrete;
+    }
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-toggle-track::before { transition:none; }
+}

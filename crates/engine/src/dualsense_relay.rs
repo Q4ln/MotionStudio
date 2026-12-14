@@ -14,6 +14,10 @@ use std::{
 };
 
 extern "C" {
+    fn ms_controller_endpoint(
+        container: *const u8, matches: extern "C" fn(*const u16, usize, *const u8) -> bool,
+        mic: bool, set_mute: i32, set_level: i32, muted: *mut i32, level: *mut i32,
+    ) -> i32;
     fn ms_speaker_open(
         container: *const u8,
         matches: extern "C" fn(*const u16, usize, *const u8) -> bool,
@@ -30,6 +34,18 @@ extern "C" fn matches_endpoint(id: *const u16, len: usize, container: *const u8)
     let id = String::from_utf16_lossy(unsafe { slice::from_raw_parts(id, len) });
     devnode::container_of_instance(&format!(r"SWD\MMDEVAPI\{id}"))
         .is_some_and(|value| value.as_slice() == unsafe { slice::from_raw_parts(container, 16) })
+}
+
+pub fn endpoint(device: &Device, mic: bool, mute: Option<bool>, volume: Option<u8>) -> Result<Option<(bool, i32)>> {
+    ensure!(supports_triggers(device) && device.origin == InputOrigin::Physical, "Select a physical DualSense");
+    ensure!(volume.unwrap_or_default() <= 100, "Invalid endpoint volume");
+    let Some(container) = devnode::container_of_interface(&device.path) else { return Ok(None) };
+    if container == [0; 16] { return Ok(None); }
+    let (mut muted, mut level) = (0, 0);
+    let hr = unsafe { ms_controller_endpoint(container.as_ptr(), matches_endpoint, mic,
+        mute.map_or(-1, i32::from), volume.map_or(-1, i32::from), &mut muted, &mut level) };
+    ensure!(hr >= 0, "DualSense audio endpoint unavailable ({hr:#x})");
+    Ok((hr == 0).then_some((muted != 0, level)))
 }
 
 const MAX_BYTES: usize = 48 * 8 * 40;

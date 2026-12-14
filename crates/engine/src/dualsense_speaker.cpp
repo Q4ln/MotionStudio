@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <endpointvolume.h>
 #include <wrl/client.h>
 #include <ks.h>
 #include <ksmedia.h>
@@ -13,6 +14,43 @@
 
 using Microsoft::WRL::ComPtr;
 using Matches = bool (*)(const wchar_t*, size_t, const unsigned char*);
+
+// Only change a controller endpoint explicitly selected by hardware container.
+extern "C" HRESULT ms_controller_endpoint(const unsigned char* container, Matches matches, bool mic,
+                                         int setMute, int setLevel, int* muted, int* level) {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(hr)) return hr;
+    struct Scope { ~Scope() { CoUninitialize(); } } apartment;
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+    if (FAILED(hr)) return hr;
+    ComPtr<IMMDeviceCollection> devices;
+    hr = enumerator->EnumAudioEndpoints(mic ? eCapture : eRender, DEVICE_STATE_ACTIVE, &devices);
+    if (FAILED(hr)) return hr;
+    UINT count = 0;
+    hr = devices->GetCount(&count);
+    if (FAILED(hr)) return hr;
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> device;
+        LPWSTR id = nullptr;
+        if (FAILED(devices->Item(i, &device)) || FAILED(device->GetId(&id))) continue;
+        const bool selected = matches(id, wcslen(id), container);
+        CoTaskMemFree(id);
+        if (!selected) continue;
+        ComPtr<IAudioEndpointVolume> volume;
+        hr = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                              reinterpret_cast<void**>(volume.GetAddressOf()));
+        if (FAILED(hr)) return hr;
+        if (setMute >= 0 && FAILED(hr = volume->SetMute(setMute, nullptr))) return hr;
+        if (setLevel >= 0 && FAILED(hr = volume->SetMasterVolumeLevelScalar(setLevel / 100.f, nullptr))) return hr;
+        float value = 0;
+        if (FAILED(hr = volume->GetMute(muted))) return hr;
+        if (FAILED(hr = volume->GetMasterVolumeLevelScalar(&value))) return hr;
+        *level = static_cast<int>(value * 100.f + 0.5f);
+        return S_OK;
+    }
+    return S_FALSE;
+}
 
 // All objects, including COM initialization, belong to one render thread.
 struct Speaker {

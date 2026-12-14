@@ -15,9 +15,10 @@ export const PadInputCaptureContext = createContext<{
   cancel: (controlId: string) => void;
 } | null>(null);
 
-export function PadInputRow({children, recording, disabled, starting = false, onRecord,
+export function PadInputRow({children, recordIcon, recording, disabled, starting = false, onRecord,
   recordLabel = '监听手柄输入', cancelLabel = '取消录入', recordText = '监听手柄输入'}: {
   children: ReactNode;
+  recordIcon?:ReactNode;
   recording: boolean;
   disabled: boolean;
   starting?: boolean;
@@ -30,7 +31,7 @@ export function PadInputRow({children, recording, disabled, starting = false, on
     {children}
     <button type="button" className="secondary-btn" data-cancel-capture aria-pressed={recording}
       aria-label={recording ? cancelLabel : recordLabel} disabled={disabled} onClick={onRecord}>
-      {starting ? '正在准备…' : recording ? '取消录入' : recordText}
+      {recordIcon}{starting ? '正在准备…' : recording ? '取消录入' : recordText}
     </button>
   </div>;
 }
@@ -40,7 +41,7 @@ export function PadInputValue({label, value}: {label: string; value: string}) {
     placeholder={t('选择手柄输入')} title={value} translate="no"/>;
 }
 
-export function PadInputPicker({label, value, groups, onChange, disabled = false, placeholder, className, recordText}: {
+export function PadInputPicker({label, value, groups, onChange, disabled = false, placeholder, className, recordText, wrapPicker, recordIcon}: {
   label: string;
   value: string | null;
   groups: PickerGroup[];
@@ -49,6 +50,8 @@ export function PadInputPicker({label, value, groups, onChange, disabled = false
   placeholder?: string;
   recordText?: string;
   className?: string;
+  wrapPicker?:(trigger:ReactNode)=>ReactNode;
+  recordIcon?:ReactNode;
 }) {
   const capture = useContext(PadInputCaptureContext);
   const controlId = useId();
@@ -58,8 +61,9 @@ export function PadInputPicker({label, value, groups, onChange, disabled = false
   useEffect(() => () => cancel?.(controlId), [cancel, controlId]);
   const recording = capture?.recording?.controlId === controlId ? capture.recording : undefined;
   const locked = disabled || !!capture?.locked;
+  const trigger=<OptionPicker label={label} value={value} groups={groups} placeholder={placeholder} disabled={locked} onChange={onChange}/>;
   return <div className={[styles.field, className].filter(Boolean).join(' ')}>
-    <PadInputRow recording={!!recording} disabled={!recording && (locked || !capture?.available)}
+    <PadInputRow recordIcon={recordIcon} recording={!!recording} disabled={!recording && (locked || !capture?.available)}
       recordText={recordText} recordLabel={t('监听手柄输入：{0}').replace('{0}', t(label))}
       cancelLabel={t('取消监听：{0}').replace('{0}', t(label))}
       onRecord={() => {
@@ -69,7 +73,7 @@ export function PadInputPicker({label, value, groups, onChange, disabled = false
           onGamepadInput:input => latestChange.current(input),
         });
       }}>
-      <OptionPicker label={label} value={value} groups={groups} placeholder={placeholder} disabled={locked} onChange={onChange}/>
+      {wrapPicker?wrapPicker(trigger):trigger}
     </PadInputRow>
     {recording && <p className={styles.hint} role="status">
       {recording.waitingForNeutral ? '请先松开当前输入并让摇杆回中。' :

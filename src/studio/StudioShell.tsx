@@ -1,4 +1,5 @@
-import {GuideLink, GuideContext} from './GuideLink';
+import {useNavigationMotion,useDialogMotion,reduceMotion} from './useStudioMotion';
+import {GuideContext} from './GuideLink';
 import {t,type Language} from '../i18n';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
@@ -10,7 +11,8 @@ import type {LibraryGame} from '../types';
 import type {CommunityProfile} from '../profile-sharing';
 import {gameTabs, type GameTab} from './game-tabs';
 import styles from './StudioShell.module.css';
-import themeStyles from './ThemeToggle.module.css';
+import {useSidebar,type SidebarMode} from './useSidebar';
+import {RELEASE_NOTES_VERSION} from './ReleaseNotesDialog';
 import {settingsCatalog,type SettingTarget} from './settings-catalog';
 import {isPlugin,pluginIds,pluginLabels,type PluginId} from './plugin-manager';
 import {SystemTabs, systemSections, systemTabFor, type SystemTab} from './SystemTabs';
@@ -21,7 +23,7 @@ import alipay from '../assets/support/alipay.jpg';
 
 const pages = {
   ...pluginLabels,
-  games: { label: '配置编辑', description: '集中调整按键、摇杆、扳机、触摸板和体感手感。', icon: 'games' },
+  games: { label: '配置编辑', description: '集中调整按键、摇杆、扳机、触摸板和体感手感。', icon: 'editProfile' },
   controllerStatus: { label: '设备输入', description: '测试手柄按键、摇杆，校准陀螺仪和漂移。', icon: 'controllerStatus' },
   profiles: { label: '配置列表', description: '管理不同游戏的配置，支持导入导出和恢复。', icon: 'profiles' },
   switching: { label: '自动切换', description: '切进游戏自动换配置，也支持快捷键手动切换。', icon: 'refresh' },
@@ -31,12 +33,7 @@ const pages = {
 
 export type StudioPage = keyof typeof pages;
 const sidebar = {...pages, system: {label:'系统设置',icon:'settings'}} as const;
-type SidebarPage = Exclude<StudioPage, SystemTab | PluginId> | 'system';
-const navGroups: {heading?:string; pages:SidebarPage[]}[] = [
-  {pages:['games','controllerStatus']},
-  {heading:'配置管理', pages:['profiles','switching']},
-  {pages:['output','system']},
-];
+const primaryPages=['games','profiles','switching','output'] as const;
 
 type Command = { label: string; icon: StudioIconName; run: () => void; disabled?: boolean; keywords?: string; context?: string };
 import {actionIds, studioKeyId, windowKey, type StudioKeys} from '../studio-keys';
@@ -75,6 +72,7 @@ type Props = {
   gamepadAvailable: boolean;
   onImportConfig: (gameId?: string) => void;
   onExportCurrent?: () => void;
+  onShowNotes: () => void;
   onGuide: () => void;
   onHelp: () => void;
   outputOn: boolean;
@@ -112,12 +110,63 @@ type Props = {
   faulted?: boolean;
 };
 
+function PendingBar({visible,children}:{visible:boolean;children:ReactNode}){
+  const bar=useRef<HTMLDivElement>(null);
+  const [mounted,setMounted]=useState(false);
+  const previous=useRef<ReactNode>(null);
+  useLayoutEffect(()=>{
+    if(visible)previous.current=children;
+  },[visible,children]);
+  useLayoutEffect(()=>{
+    const element=bar.current;
+    if(!element)return;
+    element.inert=!visible;
+    if(reduceMotion()){
+      setMounted(visible);
+      return;
+    }
+    if(visible)setMounted(true);
+    const animation=element.animate([
+      {height:'0px',opacity:0,translate:'0 8px'},
+      {height:element.scrollHeight+'px',opacity:1,translate:'0 0'}
+    ],{duration:visible?195:145,direction:visible?'normal':'reverse',easing:'cubic-bezier(.2,.7,.25,1)',fill:'both'});
+    animation.onfinish=()=>{
+      if(!visible)setMounted(false);
+      else animation.cancel();
+    };
+    return ()=>animation.cancel();
+  },[visible]);
+  if(!visible&&!mounted)return null;
+  return <div ref={bar} className={styles.pendingClip}>
+    <div className={styles.pendingBar}>{visible?children:previous.current}</div>
+  </div>;
+}
+
 export function StudioShell(props: Props) {
+  const layout=useSidebar();
+  const [moreOpen,setMoreOpen]=useState(false);
+  const more=useRef<HTMLDialogElement>(null);
+  useLayoutEffect(()=>{if(moreOpen)more.current?.showModal();},[moreOpen]);
+  const closeMore=useDialogMotion(more,moreOpen,()=>more.current?.close());
+  const launch=(action:()=>void)=>{more.current?.close();action();};
+  const toggleLabel=t(layout.dock?'展开侧栏':'收起侧栏');
+  const canToggle=!actionIds.some(id=>studioKeyId(props.studioKeys[id])===studioKeyId({key:'B',ctrl:true,alt:false,shift:false}));
+  const [hint,setHint]=useState<{text:string;y:number}|null>(null);
+  function showHint(target:EventTarget){
+    const button=(target as Element).closest('button');
+    const label=button?.querySelector('span');
+    if(!button||button.hasAttribute('data-device-trigger')||(!layout.dock&&label?.textContent===button.ariaLabel&&label.scrollWidth<=label.clientWidth)){setHint(null);return;}
+    const rect=button.getBoundingClientRect();
+    const text=[button.ariaLabel,button.dataset.shortcut].filter(Boolean).join(' · ');
+    setHint({text,y:Math.max(36,Math.min(innerHeight-36,rect.top+rect.height/2))});
+  }
+  useLayoutEffect(()=>setHint(null),[layout.dock,props.page,props.language,moreOpen]);
   const pinned=props.pinned??[];
   const pinnedActive=isPlugin(props.page)&&pinned.includes(props.page)||!!props.userPins?.some(i=>i.id===props.activeUser);
   const openGuide = useContext(GuideContext);
   const systemTab = systemTabFor(props.page);
-  const lastSystemTab = useRef<SystemTab>('components');
+  const motion=useNavigationMotion((systemTab&&!pinnedActive?'system':props.page)+'/'+(props.activeUser??''));
+  const lastSystemTab = useRef<SystemTab>('settings');
   useLayoutEffect(()=>{if(systemTab)lastSystemTab.current=systemTab},[systemTab]);
   const openSystem = () => props.onNavigate(lastSystemTab.current);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -127,6 +176,8 @@ export function StudioShell(props: Props) {
   const scrollArea = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
+  const sidebarToggle=useRef(layout.toggle);
+  sidebarToggle.current=layout.toggle;
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -140,10 +191,15 @@ export function StudioShell(props: Props) {
       void getCurrentWindow().setTheme(theme).catch(error => console.warn('Unable to update the window theme', error));
     }
   }, [theme]);
-  useEffect(() => { scrollArea.current?.scrollTo(0, 0); }, [props.page, props.gameTab]);
+  useLayoutEffect(() => { scrollArea.current?.scrollTo(0, 0); }, [props.page, props.gameTab]);
   useLayoutEffect(() => { if (searchOpen && !palette.current?.open) palette.current?.showModal(); }, [searchOpen]);
   const openSearch = () => { setQuery(''); setSearchOpen(true); };
-  const openUpdates = () => {
+  const openSettingsSection = (id:string) => {
+    props.onNavigate('settings');
+    requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:'start'}));
+  };
+  const openUpdates = () => openSettingsSection('system-update');
+  const openSettings = () => {
     props.onNavigate('settings');
     scrollArea.current?.scrollTo(0, 0);
   };
@@ -153,7 +209,11 @@ export function StudioShell(props: Props) {
       const key = windowKey(event).shortcut;
       if (!key) return;
       const action = actionIds.find(id => studioKeyId(latest.current.studioKeys[id]) === studioKeyId(key));
-      if (action === 'search') {
+      if (!action && key.ctrl && !key.alt && !key.shift && key.key==='B' &&
+          !(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable]'))) {
+        event.preventDefault();
+        sidebarToggle.current();
+      } else if (action === 'search') {
         event.preventDefault();
         openSearch();
       } else if (action === 'save') {
@@ -174,22 +234,37 @@ export function StudioShell(props: Props) {
     { label: '新建配置', icon: 'profiles', run: props.onNewProfile, disabled: blocked },
     { label: '导入文本配置', icon: 'folder', keywords: 'JSM JoyShockMapper TXT CFG', run: props.onImportJsm, disabled: outputBlocked },
     { label: props.gamepadOn ? '停用手柄界面操作' : '手柄操作界面', icon: 'games', run: props.onGamepad, disabled: outputBlocked || !props.gamepadAvailable },
-    { label: '软件更新', icon: 'settings', run: openUpdates },
+    { label: '软件更新', icon: 'settings', keywords:[t('更新来源'),t('检查更新'),t('启动时自动检查更新')].join(' '), run: openUpdates },
     { label: '导入配置', icon: 'folder', keywords: 'msconfig 配置码', run: () => props.onImportConfig(), disabled: blocked },
     { label: '快速上手', icon: 'help', run: props.onGuide },
     { label: '图文教程', icon: 'book', keywords: '使用教程 用户指南 guide manual', run: ()=>openGuide('cover') },
     { label: '快捷键', icon: 'help', run: props.onHelp },
   ];
+  const closeSearch=useDialogMotion(palette,searchOpen,()=>palette.current?.close());
   const allCommands: Command[] = searchOpen ? [
-    ...navGroups.flatMap(group=>group.pages.map(page=>{
-      if(page==='system')return {...sidebar.system,run:openSystem};
-      const alias=({games:'游戏配置',output:'输出设置',controllerStatus:'设备与输入',profiles:'配置库',switching:''})[page];
+    {...pages.controllerStatus,keywords:pages.controllerStatus.description,run:()=>props.onNavigate('controllerStatus')},
+    ...primaryPages.map(page=>{
+      const alias=({games:'游戏配置',output:'输出设置',profiles:'配置库',switching:''})[page];
       const description=pages[page].description;
-      return {...pages[page],keywords:[description,t(description),alias,t(alias),group.heading,t(group.heading??'')].join(' '),run:()=>props.onNavigate(page)};
-    })),
-    ...(Object.keys(systemSections) as SystemTab[]).map(page=>{
+      const group=page==='profiles'||page==='switching'?'配置管理':'';
+      return {...pages[page],keywords:[description,t(description),alias,t(alias),group,t(group)].join(' '),run:()=>props.onNavigate(page)};
+    }),
+    {...sidebar.system,run:openSettings},
+    {label:toggleLabel,icon:'panel',run:layout.toggle},
+    {label:'运行与恢复',icon:'refresh',context:sidebar.system.label,
+      keywords:[t('更新诊断'),t('更新与诊断'),t('最近诊断记录'),t('重启引擎'),t('导出诊断')].join(' '),
+      run:()=>openSettingsSection('system-recovery')},
+    {label:'自动映射',icon:'controllerStatus',context:sidebar.system.label,
+      keywords:[t('启动软件后自动开启映射'),t('连接手柄后自动开启映射'),t('手柄断开后自动停止映射')].join(' '),
+      run:()=>openSettingsSection('system-mapping')},
+    {label:'软件通知',icon:'settings',context:sidebar.system.label,keywords:t('低电量提醒'),
+      run:()=>openSettingsSection('system-notifications')},
+    {label:'系统集成',icon:'folder',context:sidebar.system.label,
+      keywords:[t('快捷方式、开机启动和数据备份'),t('版本与数据'),t('配置目录'),t('关闭窗口时最小化到托盘'),t('开机自动启动'),t('自动启动时最小化到托盘')].join(' '),
+      run:()=>openSettingsSection('system-integration')},
+    ...(Object.keys(systemSections) as SystemTab[]).filter(page=>page!=='settings').map(page=>{
       const item=systemSections[page];
-      return {...item,context:sidebar.system.label,keywords:[item.description,t(item.description),page==='settings'?t('更新与诊断'):''].join(' '),
+      return {...item,context:sidebar.system.label,keywords:[item.description,t(item.description)].join(' '),
         run:()=>props.onNavigate(page)};
     }),
     ...pluginIds.map(id=>({...pages[id],keywords:pages[id].description,context:pages.plugins.label,run:()=>props.onNavigate(pinned.includes(id)?id:'plugins')})),
@@ -218,63 +293,79 @@ export function StudioShell(props: Props) {
     : '请先连接手柄并开启输入监测，再做静止校准。';
 
   return (
-    <div className={styles.shell}>
-      <aside className={styles.sidebar} data-pad-zone="sidebar">
+    <div className={styles.shell} data-dock={layout.dock}>
+      <aside className={styles.sidebar} data-pad-zone="sidebar"
+        onDoubleClick={event=>{if(!(event.target as Element).closest('button,label,select,dialog'))layout.toggle();}}
+        onMouseOver={event=>showHint(event.target)} onMouseOut={()=>setHint(null)} onMouseLeave={()=>setHint(null)}
+        onFocus={event=>{if(event.target.matches(':focus-visible')||props.gamepadOn)showHint(event.target);}} onBlur={()=>setHint(null)}
+        onClick={()=>setHint(null)}>
         {props.currentController}
-        <nav className={styles.nav}>{navGroups.map(group=>{
-          const shownPages = props.uiMode === 'pro' ? group.pages : group.pages.filter(page=>page==='system'||isSimpleStudioPage(page));
-          if (!shownPages.length) return null;
-          return <div className={styles.navGroup} key={group.pages[0]} role="group" aria-label={t(group.heading??'工作区')}>
-          {group.heading&&<span className={styles.navHeading} aria-hidden="true">{group.heading}</span>}
-          {shownPages.map(page=>
-          <button type="button" key={page} data-workbench-home={page==='games'?true:undefined}
-            aria-current={(page==='system'?!!systemTab&&!pinnedActive:props.page===page)?'page':undefined} aria-label={t(sidebar[page].label)} title={t(sidebar[page].label)}
-            onClick={()=>page==='system'?openSystem():props.onNavigate(page)}><StudioIcon name={sidebar[page].icon} size={18}/><span>{sidebar[page].label}</span></button>)}
-        </div>;})}
-        {(pinned.length>0||!!props.userPins?.length)&&<div className={styles.navGroup} role="group" aria-label="固定的插件">
-          <span className={styles.navHeading} aria-hidden="true">插件</span>
-          {pinned.map(id=><button key={id} type="button" aria-current={props.page===id?'page':undefined}
-            aria-label={pluginLabels[id].label} title={pluginLabels[id].label} onClick={()=>props.onNavigate(id)}>
-            <StudioIcon name={pluginLabels[id].icon} size={18}/><span>{pluginLabels[id].shortLabel??pluginLabels[id].label}</span>
-          </button>)}
-          {props.userPins?.map(item=><button key={"user-"+item.id} type="button" aria-current={props.activeUser===item.id?'page':undefined} title={item.name} onClick={()=>props.openUser?.(item.id)}>
-            <StudioIcon name="games" size={18}/><span translate="no">{item.name}</span>
-          </button>)}
-        </div>}
-        </nav>
-        <div className={styles.sidebarBottom}>
-          <div className={styles.utilityActions}>
-            <button type="button" title={t('搜索设置和操作') + ' · ' + shortcutLabel(props.studioKeys.search)} aria-haspopup="dialog" onClick={openSearch}>
-              <StudioIcon name="search" size={16}/>全局搜索
+        <nav ref={motion.nav} className={styles.nav}>
+          <div className={styles.routes} onScroll={()=>setHint(null)}>
+            <div className={styles.navGroup} role="group" aria-label={t('工作区')}>
+              {primaryPages.filter(page=>props.uiMode==='pro'||isSimpleStudioPage(page)).map(page=>
+                <button type="button" key={page} data-destination data-workbench-home={page==='games'?true:undefined}
+                  aria-current={props.page===page?'page':undefined} aria-label={t(sidebar[page].label)}
+                  onClick={()=>props.onNavigate(page)}>
+                  <StudioIcon name={sidebar[page].icon} size={19}/><span>{sidebar[page].label}</span>
+                </button>)}
+            </div>
+            <div className={styles.navGroup} role="group" aria-label={t('插件')}>
+              <button type="button" data-destination className={styles.pluginLink} aria-label={t('前往插件管理')} onClick={()=>props.onNavigate('plugins')}>
+                <StudioIcon name="add" size={18}/><span>插件</span>
+              </button>
+              {pinned.map(id=><button key={id} type="button" data-destination aria-current={props.page===id?'page':undefined}
+                aria-label={t(pluginLabels[id].label)} onClick={()=>props.onNavigate(id)}>
+                <StudioIcon name={pluginLabels[id].icon} size={19}/><span>{pluginLabels[id].shortLabel??pluginLabels[id].label}</span>
+              </button>)}
+              {props.userPins?.map(item=><button key={"user-"+item.id} type="button" data-destination aria-current={props.activeUser===item.id?'page':undefined}
+                aria-label={item.name} onClick={()=>props.openUser?.(item.id)}>
+                <StudioIcon name="code" size={19}/><span translate="no">{item.name}</span>
+              </button>)}
+            </div>
+          </div>
+          <div className={styles.navGroup}>
+            <button type="button" aria-label={t('全局搜索')} data-shortcut={shortcutLabel(props.studioKeys.search)} aria-haspopup="dialog" onClick={openSearch}>
+              <StudioIcon name="search" size={18}/><span>全局搜索</span><kbd>{shortcutLabel(props.studioKeys.search)}</kbd>
             </button>
-            <button type="button" aria-haspopup="dialog" onClick={props.onGuide}>
-              <StudioIcon name="play" size={16}/>快速上手
+            <button type="button" data-destination aria-current={systemTab&&!pinnedActive?'page':undefined} aria-label={t('系统设置')} onClick={openSystem}>
+              <StudioIcon name="settings" size={18}/><span>系统设置</span>
             </button>
-            <GuideLink topic="cover" label="图文教程"/>
-            <button type="button" title={t('快捷键')} aria-haspopup="dialog" onClick={props.onHelp}>
-              <StudioIcon name="help" size={16}/>快捷键
+            <button type="button" aria-label={t('更多')} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={()=>setMoreOpen(true)}>
+              <StudioIcon name="more" size={18}/><span>更多</span>
             </button>
-            <button type="button" className={styles.supportButton} aria-haspopup="dialog" onClick={props.support.show}>
-              <StudioIcon name="heart" size={16} />支持开发
+            <button type="button" className={styles.toggle} aria-expanded={!layout.dock} aria-label={toggleLabel} aria-keyshortcuts={canToggle?'Control+B':undefined}
+              data-shortcut={canToggle?'Ctrl+B':undefined} onClick={layout.toggle}>
+              <StudioIcon name="panel" size={18}/><span>{toggleLabel}</span>{canToggle&&<kbd>Ctrl+B</kbd>}
             </button>
           </div>
-                <div className={styles.preferences}>
-                  <label title="Language / 语言">
-                    <span className="language-select-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18"/></svg></span>
-                    <span lang="en" translate="no">Language</span>
-                    <select aria-label="Language / 语言" value={props.language} disabled={props.languageDisabled} onChange={event=>props.onLanguage(event.target.value as Language)}>
-                      <option value="zh-CN" translate="no">简体中文</option><option value="en" translate="no">English</option>
-                    </select>
-                  </label>
-                  <button type="button" className={[themeStyles.themeToggle, themeStyles.compact, light ? themeStyles.on : ''].join(' ')}
-                    aria-label={light ? '切换为深色主题' : '切换为浅色主题'} aria-pressed={light}
-                    title={light ? '切换为深色主题' : '切换为浅色主题'} onClick={() => setTheme(light ? 'dark' : 'light')}>
-                    <span className={themeStyles.labelGroup}><span className={themeStyles.icon} aria-hidden="true">{light ? '☀' : '☾'}</span></span>
-                    <span className={themeStyles.switch} aria-hidden="true"><span className={themeStyles.thumb} /></span>
-                  </button>
-                </div>
-        </div>
+        </nav>
+        {hint&&<div className={styles.hint} style={{top:hint.y}} aria-hidden="true" translate="no">{hint.text}</div>}
       </aside>
+      {moreOpen&&<dialog ref={more} aria-label={t('更多')} className={styles.more}
+        onCancel={event=>{event.preventDefault();closeMore();}} onClose={()=>setMoreOpen(false)}
+        onClick={event=>{if(event.target===more.current)closeMore();}}>
+        <div data-pad-zone="dialog-body">
+          <button type="button" onClick={()=>launch(props.onGuide)}><StudioIcon name="play" size={17}/>快速上手</button>
+          <button type="button" onClick={()=>launch(()=>openGuide('cover'))}><StudioIcon name="book" size={17}/>图文教程</button>
+          <button type="button" onClick={()=>launch(props.onHelp)}><StudioIcon name="keybinds" size={17}/>快捷键</button>
+          <hr/>
+          <label>侧栏<select value={layout.preference} onChange={event=>layout.setMode(event.target.value as SidebarMode)}>
+            <option value="auto">自动</option><option value="expanded">始终展开</option><option value="dock">始终收起</option>
+          </select></label>
+          <label><span lang="en" translate="no">Language</span>
+            <select aria-label="Language / 语言" value={props.language} disabled={props.languageDisabled} onChange={event=>props.onLanguage(event.target.value as Language)}>
+              <option value="zh-CN" translate="no">简体中文</option><option value="en" translate="no">English</option>
+            </select>
+          </label>
+          <button type="button" aria-label={light?'切换为深色主题':'切换为浅色主题'} onClick={()=>setTheme(light?'dark':'light')}>
+            外观主题<span className={styles.theme}>{light?'☀':'☾'} {light?'浅色':'深色'}</span>
+          </button>
+          <hr/>
+          <button type="button" className={styles.supportButton} onClick={()=>launch(props.support.show)}><StudioIcon name="heart" size={17}/>支持开发</button>
+          <button type="button" onClick={()=>launch(props.onShowNotes)}>关于 Motion Studio<small>v{RELEASE_NOTES_VERSION}</small></button>
+        </div>
+      </dialog>}
       <div className={styles.workspace}>
         <header className={styles.toolbar} data-pad-zone="toolbar">
           <div className={styles.profileTools}>
@@ -315,7 +406,7 @@ export function StudioShell(props: Props) {
               {props.calibrating ? '正在校准…' : '静止校准'}
             </button>
             <div className={styles.outputControls}>
-              <button type="button" className={styles.mappingAction + ' ' + (stopAction ? 'danger-btn' : 'primary-btn')}
+              <button type="button" data-running={stopAction} className={styles.mappingAction + ' ' + (stopAction ? 'danger-btn' : 'primary-btn')}
                 disabled={outputBlocked || props.outputDisabled} onClick={stopAction ? props.onStopMapping : props.onStartMapping}>
                 <StudioIcon name={stopAction ? 'stop' : 'play'} size={16}/>{actionLabel}
               </button>
@@ -334,14 +425,14 @@ export function StudioShell(props: Props) {
         </header>
         {props.controllerNavigation}
         <div className={styles.scrollArea} ref={scrollArea} data-pad-scroll>
-          <main className={styles.main} id="studio-workspace" data-pad-zone="content">
+          <main ref={motion.content} className={styles.main} id="studio-workspace" data-pad-zone="content">
             {systemTab ? <SystemTabs active={systemTab} inPlugin={isPlugin(props.page)||!!props.activeUser} navigate={props.onNavigate}>
               {props.children}
             </SystemTabs> : props.children}
           </main>
         </div>
         <footer className={[styles.footer, props.pending ? styles.footerPending : ''].join(' ')} data-pad-zone="footer">
-          {props.pending && <div className={styles.pendingBar}>
+          <PendingBar visible={props.pending}>
             <div className={styles.editState} role="status">
               <span className={styles.dirtyDot} />
               <strong>
@@ -372,7 +463,7 @@ export function StudioShell(props: Props) {
                 </>
               )}
             </div>
-          </div>}
+          </PendingBar>
           <div className={styles.footerRow}>
 
             <div className={styles.statusBar} role="status">
@@ -408,17 +499,21 @@ export function StudioShell(props: Props) {
           </div>
         </div>
       </Dialog>}
-      {searchOpen && <dialog className={styles.palette} ref={palette} aria-labelledby="studio-search-title" onClose={() => setSearchOpen(false)}>
+      {searchOpen && <dialog onCancel={event=>{event.preventDefault();closeSearch();}} className={styles.palette} ref={palette} aria-labelledby="studio-search-title" onClose={() => setSearchOpen(false)}>
         <div data-pad-hints/>
         <h2 className={styles.srOnly} id="studio-search-title">搜索设置和操作</h2>
         <div className={styles.paletteHeader}>
           <StudioIcon name="search" />
           <input autoFocus aria-label="搜索设置和操作" placeholder="搜索参数、页面或操作…" value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
-              if (event.key === 'Enter') { const command=commands.find(item=>!item.disabled); if(command)runCommand(command); }
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                const command=commands.find(item=>!item.disabled);
+                if(command)runCommand(command);
+              }
               if (event.key === 'ArrowDown') { event.preventDefault(); palette.current?.querySelector<HTMLButtonElement>('[data-command]:not(:disabled)')?.focus(); }
             }} />
-          <button type="button" className={styles.closeButton} aria-label="关闭搜索" onClick={() => palette.current?.close()}><StudioIcon name="close" size={18} /></button>
+          <button type="button" className={styles.closeButton} aria-label="关闭搜索" onClick={closeSearch}><StudioIcon name="close" size={18} /></button>
         </div>
         <p className={styles.paletteHint}>输入想找的设置名，选中后直接跳转过去。</p>
         <div className={styles.commandList}>

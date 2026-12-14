@@ -39,7 +39,7 @@ function Diagnostics({h}:{h:HapticStatus}){
       <dt>预缓冲目标</dt><dd>{h.buffer_target_ms} ms</dd>
       <dt>握把模式位</dt><dd translate="no">{h.mode_flags?.map(v=>'0x'+v.toString(16)).join(' / ')}</dd>
     </dl>
-    <p>统计仅覆盖软件处理与写入过程，不代表手柄内部播放延迟。可在「更新诊断」导出。</p>
+    <p>统计仅覆盖软件处理与写入过程，不代表手柄内部播放延迟。可在「系统设置」导出。</p>
   </details>;
 }
 

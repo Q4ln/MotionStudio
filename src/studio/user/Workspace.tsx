@@ -9,6 +9,8 @@ import instructions from '../../../plugin-sdk/AGENTS.md?raw';
 import u from './user.module.css';
 import s from '../SettingsPage.module.css';
 import p from '../PluginsPage.module.css';
+import {PreferenceGroup} from '../PreferenceGroup';
+import prefs from '../PreferenceGroup.module.css';
 
 export const developmentPrompt=(path?:string|null)=>[
   instructions,path?'Project: '+path:'',api,types
@@ -39,15 +41,15 @@ export function Workspace({manager,open,developer,controls}:{manager:UserManager
   }
   const action=(key:string,label:string,id='',primary=false)=><button type="button" className={primary?'primary-btn':'secondary-btn'} disabled={busy} onClick={()=>void run(key,id)}>{label}</button>;
   return <>
-    {controls&&<section className={s.section}>
-      <div className={u.tools}>
-        <h2>{developer?'插件开发者模式':'我的插件'}</h2>
-        <div className={u.row}>
-          {developer?<label><input type="checkbox" checked={manager.developer} disabled={busy}
-            onChange={e=>void run('developer','',e.target.checked)}/>开发者模式</label>:action('inspect','安装用户插件','',true)}
-          {manager.developer&&action('directory','加载插件目录')}
-          <CopyAI prompt={developmentPrompt()}/>
-        </div>
+    {controls&&<PreferenceGroup title={developer?'插件开发者模式':'我的插件'} icon={developer?'code':'profiles'}>
+      {developer&&<label className={prefs.toggle}>
+        <input type="checkbox" checked={manager.developer} disabled={busy}
+          onChange={e=>void run('developer','',e.target.checked)}/>开发者模式
+      </label>}
+      <div className={prefs.actions}>
+        {!developer&&action('inspect','安装用户插件','',true)}
+        {manager.developer&&action('directory','加载插件目录')}
+        <CopyAI prompt={developmentPrompt()}/>
       </div>
       {developer?<><p>选择模板后指定父目录。Studio 会创建项目和 SDK 文档，授权后即可预览。关掉开发者模式会停止目录刷新，已安装的副本仍可使用。</p>
         {manager.developer&&<div className={u.grid}>{examples.map(([key,title,description])=>
@@ -56,25 +58,28 @@ export function Workspace({manager,open,developer,controls}:{manager:UserManager
           </button>)}</div>}
         <details className={u.details}><summary>SDK 文档与类型定义</summary><pre translate="no">{api+'\n'+types}</pre></details>
       </>:<p>在这里安装本地或他人分享的用户插件。也可在开发者模式中创建示例项目。</p>}
-    </section>}
+    </PreferenceGroup>}
     {error&&<div className={s.error} role="alert">{error}<div className={u.row}><CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('User plugins',{developer:manager.developer,installed:items.map(i=>i.manifest)})} logs={error}/></div></div>}
     {notice&&<div role="status" className={s.success}>{notice}</div>}
     {items.filter(entry=>!developer||entry.directory).map(item=>{
       const {id,name,version,author,permissions,description}=item.manifest;
-      return <section className={s.section+' '+u.card} key={id} aria-label={name}>
-        <div className={p.line}>
-          <div className={p.title}><h2 translate="no">{name}</h2><span className={s.badge} data-ready={item.enabled}>{item.enabled?'已启用':'已停用'}</span></div>
-          <div className={p.metadata}><span>{item.directory?'开发目录':'用户插件'}</span><span translate="no">{author} · v{version}</span></div>
+      return <PreferenceGroup key={id} title={<span translate="no">{name}</span>} icon="code" aside={
+        <div className={p.meta}>
+          <span className={prefs.status} data-ready={item.enabled}>{item.enabled?'已启用':'已停用'}</span>
+          <span>{item.directory?'开发目录':'用户插件'}</span><span translate="no">{author} · v{version}</span>
         </div>
-        <p translate="no">{description}</p>
-        <details className={u.details}><summary>权限与来源</summary>
-          <code translate="no">{id} · {item.directory||item.digest}</code>
-          <p>{permissions.map(key=>t(grants[key])).join(' · ')||'—'}</p>
-          {manager.developer&&item.directory&&<div className={u.row}>
-            {action('folder','打开插件目录',id)}
-            <CopyAI prompt={developmentPrompt(item.directory)}/>
-          </div>}
-        </details>
+      }>
+        <div className={p.description}>
+          <p translate="no">{description}</p>
+          <details className={p.details}><summary>权限与来源</summary>
+            <code translate="no">{id} · {item.directory||item.digest}</code>
+            <p>{permissions.map(key=>t(grants[key])).join(' · ')||'—'}</p>
+            {manager.developer&&item.directory&&<div className={u.row}>
+              {action('folder','打开插件目录',id)}
+              <CopyAI prompt={developmentPrompt(item.directory)}/>
+            </div>}
+          </details>
+        </div>
         <div className={p.actions}>
           {(item.enabled||item.pinned)&&action(item.pinned?'unpin':'pin',item.pinned?'取消固定':'固定到侧栏',id)}
           {action(item.enabled?'disable':'enable',item.enabled?'停用':'启用',id)}
@@ -82,7 +87,7 @@ export function Workspace({manager,open,developer,controls}:{manager:UserManager
           <button type="button" className="ghost-btn" disabled={busy} onClick={()=>remove(item)}>卸载插件</button>
           {item.enabled&&<button type="button" className={'primary-btn '+p.primary} onClick={()=>open(id)} disabled={busy}>打开插件</button>}
         </div>
-      </section>
+      </PreferenceGroup>
     })}
     {pending&&<Dialog title="审核用户插件权限" description="此插件未经官方审核。请确认来源和权限后再安装。" onClose={()=>{review(undefined);void run('cancel')}}
       onSubmit={()=>{void run('approve','',pending.digest);review(undefined)}}

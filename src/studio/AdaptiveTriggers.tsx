@@ -47,7 +47,7 @@ export function AdaptiveTriggers({value,side,change}:{value:Travel;side:Side;cha
       {t(modes[mode])} · {t(syncModes[sync])} · {t('实际反馈起点 {0}%').replace('{0}',String(from*10))}
       {span&&t('，释放位置 {0}%').replace('{0}',String(to*10))}
     </p>}
-    <SettingSection id="adaptive-triggers" title="高级手感设置" summary={t(modes[mode])}>
+    <SettingSection id="adaptive-triggers" title="高级手感设置" defaultOpen summary={t(modes[mode])}>
       <p className={styles.note}>这里只调整物理反馈，不改变游戏输入行程。</p>
       <div className={settingStyles.fieldGrid}>
         <label className="studio-field">快捷手感

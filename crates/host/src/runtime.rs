@@ -228,6 +228,7 @@ pub struct Runtime {
     io_clock: IoClock,
     mapping_clock: TickClock,
     last_stats: Instant,
+    rate_baseline: [u64; 3],
     last_samples: u64,
     last_gyro_host_ns: Option<u64>,
     signals: signals::Signals,
@@ -254,6 +255,10 @@ pub struct Runtime {
     last_game_levels: motion_core::feedback::FeedbackFrame,
     grip_rumble: Option<motion_core::dualsense::GripRumble>,
     adaptive: motion_core::adaptive::Overrides,
+    stop_on_disconnect: bool,
+    lights: motion_core::controller_lights::Lights,
+    indicators: motion_core::controller_lights::Indicators,
+    next_lights: Instant,
     sony_relay: Option<motion_core::dualsense_relay::Relay>,
     haptics: Option<motion_core::haptics::Session>,
     haptic_identity: Option<(String, Vec<u8>)>,
@@ -301,6 +306,10 @@ impl Runtime {
 
     fn status_snapshot(&self) -> Status {
         let mut status = self.status.clone();
+        if self.connected_input().is_some() {
+            status.power = self.sdl.as_ref().and_then(Capture::power);
+            status.light_error = self.sdl.as_ref().is_some_and(Capture::light_error);
+        }
         status.training = self.training.as_ref().map(|s| s.view.clone());
         status.stats.recovery = Some(self.health.clone());
         if !status.emitting && status.stats.output.hid_ack.is_none() {
@@ -383,6 +392,7 @@ impl Runtime {
             io_clock: IoClock::new(now),
             mapping_clock: TickClock::default(),
             last_stats: Instant::now(),
+            rate_baseline: [0; 3],
             last_samples: 0,
             last_gyro_host_ns: None,
             signals: Default::default(),
@@ -407,6 +417,10 @@ impl Runtime {
             grip_rumble: None,
             trigger_preview: None,
             adaptive: Default::default(),
+            stop_on_disconnect: false,
+            lights: Default::default(),
+            indicators: Default::default(),
+            next_lights: Instant::now(),
             sony_relay: None,
             haptics: None,
             haptic_identity: None,
@@ -437,6 +451,7 @@ impl Runtime {
         Ok(())
     }
     fn reset_feedback(&mut self) -> Result<()> {
+        self.set_indicators(Default::default(), None);
         self.end_trigger_preview();
         let cue_owned = self.cue_until.take().is_some();
         self.cue_level = 0.;
@@ -634,6 +649,12 @@ impl Runtime {
         Ok(())
     }
 
+    fn set_indicators(&mut self, next: motion_core::controller_lights::Indicators, restore: Option<[f32; 3]>) {
+        if self.indicators != next {
+            if let Some(sdl) = &self.sdl { sdl.indicators(next, restore); }
+            self.indicators = next;
+        }
+    }
     fn update_feedback(&mut self) {
         let now = Instant::now();
         if self.trigger_preview.as_ref().is_some_and(|p| now >= p.deadline || now >= p.expires
@@ -645,6 +666,19 @@ impl Runtime {
             && self.gamepad_output_configured()
             && (probing || self.trigger_preview.is_some() || !self.output_paused())
             && !self.status.ui_navigation;
+        if now >= self.next_lights {
+            self.next_lights = now + Duration::from_millis(80);
+            let frame = if self.lights != Default::default() && self.status.emitting
+                && !self.status.ui_navigation && !self.output_paused()
+                && self.status.device.as_ref().is_some_and(|device| device.origin == InputOrigin::Physical
+                    && motion_core::dualsense_relay::supports_triggers(device)) {
+                let battery = self.sdl.as_ref().and_then(Capture::power).and_then(|p| p.percent);
+                self.lights.frame(self.sdl.as_ref().map_or(0, |s| s.now_ns()/1_000_000),
+                    !self.active_layers.is_empty(), battery, self.status.axes[4].max(self.status.axes[5]))
+            } else { Default::default() };
+            let restore = self.status.emitting && !self.output_paused() && !self.status.ui_navigation;
+            self.set_indicators(frame, self.feedback.status.lightbar.filter(|_| restore));
+        }
         let pending = self.engine.as_mut().map(|e| std::mem::take(&mut e.pending_haptic)).unwrap_or_default();
         let was_cue = self.cue_until.is_some();
         let enabled = self.status.emitting && !self.status.ui_navigation && !self.output_paused()
@@ -722,6 +756,10 @@ impl Runtime {
             let cue = self.cue_level;
             let mixed = grips.map(|level| level.max(cue));
             let mut plan = self.feedback.tick(&frame, &cfg, active || self.cue_until.is_some(), now, mixed);
+            if self.indicators.rgb.is_some() && !self.sdl.as_ref().is_some_and(Capture::light_error) {
+                plan.lightbar = None;
+                plan.clear_lightbar = false;
+            }
             if let Some(relay) = &mut self.sony_relay {
                 if let Some(command) = frame.grip_updates.last() { self.relay_game_grip = *command; }
                 if cue > 0. || was_cue {
@@ -1095,6 +1133,7 @@ impl Runtime {
         .into();
         self.status.reload_error = None;
         self.status.stats = Default::default();
+        self.rate_baseline = [0; 3];
         self.status.stats.io_rates = Some(config.io_rates);
         self.status.visibility.requested = config.emit && config.auto_hide;
         self.io_clock.set_rates(config.io_rates);
@@ -1780,6 +1819,16 @@ impl Runtime {
                             self.start_curve_probe(session_id, expected_revision, push, percent, travel, laps, align)
                         }
                         Command::CancelCurveProbe { session_id } => self.cancel_curve_probe(session_id),
+                        Command::SetStopOnDisconnect { enabled } => {
+                            self.stop_on_disconnect = enabled;
+                            Ok(())
+                        }
+                        Command::SetControllerLights { lights } => {
+                            anyhow::ensure!(lights.valid(), "Invalid controller lights");
+                            self.lights = lights;
+                            self.next_lights = Instant::now();
+                            Ok(())
+                        }
                         Command::SetUiBindings { bindings } => {
                             bindings.validate()?;
                             motion_core::output::STOP_FUNCTION.store(bindings.stop_function, std::sync::atomic::Ordering::Relaxed);
@@ -2001,7 +2050,7 @@ impl Runtime {
         self.input_watermark = None;
         self.deferred_event = None;
         self.last_output_flush = None;
-        if self.config.is_none() {
+        if self.config.is_none() || (self.stop_on_disconnect && self.config.as_ref().is_some_and(|c| c.emit)) {
             self.stop("手柄已断开")?;
             self.next_discovery = Instant::now();
             self.publish_status();
@@ -3030,6 +3079,9 @@ impl Runtime {
                     stats.input_full_batches += 1;
                 }
             }
+            if tracking && matches!(event, InputEvent::Button { .. } | InputEvent::Axis { .. } | InputEvent::Touch { .. }) {
+                stats.input_events += 1;
+            }
             if let InputEvent::Gyro { time, value } = event {
                 self.interval_work.gyro_samples += 1;
                 self.signals.gyro(time, value);
@@ -3329,6 +3381,19 @@ impl Runtime {
                 self.status.stats.output = output.stats();
                 self.remember_ack();
             }
+            let elapsed = self.last_stats.elapsed();
+            let stats = &mut self.status.stats;
+            let out = &stats.output;
+            let totals = [stats.sdl_polls, stats.input_events, out.mouse_reports + out.keyboard_reports + out.pad_reports];
+            let previous = std::mem::replace(&mut self.rate_baseline, totals);
+            let rate = |i: usize| totals[i].saturating_sub(previous[i]) as f64 / elapsed.as_secs_f64();
+            let start = stats.performance_window.as_ref().map_or(0, |w| w.elapsed_ms);
+            stats.performance_window = self.engine.as_ref().map(|_| motion_core::protocol::PerformanceWindow {
+                elapsed_ms: start + elapsed.as_millis() as u64,
+                poll_hz: rate(0),
+                events_hz: rate(1),
+                output_hz: rate(2),
+            });
             self.last_stats = Instant::now();
             self.processing = Histogram::default();
             self.queue = Histogram::default();
@@ -5113,6 +5178,18 @@ mod tests {
         assert!(held.borrow().is_empty());
         assert_eq!(runtime.status.profile_id.as_deref(), Some("cursor"));
         assert_eq!(runtime.status.revision, 1);
+    }
+    #[test]
+    fn disconnect_can_end_an_emitting_session_without_reconnect() {
+        let (mut runtime, held, _rx) = fixture();
+        runtime.stop_on_disconnect = true;
+        runtime.config.as_mut().unwrap().emit = true;
+        runtime.input(down(), false).unwrap();
+        runtime.lost_device().unwrap();
+        assert!(held.borrow().is_empty());
+        assert_eq!(runtime.status.state, "idle");
+        assert!(runtime.config.is_none());
+        assert!(!runtime.status.emitting);
     }
     #[test]
     fn disconnect_releases_outputs_and_keeps_exact_interface_for_reconnect() {

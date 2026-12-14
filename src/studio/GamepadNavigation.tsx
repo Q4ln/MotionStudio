@@ -134,7 +134,7 @@ export function GamepadNavigation({bindings,active,status,foreground,blocked,onS
         if(element instanceof HTMLTextAreaElement||['text','search','email','url','password','tel'].includes(element.type)){openKeyboard(element);return;}
       }
       if(command==='confirm'&&element instanceof HTMLElement){
-        const section=element.closest('[data-pad-zone="game-tabs"]')?'game-panel':element.closest('[data-pad-zone="sidebar"] nav')?'content':null;
+        const section=element.closest('[data-pad-zone="game-tabs"]')?'game-panel':element.closest('[data-pad-zone="sidebar"] nav button[data-destination]')?'content':null;
         element.click();
         if(section)requestAnimationFrame(()=>{
           if(!latest.current.enabled||dom.scope()!==document.body)return;

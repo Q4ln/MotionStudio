@@ -6,6 +6,8 @@ import {t} from '../i18n';
 import { Dialog, gamepadNames } from './Controls';
 import {VirtualOutputStatus} from './VirtualOutputStatus';
 import styles from './SettingsPage.module.css';
+import {PreferenceGroup} from './PreferenceGroup';
+import prefs from './PreferenceGroup.module.css';
 import {SettingField, SettingLabel, settingStyles} from './SettingLayout';
 import {DriverProgress} from './ComponentSetup';
 import {componentNames,driverTitles,hidePurpose,removalLabels,componentStateNames,installedAppNames,removalImpact,
@@ -13,11 +15,10 @@ import {componentNames,driverTitles,hidePurpose,removalLabels,componentStateName
 
 export type ComponentAction = 'allow' | 'hide' | 'show' | 'restore';
 type Props = {
-  softwareUpdate: ReactNode;
   page: 'settings'|'components'|'output';
   components: ComponentStatus | null;
   snapshot: Snapshot | null;
-  dataDir: string;
+  integration: ReactNode;
   busy: boolean;
   onRefresh: () => void;
   onInstall: (group: InstallGroup) => void;
@@ -46,7 +47,6 @@ type Props = {
   onAutoHide: (enabled: boolean) => void;
   onOpen: (location: string) => void;
   onComponent: (action: ComponentAction, id?: string, xinput?: boolean) => void;
-  onGameConfig: () => void;
   onRecover: () => void;
   onRestore: () => void;
   onDiagnostics: () => void;
@@ -116,14 +116,12 @@ export function SystemPage(props: Props) {
       :kind==='hidhide'?hidePurpose
       :kind==='usbip'?'支持虚拟 DualSense 的体感、触摸板、自适应扳机、触觉反馈和扬声器。'
       :'Motion Studio 已不再使用 ViGEmBus。其他软件可能仍在使用，可以保留。';
-    return <article key={kind} className={styles.driver} data-legacy={kind==='vigem'} data-component={kind}>
+    const standalone=kind==='hidhide'||kind==='vigem';
+    const driver=<article className={styles.driver} data-component={kind}>
       <div className={styles.driverInfo}>
         <div className={styles.driverTitle}>
-          {kind==='hidhide'||kind==='vigem'?<>
-            <h3>{driverTitles[kind]}</h3>
-            <span className={styles.driverName} translate="no">{componentNames[kind]}</span>
-          </>:<h4 translate="no">{componentNames[kind]}</h4>}
-          <span className={styles.badge} data-ready={!pendingRestart&&state?.status==='running'}>{pendingRestart?'等待重启':state?componentStateNames[state.status]??state.status:'等待检测'}</span>
+          <h3 translate="no">{componentNames[kind]}</h3>
+          <span className={prefs.status} data-ready={!pendingRestart&&state?.status==='running'}>{pendingRestart?'等待重启':state?componentStateNames[state.status]??state.status:'等待检测'}</span>
           {version&&<span className={styles.driverName}>{t('内置驱动版本 {0}').replace('{0}',version)}</span>}
           {required&&<span className={styles.required}>当前配置需要</span>}
         </div>
@@ -133,7 +131,7 @@ export function SystemPage(props: Props) {
           <small>{t('独立驱动包 · {0}').replace('{0}',driverPackages)}</small>}
         {state?.error&&<p className={styles.error} role="alert">{state.error}</p>}
       </div>
-      <div className={styles.actions}>
+      <div className={prefs.actions}>
         {kind==='hidhide'&&state?.status==='missing'&&<button type="button" className="primary-btn" disabled={locked} onClick={()=>props.onInstall('hidhide')}>安装</button>}
         {kind==='hidhide'&&state&&!['missing','unsupported'].includes(state.status)&&<button type="button" className="secondary-btn"
           disabled={locked||!!visibility?.requested} onClick={props.onRepairHidHide}>
@@ -153,47 +151,49 @@ export function SystemPage(props: Props) {
         </button>}
       </div>
     </article>;
+    return standalone
+      ? <PreferenceGroup key={kind} title={driverTitles[kind]} icon={kind==='hidhide'?'controllerStatus':'folder'}>{driver}</PreferenceGroup>
+      : <div key={kind} className={styles.driverDetail}>{driver}</div>;
   }
   const outputFollowsPolling = ioRates.output_hz === 0;
-  return <div className={styles.page}>
-    {props.page==='settings'&&props.softwareUpdate}
+  return <div className={props.page==='output'?styles.page:prefs.preferences}>
     {props.page==='settings'&&snapshot?.status.state === 'faulted' && snapshot.status.message &&
       <p className={styles.error} role="alert">{snapshot.status.message}</p>}
     {props.page==='settings'&&snapshot && !snapshot.engine_ready && <div className={styles.notice} role="status">
       <span>引擎离线</span>
       <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRecover}>重启引擎</button>
     </div>}
-    {props.page==='components'&&<section className={styles.section}>
-      <div className={styles.heading}>
-        <div><h2>组件管理</h2><p>升级后可沿用已就绪的驱动。安装时只会补齐缺少的驱动。</p></div>
-        <div className={styles.actions}>
+    {props.page==='components'&&<>
+      <PreferenceGroup title="组件管理" icon="settings">
+        <div className={prefs.row}>
+          <p>升级后可沿用已就绪的驱动。安装时只会补齐缺少的驱动。</p>
           <GuideLink topic="connect" label="安装教程"/>
+        </div>
+        <div className={prefs.actions}>
           {needsInstall&&<button type="button" className="primary-btn" disabled={maintenanceBlocked} onClick={props.onInstallAll}>一键安装所需组件</button>}
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onSetup}>组件安装指引</button>
           <button type="button" className="secondary-btn" disabled={busy||props.installationBlocked} onClick={props.onRefresh}>重新检测</button>
         </div>
-      </div>
-      <DriverProgress progress={props.progress}/>
-      <div className={styles.actions}>
-        <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Components',{components,progress:props.progress,visibility})} logs={snapshot?.logs.join('\n')}/>
-      </div>
-      {props.outputActive&&<div className={styles.notice}>
-        <span>{props.canPauseObservation?'维护组件时会暂停输入观察，结束后自动恢复。':'请先停止映射，再维护驱动。'}</span>
-        {!props.canPauseObservation&&<button type="button" className="secondary-btn" disabled={busy} onClick={props.onStop}>停止映射或观察</button>}
-      </div>}
-      <div className={styles.drivers}>
-        <article className={styles.outputGroup} data-component="output">
-          <div className={styles.outputHeader}>
+        <DriverProgress progress={props.progress}/>
+        {props.outputActive&&<div className={styles.notice}>
+          <span>{props.canPauseObservation?'维护组件时会暂停输入观察，结束后自动恢复。':'请先停止映射，再维护驱动。'}</span>
+          {!props.canPauseObservation&&<button type="button" className="secondary-btn" disabled={busy} onClick={props.onStop}>停止映射或观察</button>}
+        </div>}
+        {props.checkError&&<p className={prefs.error} role="alert">{props.checkError}</p>}
+        {props.componentResult&&<p className={props.componentResult.error?prefs.error:prefs.notice} role={props.componentResult.error?'alert':'status'}>{props.componentResult.message}</p>}
+      </PreferenceGroup>
+      <PreferenceGroup title={driverTitles.output} icon="keybinds">
+        <article data-component="output">
+          <div className={styles.driver}>
             <div className={styles.driverInfo}>
               <div className={styles.driverTitle}>
-                <h3>{driverTitles.output}</h3>
-                <span className={styles.badge} data-ready={output.ready}>{components?output.label:'等待检测'}</span>
+                <span className={prefs.status} data-ready={output.ready}>{components?output.label:'等待检测'}</span>
                 {!output.ready&&<span className={styles.required}>当前配置需要</span>}
               </div>
               <p>{output.purpose}</p>
               {components?.hidmaestro?.status==='missing'&&<small>安装时会在本机生成签名证书，需要 Windows 管理员授权。</small>}
             </div>
-            <div className={styles.actions}>
+            <div className={prefs.actions}>
               {missingOutput&&<button type="button" className={output.ready?'secondary-btn':'primary-btn'} disabled={maintenanceBlocked}
                 aria-label={t('安装 {0}').replace('{0}',t(driverTitles.output))}
                 onClick={()=>props.onInstall('output')}>{output.status==='incomplete'?'补齐安装':'安装'}</button>}
@@ -205,39 +205,67 @@ export function SystemPage(props: Props) {
             {output.drivers.map(driver=>driverRow(driver.kind))}
           </details>
         </article>
-        {driverRow('hidhide')}
-        {legacy&&driverRow('vigem')}
-      </div>
-      {props.checkError&&<p className={styles.error} role="alert">{props.checkError}</p>}
-      {props.componentResult&&<p className={props.componentResult.error?styles.error:styles.notice} role={props.componentResult.error?'alert':'status'}>{props.componentResult.message}</p>}
-    </section>}
-    {props.page==='components'&&<section className={styles.section}>
-      <div className={styles.heading}><h2>手柄隐藏</h2></div>
-      <div className={styles.settingRow}>
-        <div>
-          <label className={styles.check}>
-            <input type="checkbox" aria-label="映射时自动隐藏实体手柄" checked={props.autoHide}
-              disabled={busy || props.outputActive} onChange={event => props.onAutoHide(event.target.checked)}/>
-            映射时自动隐藏实体手柄
-          </label>
+      </PreferenceGroup>
+      {driverRow('hidhide')}
+      {legacy&&driverRow('vigem')}
+      <PreferenceGroup title="手柄隐藏" icon="hidden">
+        <label className={prefs.toggle}>
+          <input type="checkbox" aria-label="映射时自动隐藏实体手柄" checked={props.autoHide}
+            disabled={busy || props.outputActive} onChange={event => props.onAutoHide(event.target.checked)}/>
+          映射时自动隐藏实体手柄
+        </label>
+        <div className={prefs.row}>
           <p>停止映射后撤销本次新增的隐藏规则。</p>
+          <button type="button" className="secondary-btn" onClick={props.onDevices}>查看设备输入</button>
         </div>
-        <button type="button" className="secondary-btn" onClick={props.onDevices}>查看设备输入</button>
-      </div>
-      {props.autoHide&&<div className={styles.settingRow}>
-        <div><strong>隐藏目标</strong><p><span translate="no">{props.hideInput}</span> · {props.manualHide==='off'?'此输入不隐藏':props.manualHide?'已手动关联':'自动匹配当前手柄'}</p></div>
-        <button type="button" className="secondary-btn" disabled={busy||!props.hideInput||!!visibility?.requested} onClick={props.onHideTarget}>选择实体手柄</button>
-      </div>}
-      {props.autoHide && components?.hidhide.status === 'missing' && <p className={styles.notice}>自动隐藏需要先装 HidHide 驱动；未装好前无法启动映射。如果不想用自动隐藏，可先取消勾选。</p>}
-      {visibility?.active && <p role="status">实体手柄已隐藏 · 映射会话管理中</p>}
-      {visibility?.error && <p className={styles.error} role="alert">{visibility.error}</p>}
-      {components?.error && <p className={styles.error} role="alert">{components.error}</p>}
-      {components?.inverse && <p className={styles.notice}>HidHide 正在使用反向应用列表，可在官方工具中调整。</p>}
-    </section>}
+        {props.autoHide&&<div className={prefs.row}>
+          <div><strong>隐藏目标</strong><p><span translate="no">{props.hideInput}</span> · {props.manualHide==='off'?'此输入不隐藏':props.manualHide?'已手动关联':'自动匹配当前手柄'}</p></div>
+          <button type="button" className="secondary-btn" disabled={busy||!props.hideInput||!!visibility?.requested} onClick={props.onHideTarget}>选择实体手柄</button>
+        </div>}
+        {props.autoHide && components?.hidhide.status === 'missing' && <p className={styles.notice}>自动隐藏需要先装 HidHide 驱动；未装好前无法启动映射。如果不想用自动隐藏，可先取消勾选。</p>}
+        {visibility?.active && <p role="status">实体手柄已隐藏 · 映射会话管理中</p>}
+        {visibility?.error && <p className={styles.error} role="alert">{visibility.error}</p>}
+        {components?.error && <p className={styles.error} role="alert">{components.error}</p>}
+        {components?.inverse && <p className={styles.notice}>HidHide 正在使用反向应用列表，可在官方工具中调整。</p>}
+        <details className={styles.manual}>
+          <summary><strong>手动管理隐藏规则</strong><span>HidHide 权限与设备接口</span></summary>
+          <div>
+            <div className={prefs.row}>
+              <p>管理由 Motion Studio 添加的 HidHide 规则。</p>
+              <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.controlAvailable || !components?.cliAvailable} onClick={() => props.onComponent('allow')}>
+                {components?.engineAllowed ? '重新确认引擎权限' : '允许引擎读取手柄'}
+              </button>
+            </div>
+            <p>自动隐藏不依赖官方管理工具。此处仅供手动维护已有规则。</p>
+            <button type="button" className="secondary-btn" disabled={busy||automaticBusy} onClick={()=>props.onOpen('hidhide')}>官方管理工具</button>
+            {components?.hidhide.status==='running'&&!components.cliAvailable&&<p>未检测到手动管理工具，自动隐藏仍可正常使用。</p>}
+            <p>启动映射时自动藏起实体手柄，只让游戏看到虚拟手柄；停止、按 F12 或退出软件后自动恢复。</p>
+            {automaticBusy && <p className={styles.notice}>自动隐藏会话运行期间，请先停止映射，再手动修改隐藏规则。</p>}
+            {components?.devices.map(device => <div className="studio-device-rule" key={device.id}>
+              <div><strong>{device.name || device.description}</strong>
+                <span className="studio-muted">{device.listed ? '已在隐藏列表' : '当前可见'}{visibility?.hidden_paths.some(path=>path.toUpperCase()===device.id.toUpperCase()) ? ' · 自动会话管理' : device.managed ? ' · 本应用管理' : ''}</span></div>
+              {device.managed
+                ? <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.cliAvailable} onClick={() => props.onComponent('show', device.id)}>恢复可见</button>
+                : <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.cliAvailable || device.listed || components.inverse}
+                    onClick={() => props.onComponent('hide', device.id, device.xinputAvailable)}>
+                    {device.listed ? '其他规则管理' : '隐藏游戏接口'}
+                  </button>}
+            </div>)}
+            {!components?.devices.length&&components?.cliAvailable&&!automaticBusy&&<p>连接手柄后可查看手动规则；日常使用无需在这里选择设备。</p>}
+            <div className={prefs.actions}>
+              <button type="button" className="secondary-btn" disabled={busy || props.outputActive || !!visibility?.requested || (!components?.managedCount && !visibility?.error && !visibility?.active)} onClick={() => props.onComponent('restore')}>恢复本应用的隐藏规则</button>
+            </div>
+          </div>
+        </details>
+      </PreferenceGroup>
+      <PreferenceGroup title="诊断工具" icon="feedback">
+        <div className={prefs.actions}>
+          <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Components',{components,progress:props.progress,visibility})} logs={snapshot?.logs.join('\n')}/>
+        </div>
+      </PreferenceGroup>
+    </>}
     {props.page==='output'&&<section className={styles.section}>
-      <div className={styles.heading}><h2>全局输出</h2>
-        <button type="button" className="secondary-btn" onClick={props.onGameConfig}>设置当前游戏的输出</button>
-      </div>
+      <div className={styles.heading}><h2>全局输出</h2></div>
       <div className={styles.detailsBody}>
         <p>此设置保存在本机，所有游戏配置共用。</p>
         <p>键鼠、Xbox 360 和 DualShock 4 使用 HIDMaestro。DualSense 使用 USB/IP，输出方式随游戏配置自动切换。</p>
@@ -293,55 +321,27 @@ export function SystemPage(props: Props) {
         <p>是否接受虚拟设备取决于游戏本身，HID 输出不保证能过所有反作弊。</p>
       </div>
     </section>}
-    {props.page==='components'&&<details className={styles.advanced}>
-      <summary><strong>手动管理隐藏规则</strong><span>HidHide 权限与设备接口</span></summary>
-      <div className={styles.detailsBody}>
-        <div className={styles.heading}>
-          <p>管理由 Motion Studio 添加的 HidHide 规则。</p>
-          <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.controlAvailable || !components?.cliAvailable} onClick={() => props.onComponent('allow')}>
-            {components?.engineAllowed ? '重新确认引擎权限' : '允许引擎读取手柄'}
-          </button>
-        </div>
-        <p>自动隐藏不依赖官方管理工具。此处仅供手动维护已有规则。</p>
-        <button type="button" className="secondary-btn" disabled={busy||automaticBusy} onClick={()=>props.onOpen('hidhide')}>官方管理工具</button>
-        {components?.hidhide.status==='running'&&!components.cliAvailable&&<p>未检测到手动管理工具，自动隐藏仍可正常使用。</p>}
-        <p>启动映射时自动藏起实体手柄，只让游戏看到虚拟手柄；停止、按 F12 或退出软件后自动恢复。</p>
-        {automaticBusy && <p className={styles.notice}>自动隐藏会话运行期间，请先停止映射，再手动修改隐藏规则。</p>}
-        {components?.devices.map(device => <div className="studio-device-rule" key={device.id}>
-          <div><strong>{device.name || device.description}</strong>
-            <span className="studio-muted">{device.listed ? '已在隐藏列表' : '当前可见'}{visibility?.hidden_paths.some(path=>path.toUpperCase()===device.id.toUpperCase()) ? ' · 自动会话管理' : device.managed ? ' · 本应用管理' : ''}</span></div>
-          {device.managed
-            ? <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.cliAvailable} onClick={() => props.onComponent('show', device.id)}>恢复可见</button>
-            : <button type="button" className="secondary-btn" disabled={busy || automaticBusy || !components?.cliAvailable || device.listed || components.inverse}
-                onClick={() => props.onComponent('hide', device.id, device.xinputAvailable)}>
-                {device.listed ? '其他规则管理' : '隐藏游戏接口'}
-              </button>}
-        </div>)}
-        {!components?.devices.length&&components?.cliAvailable&&!automaticBusy&&<p>连接手柄后可查看手动规则；日常使用无需在这里选择设备。</p>}
-        <div className={styles.actions}>
-          <button type="button" className="secondary-btn" disabled={busy || props.outputActive || !!visibility?.requested || (!components?.managedCount && !visibility?.error && !visibility?.active)} onClick={() => props.onComponent('restore')}>恢复本应用的隐藏规则</button>
-        </div>
-      </div>
-    </details>}
-    {props.page==='settings'&&<section className={styles.section}>
-      <div className={styles.heading}><h2>运行与恢复</h2><span>{snapshot?.engine_ready ? '引擎已连接' : '引擎离线'}</span></div>
-      <div className={styles.detailsBody}>
+    {props.page==='settings'&&props.integration}
+    {props.page==='settings'&&<PreferenceGroup id="system-recovery" title="运行与恢复" icon="feedback"
+      aside={<p>{snapshot?.engine_ready ? '引擎已连接' : '引擎离线'}<br/>自动恢复次数 {snapshot?.restart_count ?? 0}</p>}>
+      <div className={prefs.row}>
         <p>引擎异常退出后会恢复到待机。</p>
-        <div className={styles.actions}>
-          <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRecover}>重启引擎</button>
-          <GuideLink topic="troubleshooting" label="常见问题"/>
+        <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRecover}>重启引擎</button>
+      </div>
+      <div className={prefs.row}>
+        <GuideLink topic="troubleshooting" label="常见问题"/>
+        <div className={prefs.actions}>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onDiagnostics}>导出诊断</button>
-          <button type="button" className="secondary-btn" onClick={() => props.onOpen('data')}>打开数据目录</button>
           <button type="button" className="secondary-btn" disabled={busy} onClick={props.onRestore}>恢复设置备份</button>
         </div>
-        <div className={styles.actions}>
+      </div>
+      <details><summary>诊断工具</summary>
+        <div className={prefs.actions}>
           <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Engine',{engine:snapshot?.engine_ready,restarts:snapshot?.restart_count,state:snapshot?.status.state,message:snapshot?.status.message,stats:snapshot?.status.stats})} logs={snapshot?.logs.join('\n')}/>
         </div>
-        <p>自动恢复次数 {snapshot?.restart_count ?? 0}</p>
-        <code className={styles.path}>{props.dataDir}</code>
-        <details><summary>最近诊断记录</summary><pre>{snapshot?.logs.join('\n') || '暂无错误记录。'}</pre></details>
-      </div>
-    </section>}
+      </details>
+      <details><summary>最近诊断记录</summary><pre>{snapshot?.logs.join('\n') || '暂无错误记录。'}</pre></details>
+    </PreferenceGroup>}
     {showOutput&&<VirtualOutputStatus status={snapshot?.status} onClose={()=>setShowOutput(false)} onOpenLegacy={()=>props.onOpen('gamepads')}/>}
     {repair&&<Dialog title={t('修复 {0}').replace('{0}',componentNames[repair])} onClose={()=>setRepair(null)} actions={<>
       <button type="button" className="secondary-btn" autoFocus onClick={()=>setRepair(null)}>取消</button>

@@ -30,7 +30,6 @@ type SwitchProps = {
 export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
   gameId:string; onEdit:(edit:GameEdit)=>Promise<void>;
 }) {
-  const [overlayError,setOverlayError]=useState<string|null>(null);
   const [scope,setScope] = useState(gameId);
   const [error,setError] = useState('');
   const {settings, busy, entries} = props;
@@ -140,26 +139,6 @@ export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
         }
       />
     )}
-
-    <section className={styles.panel}>
-      <div className={styles.heading}>
-        <div><h4>软件通知</h4><p>开启或关闭映射、切换配置和后台映射异常时，在屏幕右下角短暂显示通知。</p></div>
-        <label className={styles.toggle}><input type="checkbox" aria-label="显示游戏内配置提示"
-          checked={settings.overlay_enabled!==false} disabled={busy} onChange={event=>props.onChange({overlay_enabled:event.target.checked})}/>启用软件通知</label>
-      </div>
-      <div className={`${styles.controls} ${styles.overlayControls}`}>
-        <label>显示时长<select aria-label="配置提示显示时长" value={settings.overlay_duration_ms??2500} disabled={busy||settings.overlay_enabled===false}
-          onChange={event=>props.onChange({overlay_duration_ms:Number(event.target.value)})}>
-          {Array.from(new Set([1000,2500,4000,6000,8000,settings.overlay_duration_ms??2500])).sort((a,b)=>a-b).map(ms=><option key={ms} value={ms}>{ms/1000} 秒</option>)}
-        </select></label>
-        <button type="button" className="secondary-btn" disabled={busy||settings.overlay_enabled===false} onClick={()=>{setOverlayError(null);void invoke('preview_overlay').catch(error=>setOverlayError(String(error)));}}>预览配置提示</button>
-      </div>
-      {overlayError&&<p className={styles.error} role="alert">{overlayError}</p>}
-      <div className={styles.overlayPreview} aria-label="配置提示样式示例">
-        <strong translate="no">{entries.find(entry=>entry.id===settings.selected_profile)?.profile.name??'体感瞄准'}</strong>
-      </div>
-      <p className={styles.hint}>提示会自动消失，不抢游戏焦点、不影响点击。支持窗口化和无边框全屏（独占全屏可能不显示，建议改用无边框全屏）。</p>
-    </section>
   </>;
 }
 

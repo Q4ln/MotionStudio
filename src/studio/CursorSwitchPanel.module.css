@@ -40,9 +40,6 @@
 .shortcutActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .status { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--text-mid); font-size: 12px; padding: 14px 0 0; margin-top: 16px; border-top: 1px solid var(--panel-border); }
 .error { color: var(--danger-text); font-size: 12px; overflow-wrap: anywhere; }
-.overlayControls > label { flex: 0 1 180px; }
-.overlayPreview { width: max-content; max-width: min(280px, 100%); margin-left: auto; padding: 8px 12px; border-radius: var(--section-radius); background: #181d23; color: #f1f6fa; box-sizing: border-box; }
-.overlayPreview strong { display: block; font-size: 14px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .delayInput { display: flex; align-items: center; gap: 8px; }
 .delayInput input { width: 110px; min-height: 34px; border: 1px solid var(--panel-border); border-radius: var(--control-radius); padding: 7px 10px; background: var(--bg-input); color: var(--text-strong); }
 .delayInput span { font-size: 12px; color: var(--text-muted); }
@@ -50,7 +47,6 @@
 @media (max-width: 600px) {
   .heading { flex-wrap: wrap; gap: 10px; }
   .card { padding: 14px; }
-  .overlayPreview { margin-left: 0; }
   .rule { grid-template-columns: minmax(0,1fr) auto; }
   .ruleTarget { grid-column: 1; grid-row: 2; }
   .rule > .shortcutActions { grid-column: 2; grid-row: 1 / 3; }

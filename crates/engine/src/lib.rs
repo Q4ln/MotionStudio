@@ -3,6 +3,7 @@ pub mod bindings;
 pub mod bezier;
 mod chord_wait;
 pub mod controller_input;
+pub mod controller_lights;
 pub use motion_filters as custom_filters;
 pub mod device_selection;
 pub mod engine;

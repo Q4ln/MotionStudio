@@ -14,6 +14,29 @@ fn traversal_and_unregistered_plugins_are_rejected() {
 }
 #[test]
 #[ignore = "requires the built preview; run npm run test:plugins"]
+fn dualsense_install_pin_disable_remove() {
+    let root = tempfile::tempdir().unwrap();
+    let p = Plugin::new(root.path(), "dualsense").unwrap();
+    provision_center(root.path()).unwrap();
+    assert!(enabled(root.path(), "dualsense"));
+    assert!(!enabled(root.path(), "training"));
+    p.change(Action::Pin).unwrap();
+    assert!(enabled(root.path(), "dualsense"));
+    p.change(Action::Disable).unwrap();
+    provision_center(root.path()).unwrap();
+    assert!(p.prefs().unwrap().pinned);
+    assert!(!enabled(root.path(), "dualsense"));
+    p.change(Action::Enable).unwrap();
+    p.change(Action::Remove).unwrap();
+    provision_center(root.path()).unwrap();
+    assert!(!enabled(root.path(), "dualsense"));
+    p.install(DEFAULT_CENTER, None).unwrap();
+    assert!(enabled(root.path(), "dualsense"));
+    assert!(!p.prefs().unwrap().pinned);
+}
+
+#[test]
+#[ignore = "requires the built preview; run npm run test:plugins"]
 fn training_lifecycle_preserves_user_choices_and_rejects_tampering() {
     let root = tempfile::tempdir().unwrap();
     let p = Plugin::new(root.path(), "training").unwrap();

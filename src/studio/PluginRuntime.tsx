@@ -10,6 +10,7 @@ import s from './SettingsPage.module.css';
 type Modules={
   training:typeof import('./Training').Training;
   filters:typeof import('./FilterLab').FilterLab;
+  dualsense:typeof import('./DualSenseCenter').DualSenseCenter;
   overlay:typeof import('./OverlayPlugin').OverlayPlugin;
   lab:typeof import('./ControllerLab').ControllerLab;
 };

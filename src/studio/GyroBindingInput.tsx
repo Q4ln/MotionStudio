@@ -1,4 +1,5 @@
-import {useContext} from 'react';
+import {StudioIcon} from './StudioIcon';
+import {useContext,type ReactNode} from 'react';
 import {t} from '../i18n';
 import {gyroInputs, inputs, swipeInputs} from '../types';
 import {inputConflict} from './BindingFields';
@@ -33,6 +34,19 @@ export function GyroBindingInput({field, value, blocked, split, locked, passTouc
       others.some(other => all ? inputConflict(input, other) : input === other));
     return padChoices(inputs, disabled, split, undefined, actions);
   };
+  const bindingBox=(trigger?:ReactNode)=><div className={styles.bindingBox}>
+    <StudioIcon name="keybinds" size={16}/>
+    {parts.length > 0 && <div className={styles.gyroKeys}>
+      {parts.map((part, i) => <div key={part} className={styles.gyroKey}>
+        <OptionPicker label={t(label) + ' ' + (i + 1)} value={part} groups={choices(i)} disabled={locked}
+          onChange={next => onChange(parts.map((input, j) => j === i ? next : input).join(separator))}/>
+        {(pause || parts.length > 1) && <button type="button" className="ghost-btn" disabled={locked}
+          aria-label={t('移除输入 {0}').replace('{0}', t(padInputLabel(part, split)))}
+          onClick={() => onChange(parts.filter((_, j) => j !== i).join(separator))}>×</button>}
+      </div>)}
+    </div>}
+    {trigger}
+  </div>;
   return <SettingField label={label} path={'gyro.' + field} inheritance={false}>
     <div className={styles.gyroBinding}>
       <div className={styles.bindingHeader}>
@@ -45,17 +59,8 @@ export function GyroBindingInput({field, value, blocked, split, locked, passTouc
         </div>}
       </div>
       <div className={styles.bindingControls}>
-        {parts.length > 0 && <div className={styles.gyroKeys}>
-          {parts.map((part, i) => <div key={part} className={styles.gyroKey}>
-            <OptionPicker label={t(label) + ' ' + (i + 1)} value={part} groups={choices(i)} disabled={locked}
-              onChange={next => onChange(parts.map((input, j) => j === i ? next : input).join(separator))}/>
-            {(pause || parts.length > 1) && <button type="button" className="ghost-btn" disabled={locked}
-              aria-label={t('移除输入 {0}').replace('{0}', t(padInputLabel(part, split)))}
-              onClick={() => onChange(parts.filter((_, j) => j !== i).join(separator))}>×</button>}
-          </div>)}
-        </div>}
-        {parts.length < 4 && <PadInputPicker label={addLabel} placeholder={addLabel} recordText="监听添加"
-          value={null} groups={choices()} disabled={locked} onChange={next => onChange([...parts, next].join(separator))}/>}
+        {parts.length < 4 ? <PadInputPicker wrapPicker={bindingBox} recordIcon={<StudioIcon name="listen" size={15}/>} label={addLabel} placeholder={addLabel} recordText="监听添加"
+          value={null} groups={choices()} disabled={locked} onChange={next => onChange([...parts, next].join(separator))}/> : bindingBox()}
         {incompatible && <p className={styles.hint}>所选方向互斥，只能使用任意按下。</p>}
         {passTouch && parts.some(input => swipeInputs.includes(input)) &&
           <p className={styles.hint}>触摸板透传时，请使用触摸接触或触摸板按下，滑动手势已暂停。</p>}

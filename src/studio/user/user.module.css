@@ -7,7 +7,9 @@
 .stage {contain:content;isolation:isolate;max-height:70vh;min-height:80px;overflow:auto;border-radius:var(--section-radius);overflow-wrap:anywhere;margin:16px 0}
 .details summary {cursor:pointer;padding:12px 0}
 .details pre,.details code,.log {white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font:12px/1.65 ui-monospace,Consolas,monospace}
-.card {min-width:0;overflow-wrap:anywhere}
-.grid {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin:14px 0}
-.grid button {text-align:start;white-space:normal;padding:16px;display:grid;gap:8px}
-.grid small {font-weight:400;color:var(--text-muted)}
+.grid { display:grid; margin:14px 0; }
+.grid button { justify-content:flex-start; text-align:start; white-space:normal; padding:12px 6px; display:flex; align-items:center; gap:6px 16px; flex-wrap:wrap; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.grid button + button { border-top:1px solid var(--panel-border); }
+.grid button:hover { background:var(--bg-btn-hover); }
+.grid strong { min-width:7em; }
+.grid small { font-weight:400; color:var(--text-muted); }

@@ -5,9 +5,9 @@ import {settingStyles} from './SettingLayout';
 import styles from './MotionControls.module.css';
 export const feedbackConfig=(profile:Profile)=>({rumble_enabled:true,rumble_gain:1,lightbar_enabled:true,...profile.feedback,audio_haptics_enabled:profile.feedback?.audio_haptics_enabled??false,audio_haptics_gain:profile.feedback?.audio_haptics_gain??1});
 export const touchpadConfig=(profile:Profile):TouchpadConfig=>({enabled:false,pointer_speed:1,scroll_speed:1,natural_scroll:true,...profile.touchpad});
-type Props={canProbe?:boolean;profileId?:string;profile:Profile;device?:Device|null;status?:Status;layerMode?:boolean;update:(change:(profile:Profile)=>void)=>void};
+type Props={center?:boolean;canProbe?:boolean;profileId?:string;profile:Profile;device?:Device|null;status?:Status;layerMode?:boolean;update:(change:(profile:Profile)=>void)=>void};
 
-export function FeedbackSettings({canProbe,profileId,profile,device,status,layerMode,update}:Props){
+export function FeedbackSettings({center,canProbe,profileId,profile,device,status,layerMode,update}:Props){
  const config=feedbackConfig(profile),runtime=status?.feedback;
  const native=profile.virtual_gamepad==='dualsense'&&!!(config.dualsense_bt_haptics||config.dualsense_triggers||config.dualsense_speaker);
  const set=<K extends keyof FeedbackConfig>(key:K,value:FeedbackConfig[K])=>update(p=>{const next={...feedbackConfig(p),[key]:value};
@@ -37,10 +37,10 @@ export function FeedbackSettings({canProbe,profileId,profile,device,status,layer
    }
   }
  });
- return <div className={styles.group}>
+ return <div className={styles.peripherals}>
   <p className={styles.hint}>把游戏发给虚拟手柄的震动和灯光传回实体手柄。Xbox 支持震动，DualShock 4 / DualSense 还支持灯光，实际效果取决于手柄硬件。</p>
   <div className={settingStyles.fieldGrid}>
-   {profile.virtual_gamepad==='dualsense'&&<div>
+   {center&&profile.virtual_gamepad==='dualsense'&&<div>
     <Toggle label="DualSense 原生反馈" settingPath="feedback.dualsense_bt_haptics" disabled={layerMode} value={native} onChange={setNative}/>
     <p className={styles.hint}>同时转发游戏的震动指令、触觉波形、自适应扳机和扬声器音效。实际播放效果取决于游戏和手柄固件。</p>
     {native&&<Range label="音圈触觉强度" settingPath="feedback.audio_haptics_gain" value={config.audio_haptics_gain} min={0} max={2} step={0.05} unit="×" onChange={v=>set('audio_haptics_gain',v)}/>}
@@ -51,7 +51,7 @@ export function FeedbackSettings({canProbe,profileId,profile,device,status,layer
    </div>}
    <Toggle label="回传游戏灯光" settingPath="feedback.lightbar_enabled" value={config.lightbar_enabled} onChange={v=>set('lightbar_enabled',v)}/>
   </div>
-  {profile.virtual_gamepad==='dualsense'&&<>
+  {(!center||config.audio_haptics_enabled)&&profile.virtual_gamepad==='dualsense'&&<>
    <Toggle label="APEX 6 Pro 音圈触觉（实验性）" settingPath="feedback.audio_haptics_enabled" disabled={layerMode} value={config.audio_haptics_enabled} onChange={v=>set('audio_haptics_enabled',v)}/>
    {layerMode&&<p className={styles.hint}>音圈输出开关在基础层设置，配置层可以调整触觉强度。</p>}
    <p className={styles.hint}>把游戏原生 DualSense 触觉震动转给飞智八爪鱼 6 Pro 握把（支持有线和无线接收器）。</p>
@@ -75,7 +75,7 @@ export function FeedbackSettings({canProbe,profileId,profile,device,status,layer
  </div>;
 }
 
-export function TouchpadSettings({profile,device,status,update}:Props){
+export function TouchpadSettings({profile,device,status,update,center}:Props){
  const config=touchpadConfig(profile);
  const set=<K extends keyof TouchpadConfig>(key:K,value:TouchpadConfig[K])=>update(p=>{p.touchpad={...touchpadConfig(p),[key]:value};});
  const native=profile.virtual_gamepad==='dualsense' && !!config.passthrough;
@@ -88,8 +88,8 @@ export function TouchpadSettings({profile,device,status,update}:Props){
   return [<span key={slot}> #{slot+1} ({x}, {y}) </span>];
  });
  const count=Math.min(2,Math.max(1,device?.touchpads??0));
- return <section className={styles.group} data-setting-section="touch-general">
-  {profile.virtual_gamepad==='dualsense' && <Toggle label="触摸板透传" value={native} onChange={v=>update(p=>{
+ return <section className={styles.peripherals} data-setting-section="touch-general">
+  {center&&profile.virtual_gamepad==='dualsense' && <Toggle label="触摸板透传" value={native} onChange={v=>update(p=>{
    const current=touchpadConfig(p);
    p.touchpad={...current,passthrough:v,enabled:v?false:current.enabled};
   })}/>}

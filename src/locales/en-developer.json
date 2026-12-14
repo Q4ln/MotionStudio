@@ -2,7 +2,7 @@
   "「我的手感」可以保存体感和摇杆参数，跨游戏复用，并查看配置历史。": "Save motion and stick settings in My feel, reuse them across games, and review profile history.",
   "体感训练场、手柄实验室、滤波实验室和「悬浮显示与 OBS」可在「系统设置 → 插件」按需安装并固定到侧栏。": "Install Training, Controller Lab, Filter Lab and Overlay & OBS in System settings → Plugins and pin them to the sidebar.",
   "在「插件 → 开发者」创建示例项目，复制开发提示词后，可用自己的 AI 工具编写和调试插件。": "Create a sample in Plugins → Developer and copy the development prompt to build and debug plugins with your own AI tool.",
-  "便携版支持自动更新，数据保存在程序目录。可在「系统集成」导入安装版配置、创建快捷方式和备份。": "The portable edition supports updates and keeps data in its own folder. Import installed profiles, create shortcuts and back up data in System integration.",
+  "便携版支持自动更新，数据保存在程序目录。可在「系统设置」导入安装版配置、创建快捷方式和备份。": "The portable edition supports updates and keeps data in its own folder. Import installed profiles, create shortcuts and back up data in System settings.",
   "升级后如何继续使用原有功能": "Using existing features after updating",
   "使用桌面悬浮窗或 OBS 的用户，请安装「悬浮显示与 OBS」。原有显示设置会保留。已保存的滤波脚本会继续运行，编辑或预览时再安装滤波实验室。": "For desktop overlays or OBS, install Overlay & OBS. Your display settings are kept. Saved filter scripts continue running. Install Filter Lab to edit or preview them.",
   "日志已导出": "Log exported",

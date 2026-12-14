@@ -10,6 +10,24 @@ pub struct TrayMenu {
     quit: MenuItem<Wry>,
 }
 
+pub fn confirm_exit(window: &tauri::Window, language: Language) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+    };
+    let message = if language == Language::En {
+        windows_sys::core::w!("Changes may be lost or an operation interrupted. Exit Motion Studio?")
+    } else {
+        windows_sys::core::w!("退出可能丢失未保存的修改或中断当前操作。确定退出 Motion Studio 吗？")
+    };
+    let Ok(owner) = window.hwnd() else { return false };
+    unsafe {
+        MessageBoxW(
+            owner.0.cast(), message, windows_sys::core::w!("Motion Studio"),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) == IDYES
+    }
+}
+
 fn labels(language: Language) -> (&'static str, &'static str) {
     if language == Language::En {
         ("Open Motion Studio", "Exit Motion Studio")

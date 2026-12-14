@@ -1,0 +1,20 @@
+.drawer { display:grid; grid-template-rows:1fr; background:var(--motion-subtle); }
+.drawer[aria-hidden=true] { grid-template-rows:0fr; }
+.drawer > div { overflow:hidden; }
+.content { display:grid; grid-template-columns:200px minmax(0,1fr); align-items:center; gap:24px; padding:18px var(--motion-pad); border-top:1px solid var(--motion-line); }
+.plot { width:200px; max-width:100%; margin:auto; color:var(--accent); border:1px solid var(--panel-border); border-radius:8px; background-color:var(--bg-2); background-image:linear-gradient(var(--motion-line) 1px,transparent 1px),linear-gradient(90deg,var(--motion-line) 1px,transparent 1px); background-size:20px 20px; }
+.metrics { display:grid; gap:10px; font-size:12px; color:var(--text-mid); }
+.metrics small { color:var(--text-muted); font-size:11px; }
+.heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.heading button { margin-left:auto; }
+.heading span { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:16px; background:var(--motion-track); }
+.heading span::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50%; }
+.heading span[data-live=true] { color:var(--telemetry-green); background:color-mix(in srgb,var(--telemetry-green) 10%,var(--bg-2)); }
+:global(:root[data-theme=light]) .heading span[data-live=true] { color:#047857; background:#ecfdf5; }
+.axis { display:grid; grid-template-columns:72px 1fr 58px; align-items:center; gap:12px; }
+.axis strong { font-variant-numeric:tabular-nums; text-align:right; }
+.track { position:relative; background:var(--panel-border); height:6px; border-radius:6px; }
+.track::after { content:""; position:absolute; inset:0 auto 0 50%; width:1px; background:var(--text-muted); }
+.track i { position:absolute; height:100%; border-radius:6px; background:var(--accent); }
+@container profile (width < 680px) { .content { grid-template-columns:1fr; gap:12px; } }
+@media (prefers-reduced-motion:no-preference) { .drawer { transition:grid-template-rows 260ms cubic-bezier(.25,1,.5,1); } }

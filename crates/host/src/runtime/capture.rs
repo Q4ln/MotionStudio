@@ -129,6 +129,7 @@ impl Queue {
 // commands. Preserve stop-before-start ordering and independent light updates.
 #[derive(Default)]
 struct Feedback {
+    indicators: Option<(motion_core::controller_lights::Indicators, Option<[f32; 3]>)>,
     stop: bool,
     plan: Option<FeedbackPlan>,
     effects: SmallVec<[Effect; 2]>,
@@ -162,6 +163,8 @@ impl PollDriver {
 }
 
 struct Shared {
+    light_error: AtomicBool,
+    power: Mutex<Option<motion_core::sdl::PowerInfo>>,
     driver: PollDriver,
     ready: Arc<EngineSync>,
     queue: Mutex<Queue>,
@@ -185,6 +188,8 @@ impl Shared {
                 polls: VecDeque::with_capacity(MAX_POLLS),
                 ..Default::default()
             }),
+            light_error: AtomicBool::new(false),
+            power: Mutex::default(),
             feedback: Mutex::default(),
             feedback_pending: AtomicBool::new(false),
             resync: AtomicBool::new(false),
@@ -218,6 +223,9 @@ impl Shared {
 }
 
 struct Worker {
+    bluetooth: bool,
+    next_power: Instant,
+    indicators: motion_core::controller_lights::Indicators,
     xinput: super::native_xinput::XInput,
     sdl: Sdl,
     shared: Arc<Shared>,
@@ -267,6 +275,11 @@ impl Worker {
     fn capture(&mut self) -> Result<()> {
         let epoch = self.shared.baseline_epoch.load(Ordering::Acquire);
         let fresh_baseline = self.shared.resync.load(Ordering::Acquire);
+        if Instant::now() >= self.next_power {
+            self.next_power = Instant::now() + Duration::from_secs(5);
+            let power = self.sdl.power_info(self.bluetooth);
+            *self.shared.power.lock().unwrap() = power;
+        }
         let watermark = Sdl::now_ns();
         let stages = self.sdl.poll_timed()?;
         let mut events = Samples::new();
@@ -353,6 +366,25 @@ impl Worker {
         if let Some(plan) = pending.plan {
             self.sdl.feedback(&plan);
         }
+        if let Some((next, restore)) = pending.indicators {
+            let failed = self.shared.light_error.load(Ordering::Acquire);
+            let releasing = next == Default::default();
+            // Cosmetic writes must never terminate capture or fill the effect queue.
+            if releasing || !failed {
+                if let Some(mut report) = next.transition(self.indicators) {
+                    if self.indicators.rgb.is_some() && next.rgb.is_none() {
+                        if let Some(rgb) = restore {
+                            report[44..].copy_from_slice(&rgb.map(|v| (255. * v.clamp(0., 1.)).round() as u8));
+                        }
+                    }
+                    let ok = self.sdl.send_dualsense_effect(&report).is_ok();
+                    if ok { self.indicators = next; }
+                    self.shared.light_error.store(!ok, Ordering::Release);
+                } else if releasing {
+                    self.shared.light_error.store(false, Ordering::Release);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -435,6 +467,9 @@ impl Capture {
                     }
                 };
                 let mut worker = Worker {
+                    bluetooth: false,
+                    next_power: Instant::now(),
+                    indicators: Default::default(),
                     sdl,
                     shared: owner.clone(),
                     interval: None,
@@ -451,6 +486,9 @@ impl Capture {
                     owner.ready.input_published();
                 }
                 if owner.connected.load(Ordering::Acquire) {
+                    if let Some(report) = motion_core::controller_lights::Indicators::default().transition(worker.indicators) {
+                        let _ = worker.sdl.send_dualsense_effect(&report);
+                    }
                     if worker.native_active {
                         let _ = worker.sdl.send_dualsense_effect(&Effect::reset().report);
                     }
@@ -517,9 +555,18 @@ impl Capture {
         self.call(|worker| worker.sdl.devices())
     }
 
+    pub fn power(&self) -> Option<motion_core::sdl::PowerInfo> {
+        self.shared.power.lock().ok()?.clone()
+    }
     pub fn select(&self, id: u32, gyro: bool, sensors: bool) -> Result<Device> {
         self.call(move |worker| {
             let device = worker.sdl.select(id, gyro, sensors)?;
+            worker.indicators = Default::default();
+            worker.shared.light_error.store(false, Ordering::Release);
+            worker.shared.feedback.lock().unwrap().indicators = None;
+            worker.bluetooth = Sdl::is_bluetooth(&device.path);
+            worker.next_power = Instant::now();
+            *worker.shared.power.lock().unwrap() = None;
             worker.xinput = super::native_xinput::XInput::select(&device);
             worker.shared.connected.store(true, Ordering::Release);
             Ok(device)
@@ -554,6 +601,13 @@ impl Capture {
         })
     }
 
+    pub fn light_error(&self) -> bool {
+        self.shared.light_error.load(Ordering::Acquire)
+    }
+    pub fn indicators(&self, next: motion_core::controller_lights::Indicators, restore: Option<[f32; 3]>) {
+        self.shared.feedback.lock().unwrap().indicators = Some((next, restore));
+        self.shared.feedback_pending.store(true, Ordering::Release);
+    }
     pub fn feedback(&self, plan: FeedbackPlan) {
         let mut pending = self.shared.feedback.lock().unwrap();
         pending.merge(plan);

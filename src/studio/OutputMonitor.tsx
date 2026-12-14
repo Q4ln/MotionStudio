@@ -76,8 +76,7 @@ function VirtualOutput({ pad }: { pad: VirtualPadPreview }) {
   </div>;
 }
 
-export function OutputMonitor({ status, visible }: { status?: Status; visible: boolean }) {
-  const preview = status?.output_preview;
+export function useOutputWatch(visible:boolean,revision?:number) {
   useEffect(() => {
     if (!visible || !('__TAURI_INTERNALS__' in window)) return;
     const renew = () => {
@@ -90,7 +89,12 @@ export function OutputMonitor({ status, visible }: { status?: Status; visible: b
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', renew);
     };
-  }, [visible, status?.revision]);
+  }, [visible, revision]);
+}
+
+export function OutputMonitor({ status, visible }: { status?: Status; visible: boolean }) {
+  useOutputWatch(visible,status?.revision);
+  const preview = status?.output_preview;
   const [trail, setTrail] = useState<Trail<MouseTracePoint>>({points:[],firstSequence:0});
   const [padTrail, setPadTrail] = useState<Trail<PadTracePoint>>({points:[],firstSequence:0});
   const [frozen, setFrozen] = useState<{

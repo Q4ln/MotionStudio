@@ -1,3 +1,6 @@
+import {MappingArrivals} from './automatic-mapping';
+import type {CenterPanel} from './studio/DualSenseCenter';
+import {TouchpadSettings as CenterTouch,FeedbackSettings as CenterFeedback} from './studio/PeripheralSettings';
 import {triggerOutput} from './trigger-output';
 import {useConfigFiles} from './studio/useConfigFiles';
 import profileStyles from './studio/ProfileManager.module.css';
@@ -11,7 +14,7 @@ import { GuideContext } from './studio/GuideLink';
 import { StudioShell, type StudioPage } from './studio/StudioShell';
 import { isSimpleGameTab, isSimpleSettingSection, isSimpleStudioPage, readUiMode, writeUiMode, type UiMode } from './studio/ui-mode';
 import { StudioAlert } from './studio/StudioAlert';
-import { CurrentController } from './studio/CurrentController';
+import { CurrentController, DeviceOverlay } from './studio/CurrentController';
 import { useDevelopmentSupport } from './studio/useDevelopmentSupport';
 import { FirstRun } from './studio/FirstRun';
 import { ReleaseNotesDialog, hasSeenReleaseNotes, markReleaseNotesSeen } from './studio/ReleaseNotesDialog';
@@ -32,13 +35,14 @@ import {componentNames,componentPlan,installedAppNames,outputDrivers,type Compon
 import { SoftwareUpdate } from './studio/SoftwareUpdate';
 import { useStudioUpdate } from './studio/software-update';
 import { ScopedSwitchSettings } from './studio/SwitchSettings';
+import {NotificationSettings} from './studio/NotificationSettings';
 import { GameDestination } from './studio/GameGroups';
 import { allGamesValue, gameOf, importDestination, newGameValue, noGames } from './game-library';
 import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame} from './types';
 import { Dialog,gamepadNames } from './studio/Controls';
 import {isSensorOutput,sensorOutputLabel} from './sensor-passthrough';
 import {gamepadControlLabel,maxGamepadBindings,virtualGamepadControls} from './studio/GamepadBindingEditor';
-import {controllerConnectionHint} from './controller-discovery';
+import {controllerConnectionHint,isHidMaestro,isInputDevice} from './controller-discovery';
 import {controllerModel} from './studio/controller-layout';
 import {ActionEditor} from './studio/ActionEditor';
 import {modifierOutputs} from './keyboard';
@@ -97,7 +101,7 @@ function componentSettings(settings:Settings,path:string) {
 }
 
 function suggestedDevicePath(devices: Snapshot['devices']) {
-  const physical = devices.filter(device => device.origin === 'physical' && device.path && device.gamepad && !device.open_error);
+  const physical = devices.filter(device => isInputDevice(device) && device.origin === 'physical' && device.path && device.gamepad && !device.open_error);
   if (physical.length === 1) return physical[0].path;
   const gyro = physical.filter(device => device.gyro);
   return gyro.length === 1 ? gyro[0].path : '';
@@ -132,7 +136,12 @@ export default function App() {
   useLanguage();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const uiBindings = workspace?.settings.ui_bindings ?? defaultUiBindings;
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, storeSnapshot] = useState<Snapshot | null>(null);
+  const setSnapshot=useCallback((value:Snapshot)=>{
+    const devices=value.devices.filter(d=>!isHidMaestro(d));
+    storeSnapshot(devices.length===value.devices.length?value:{...value,devices});
+  },[]);
+  const [centerTarget,setCenterTarget]=useState<{panel:CenterPanel;side?:'left'|'right'}>();
   const [draft, setDraft] = useState<Entry | null>(null);
   const [page, setPage] = useState<StudioPage>('games');
   const [uiMode, setUiModeState] = useState<UiMode>(readUiMode);
@@ -141,6 +150,8 @@ export default function App() {
   const [guideOpen,setGuideOpen] = useState(false);
   const [guidePath,setGuidePath]=useState('');
   const [guideProfile,setGuideProfile]=useState('');
+  const controllerCard=useRef<HTMLButtonElement>(null);
+  const [devicesOpen,setDevicesOpen]=useState(false);
   const [revealDeviceCalibration, setRevealDeviceCalibration] = useState(false);
   const [gameTab, setGameTab] = useState<GameTab>('actions');
   const [editingLayer,setEditingLayer]=useState('');
@@ -150,7 +161,8 @@ export default function App() {
   useEffect(()=>{setEditingLayer('');},[draft?.id]);
   useEffect(()=>{if(editingLayer&&!draft?.profile.layers?.some(layer=>layer.id===editingLayer))setEditingLayer('');},[draft?.profile.layers,editingLayer]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const noticeId=useRef(0);
+  const [notice, setNotice] = useState<{ id:number; text: string; error: boolean } | null>(null);
   const [devicePath, setDevicePath] = useState('');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -242,6 +254,33 @@ export default function App() {
   },[componentResult,components]);
   const studioUpdate = useStudioUpdate(native, workspace?.settings);
   const pluginManager=usePluginManager(native,studioUpdate.source);
+  const checkedPluginSource=useRef<string>();
+  const checkPlugins=native&&studioUpdate.auto&&workspace?.settings.overlay_enabled&&workspace.settings.notifications?.plugins;
+  useEffect(()=>{
+    const source=studioUpdate.source;
+    if(!source||!checkPlugins||pluginManager.operation||pluginManager.checked||
+      checkedPluginSource.current===source||!pluginManager.items.some(p=>p.installed))return;
+    const timer=window.setTimeout(()=>{
+      checkedPluginSource.current=source;
+      void pluginManager.run('check');
+    },6500);
+    return ()=>window.clearTimeout(timer);
+  },[checkPlugins,studioUpdate.source,pluginManager.items,pluginManager.checked,pluginManager.operation,pluginManager.run]);
+  const announcedUpdates=useRef(new Set<string>());
+  useEffect(()=>{
+    const prefs=workspace?.settings.notifications;
+    if(!native||!prefs||!workspace?.settings.overlay_enabled)return;
+    const announce=(key:string,plugins:boolean)=>{
+      if(announcedUpdates.current.has(key))return;
+      announcedUpdates.current.add(key);
+      void invoke('update_notice',{plugins}).catch(()=>announcedUpdates.current.delete(key));
+    };
+    if(prefs.software&&studioUpdate.release)announce('ms-'+studioUpdate.release.version,false);
+    if(prefs.plugins&&pluginManager.checked){
+      const updated=pluginManager.items.filter(i=>i.installed&&i.update&&i.availableCompatible);
+      if(updated.length)announce(updated.map(i=>i.id+'-'+i.available?.version).sort().join(','),true);
+    }
+  },[native,workspace?.settings,studioUpdate.release,pluginManager.checked,pluginManager.items]);
   const plugin=pluginManager.items.find(item=>item.id===page&&item.enabled)?.current;
   const users=useUserPlugins(native);
   const [userId,selectUser]=useState('');
@@ -294,7 +333,7 @@ export default function App() {
     measuring || !!batch || !!bindingWindowId;
   const canSelectDevice = !!snapshot?.engine_ready && !calibrationBlocked && (!active || (canPauseObservation && !!draft));
   const canScanDevices = !!snapshot?.engine_ready && !calibrationBlocked && (!active || canPauseObservation);
-  const notify = useCallback((text: string, error = false) => setNotice({ text, error }), []);
+  const notify = useCallback((text: string, error = false) => setNotice({ id:++noticeId.current, text, error }), []);
   const configFiles = useConfigFiles(native, notify);
   const incomingFile = configFiles.next;
   const fileBlocked = !workspace || wizardOpen || calibrationBlocked || !!(editor || creating || deleting ||
@@ -324,12 +363,14 @@ export default function App() {
   const canObserve = !!(draft && devicePath && snapshot?.engine_ready);
   const deviceCount = snapshot?.devices.filter(device => device.gamepad && device.origin !== 'virtual' && !device.open_error).length ?? 0;
 
+  const desktopSaveNotice=!!(workspace?.settings.overlay_enabled&&workspace.settings.notifications?.saved);
   const recordSave = useCallback((result:SaveResult) => {
     workspaceEpoch.current++;
     setWorkspace(data => data && { ...data, profiles: data.profiles.map(entry => entry.id === result.entry.id ? result.entry : entry) });
     setFailedApplyId(current => result.warning ? result.entry.id : current === result.entry.id ? null : current);
+    if(desktopSaveNotice&&!result.warning)return;
     notify(result.warning ? '配置已保存，应用失败：' + result.warning : result.applied ? '配置已保存并应用' : '配置已保存', !!result.warning);
-  },[notify]);
+  },[notify,desktopSaveNotice]);
   const refresh = useCallback(async (selectId?: string) => {
     const data = await invoke<Workspace>('workspace');
     if(data.settings.language)setLanguage(data.settings.language);
@@ -343,7 +384,7 @@ export default function App() {
     }
     const remembered = data.settings.device_path;
     const unusable = remembered.toLowerCase().startsWith('xinput#') ||
-      data.snapshot.devices.some(device => device.path === remembered && device.origin === 'virtual');
+      data.snapshot.devices.some(device => device.path === remembered && !isInputDevice(device));
     setDevicePath(previous => previous || (!unusable && remembered) || suggestedDevicePath(data.snapshot.devices));
     return data;
   }, []);
@@ -465,6 +506,31 @@ export default function App() {
     window.addEventListener('focus',change);window.addEventListener('blur',change);document.addEventListener('visibilitychange',change);
     return()=>{disposed=true;window.removeEventListener('focus',change);window.removeEventListener('blur',change);document.removeEventListener('visibilitychange',change);};
   },[native,cancelCapture]);
+  const arrivals=useRef(new MappingArrivals());
+  useEffect(()=>{
+    if(!native||!workspace?.settings.map_on_connect)return;
+    // Background WebViews suspend polling. Wake on discovery, not on every input sample.
+    let live=true;
+    const sub=listen('studio-device-change',()=>{
+      if(live)void syncEngineSnapshot().catch(()=>{});
+    });
+    return ()=>{live=false;void sub.then(unlisten=>unlisten()).catch(()=>{});};
+  },[native,workspace?.settings.map_on_connect]);
+  useEffect(()=>{
+    if(!native||!workspace||!draft||!snapshot)return;
+    const pad=arrivals.current.consider(snapshot,devicePath,workspace.settings,
+      dirty||busy||inFlight.current||wizardOpen||captureActive||measuring||!!editor||!!batch||!!incomingFile||!!sharedImport);
+    if(!pad)return;
+    startupHandled.current=true;
+    void run(async()=>{
+      try {
+        if(!await startMapping(true,true,{path:pad.path,automatic:true}))await invoke('restore_main');
+      } catch (error) {
+        await invoke('restore_main');
+        throw error;
+      }
+    });
+  },[native,snapshot,workspace?.settings,draft?.id,devicePath]);
   useEffect(()=>{
     if(startupHandled.current || !native || !snapshot?.engine_ready || !status)return;
     if(status.state !== 'idle'){startupHandled.current=true;return;}
@@ -662,9 +728,13 @@ export default function App() {
       notify('请先结束或取消当前转角测量', true);
       return;
     }
-    selectUser('');
     cancelCapture();
+    setDevicesOpen(target==='controllerStatus');
+    setRevealDeviceCalibration(showCalibration);
+    if(target==='controllerStatus') return;
+    selectUser('');
     setSettingRequest(undefined);
+    setCenterTarget(undefined);
     if (!isSimpleStudioPage(target) || (target === 'games' && !measuringRef.current && !isSimpleGameTab(tab))) {
       setUiModeState('pro');
       writeUiMode('pro');
@@ -672,9 +742,14 @@ export default function App() {
     if (target === 'games' && !measuringRef.current) {
       setGameTab(tab);
     }
-    setRevealDeviceCalibration(showCalibration);
     setPage(target);
   }, [cancelCapture, notify]);
+  const sonyDevice=!!device?.gamepad&&device.vendor===0x054c&&[0x0ce6,0x0df2].includes(device.product)&&isInputDevice(device);
+  const openCenter=(panel:CenterPanel,side?:'left'|'right')=>{
+    if(!pluginManager.items.some(item=>item.id==='dualsense'&&item.enabled)){navigate('plugins');return;}
+    navigate('dualsense');
+    setCenterTarget({panel,side});
+  };
   const openUser=(id:string)=>{navigate('plugins');if(!measuringRef.current)selectUser(id)};
   const openDeviceCalibration = useCallback(() => navigate('controllerStatus','actions',true), [navigate]);
   const openOutputPreview = useCallback(() => navigate('controllerStatus'), [navigate]);
@@ -800,7 +875,7 @@ export default function App() {
     notify('隐藏目标已保存，下次启动映射时生效。');
   }
 
-  async function startMapping(emit: boolean, remember = true, selection?:{entry?:Entry;path:string}) {
+  async function startMapping(emit: boolean, remember = true, selection?:{entry?:Entry;path:string;automatic?:boolean}) {
     let entry=selection?.entry??draft;
     if (!entry) return false;
     if (emit) setNotice(null);
@@ -852,8 +927,9 @@ export default function App() {
       }
     }
     if (emit && dirty) await saveDraft();
-    const settings = await invoke<Settings>('start_mapping', { id: entry.id, devicePath:path, emit, remember:remember||switching });
-    if(selection){manualProfileSelection.current=!!selection.entry;setDevicePath(path);}
+    const automatic=selection?.automatic&&snapshot&&input?[snapshot.restart_count,snapshot.status.revision,input.id]:undefined;
+    const settings = await invoke<Settings>('start_mapping', { id: entry.id, devicePath:path, emit, remember:remember||switching,automatic });
+    if(selection){if(!selection.automatic)manualProfileSelection.current=!!selection.entry;setDevicePath(path);}
     if(switching)setDraft(current=>current===draft?structuredClone(entry):current);
     workspaceEpoch.current++;
     if (settings) setWorkspace(current=>current && {...current,settings});
@@ -1472,7 +1548,7 @@ export default function App() {
   function stop() {
     startupHandled.current=true;
     void run(async () => {
-      const offerSupport = document.visibilityState==='visible' && !isPlugin(page) && !['settings','components','integration','plugins','output'].includes(page) && !dirty && !measuring && !captureActive &&
+      const offerSupport = document.visibilityState==='visible' && !isPlugin(page) && !['settings','components','plugins','output'].includes(page) && !dirty && !measuring && !captureActive &&
         !document.querySelector('dialog[open]') && support.eligibleAfterSession();
       await invoke('engine_action', { action: 'stop' });
       const stopped = await syncEngineSnapshot();
@@ -1651,8 +1727,7 @@ export default function App() {
         {actionError && actionError!==runtimeError && <StudioAlert key={actionError} title="操作失败" message={actionError}
           onNavigate={navigate} onDismiss={()=>setNotice(null)}/>}
       </>}
-      currentController={<CurrentController snapshot={snapshot} devicePath={devicePath} blocked={calibrationBlocked}
-        canSelect={canSelectDevice} canScan={canScanDevices} onSelect={selectDevice} onScan={scanDevices}
+      currentController={<CurrentController card={controllerCard} selectedPage={devicesOpen} snapshot={snapshot} devicePath={devicePath} blocked={calibrationBlocked}
         onDevices={()=>navigate('controllerStatus')}/>}
       setupNotice={native&&workspace&&<ComponentSetupNotice plan={setupPlan} checking={checkingComponents} error={componentError}
         rebootRequired={componentRebootRequired} blocked={busy||captureActive||calibrating||measuring}
@@ -1660,6 +1735,8 @@ export default function App() {
       settingsBlocked={locked||captureActive||measuring||!!editor||!!batch||!!bindingWindowId||!draft}
       onSetting={target=>{
         if(locked||captureActive||measuringRef.current||!draft)return;
+        if(target.section==='adaptive-triggers'){openCenter('triggers',target.path.endsWith('right_trigger')?'right':'left');return;}
+        if(target.path==='feedback.dualsense_bt_haptics'){openCenter('feedback');return;}
         if(!isSimpleGameTab(target.tab) || !isSimpleSettingSection(target.section)) {
           setUiModeState('pro');
           writeUiMode('pro');
@@ -1680,7 +1757,7 @@ export default function App() {
       onCopyCurrentCode={draft ? () => openProfileShare(draft) : undefined}
       onExportCurrent={draft ? () => void run(() => shareProfile(draft, 'file')) : undefined}
       onImportConfig={gameId => setSharedImport({gameId: gameId ?? editingGameId})}
-      onGuide={openGuide} onHelp={() => setHelp(true)}
+      onShowNotes={()=>setReleaseNotesOpen(true)} onGuide={openGuide} onHelp={() => setHelp(true)}
       onImportJsm={()=>openJsmImport()} onGamepad={()=>navigationOn?disableGamepad():enableGamepad()}
       gamepadOn={navigationOn} gamepadAvailable={!!devicePath&&!!snapshot?.engine_ready}
       outputOn={!!status?.emitting} waiting={waiting} preparing={status?.state==='preparing_output'}
@@ -1701,13 +1778,12 @@ export default function App() {
       onSave={() => { if (dirty && !locked && !captureActive) void run(saveDraft); }}
       onApply={() => { if (!locked && !captureActive && canApply) void run(applyProfile); }}
       onDiscard={() => { if (saved) { setDraft(structuredClone(saved)); cancelCapture(); } }}>
-      {notice && !notice.error && <div className="studio-toast" role="status">{notice.text}</div>}
+      {notice && !notice.error && <div key={notice.id} className="studio-toast" role="status">{notice.text}</div>}
       {workspace?.warnings.map((warning, index) => <div className="studio-note studio-error" key={index}>{warning}</div>)}
 
       {!native && <p className="studio-note">请在 Motion Studio 桌面应用中连接引擎和设备。</p>}
       {native && !workspace && <p className="studio-note">正在打开工作区… <button type="button" className="secondary-btn" onClick={() => void run(() => refresh())}>重试</button></p>}
 
-      {page==='integration'&&<SystemIntegration blocked={updateBlocked} update={studioUpdate} />}
       {!currentUser&&(page==='plugins'||(isPlugin(page)&&!plugin))&&<PluginsPage manager={pluginManager} open={navigate} users={users} openUser={openUser}/>}
       {currentUser&&<Suspense fallback={null}><PluginView key={currentUser.manifest.id} item={currentUser} manager={users}/></Suspense>}
       {page==='filters'&&plugin&&<div style={{display:'flex',gap:8,justifyContent:'flex-end',marginBottom:12}}>
@@ -1720,6 +1796,18 @@ export default function App() {
           onReset={()=>motionAction('reset_filters')} layer={draft.profile.layers?.find(l=>l.id===editingLayer)?.name}
           back={()=>navigate('games','motion')}/>:<p>请先选择配置</p>}
       </PluginRuntime>}
+      {page==='dualsense'&&plugin&&workspace&&<PluginRuntime key={plugin.sha256} id="dualsense" hash={plugin.sha256} manage={()=>navigate('plugins')}>
+        {Center=><Center initial={centerTarget?.panel} key={centerTarget?.panel+':'+centerTarget?.side}
+          editor={profile&&draft?{profile,profileId:draft.id,device,status,dirty,update,layerMode:!!editingLayer,canObserve,
+            side:centerTarget?.side,onObserve:()=>void run(()=>startMapping(false,false))}:undefined}
+          touch={profile&&<CenterTouch center profile={profile} device={device} status={status} update={update}/>}
+          status={snapshot?.engine_ready?status:undefined} value={workspace.settings.dualsense_lights} busy={locked}
+          save={dualsense_lights=>void run(()=>changeSettings({dualsense_lights}))}
+          devices={()=>navigate('controllerStatus')} triggers={()=>navigate('games','triggers')} profile={profile?.name}>
+          {draft&&profile&&<CenterFeedback center canProbe={canMeasure} profileId={draft.id} profile={profile}
+            device={device} status={status} update={update} layerMode={!!editingLayer}/>}
+        </Center>}
+      </PluginRuntime>}
       {page==='lab'&&plugin&&<PluginRuntime key={plugin.sha256} id="lab" hash={plugin.sha256} manage={()=>navigate('plugins')}>
         {ControllerLab=><ControllerLab snapshot={snapshot} device={device} active={active} busy={busy} canObserve={canObserve}
           onDevices={()=>navigate('controllerStatus')} onObserve={()=>void run(()=>startMapping(false,false))} onStop={stop}/>}
@@ -1729,7 +1817,8 @@ export default function App() {
         change={profile=>setDraft({...draft,profile})}
         observe={()=>void run(()=>startMapping(false,false))} stop={stop}/>:<p>请先选择配置</p>}</PluginRuntime>}
       {page === 'games' && workspace && (profile && draft
-        ? <GameProfilesPage dirty={dirty} profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
+        ? <GameProfilesPage onDualSense={sonyDevice||profile.virtual_gamepad==='dualsense'?openCenter:undefined}
+            dirty={dirty} profileId={draft.id} key={draft.id} editingLayerKey={editingLayer} layerMode={!!editingLayer} tab={gameTab} profile={profile} baseProfile={draft.profile} device={device} status={status}
             layerBlocked={locked||!!capture&&!controlRecording||!!editor||!!batch||measuring}
             onSelectLayer={setEditingLayer}
             onUpdateBase={change=>setDraft(current=>{if(!current)return current;const entry=structuredClone(current);change(entry.profile);return entry;})}
@@ -1760,7 +1849,9 @@ export default function App() {
             <button type="button" className="secondary-btn" onClick={()=>openJsmImport()}>导入文本配置</button>
             <button type="button" className="secondary-btn" onClick={() => navigate('profiles')}>配置列表</button></div>
           </section>)}
-      {page === 'controllerStatus' && <Suspense fallback={<p className="studio-muted">正在载入设备状态…</p>}>
+      {devicesOpen && <DeviceOverlay card={controllerCard} onClose={()=>setDevicesOpen(false)} center={sonyDevice?()=>openCenter('lights'):undefined}>
+        {notice&&<div key={notice.id} className={notice.error?'studio-note studio-error':'studio-toast'} role={notice.error?'alert':'status'}>{notice.text}</div>}
+        <Suspense fallback={<p className="studio-muted">正在载入设备状态…</p>}>
         <DevicePage snapshot={snapshot} devicePath={devicePath} device={device} active={active} revealCalibration={revealDeviceCalibration}
         labEnabled={labEnabled} onLab={()=>navigate(labEnabled?'lab':'plugins')}
         busy={busy} canObserve={canObserve} canSelect={canSelectDevice} canScan={canScanDevices}
@@ -1771,7 +1862,8 @@ export default function App() {
           onCalibrate={calibrate} onMotionAction={motionAction}
           onSaveSensor={calibration=>void run(async()=>{await invoke('save_sensor_calibration',{devicePath,calibration});await refresh();},'设备校准已保存')}/>}
         onStop={stop} onScan={() => void scanDevices().catch(error=>notify(String(error),true))} onSettings={() => navigate('components')} />
-      </Suspense>}
+        </Suspense>
+      </DeviceOverlay>}
       {page === 'profiles' && workspace && <ProfileLibrary onShares={()=>setOutgoing({kind:'history'})} entries={entries} selected={draft} activeId={active ? runningProfile : null}
         games={games} browse={browseId} onBrowse={setLibraryGame} onEdit={editGame} onDuplicate={duplicateProfile}
         blocked={locked} dirty={dirty} view={libraryView} onView={setLibraryView}
@@ -1800,11 +1892,15 @@ export default function App() {
         {Overlay=><Overlay view="settings" settings={{controller_overlay:workspace.settings.controller_overlay,quick_panels:workspace.settings.quick_panels}}
           busy={busy} change={patch=>void run(()=>changeSettings(patch))}/>}
       </PluginRuntime>}
-      {(page==='settings'||page==='components'||page==='output') && workspace && <SystemPage key={page} page={page} components={components} snapshot={snapshot} dataDir={workspace.data_dir}
-        softwareUpdate={<SoftwareUpdate key={studioUpdate.source} update={studioUpdate} blocked={updateBlocked}
-          onShowNotes={()=>setReleaseNotesOpen(true)}
-          preference={workspace.settings.update_source} busy={busy} onSourceChange={update_source=>void run(()=>changeSettings({update_source}))}
-          onInstall={() => { if (!updateBlocked) void run(studioUpdate.install); }} onOpenReleases={() => openLocation('releases')}/>}
+      {(page==='settings'||page==='components'||page==='output') && workspace && <SystemPage key={page} page={page} components={components} snapshot={snapshot}
+        integration={<SystemIntegration blocked={updateBlocked} dataDir={workspace.data_dir} onOpenData={()=>openLocation('data')}
+            saving={busy} settings={workspace.settings} onChange={patch=>void run(()=>changeSettings(patch))}>
+          <NotificationSettings settings={workspace.settings} busy={busy} onChange={patch=>void run(()=>changeSettings(patch))}/>
+          <SoftwareUpdate key={studioUpdate.source} update={studioUpdate} blocked={updateBlocked}
+            onShowNotes={()=>setReleaseNotesOpen(true)}
+            preference={workspace.settings.update_source} busy={busy} onSourceChange={update_source=>void run(()=>changeSettings({update_source}))}
+            onInstall={() => { if (!updateBlocked) void run(studioUpdate.install); }} onOpenReleases={() => openLocation('releases')}/>
+        </SystemIntegration>}
         outputActive={active}
         mouseDisplaySync={workspace.settings.mouse_display_sync ?? false}
         onMouseDisplaySync={enabled => void run(() => changeSettings({mouse_display_sync: enabled}), '输出显示同步已保存，下次开始映射时生效')}
@@ -1820,7 +1916,6 @@ export default function App() {
         onRepairHidHide={repairHidHide} repairingHidHide={repairingHidHide}
         onUninstall={uninstallComponent} uninstalling={uninstallingComponent} componentResult={componentResult}
         checkError={componentError} pendingRestart={componentRestarts} plan={setupPlan} onStop={stop}
-        onGameConfig={()=>navigate('games')}
         onRecover={() => void run(() => invoke('engine_action', { action: 'recover' }), '引擎已重启，请手动启用输出')}
         onRestore={() => void run(async () => { await invoke('restore_backup', { id: 'settings' }); await refresh(); }, '已恢复设置备份')}
         onDiagnostics={() => void run(exportDiagnostics)} onDevices={() => navigate('controllerStatus')} />}

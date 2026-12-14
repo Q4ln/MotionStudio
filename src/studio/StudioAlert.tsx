@@ -41,7 +41,7 @@ export function StudioAlert({title, message, onNavigate, onDismiss}: Props) {
       {!collapsed && <>
         {driver ? <button type="button" onClick={()=>onNavigate('components')}>组件管理</button>
           : input ? <button type="button" onClick={()=>onNavigate('controllerStatus')}>设备输入</button>
-          : !onDismiss && <button type="button" onClick={()=>onNavigate('settings')}>更新诊断</button>}
+          : !onDismiss && <button type="button" onClick={()=>onNavigate('settings')}>系统设置</button>}
         <button type="button" onClick={copy} aria-live="polite">
           {copyState==='done' ? '已复制' : copyState==='failed' ? '无法写入剪贴板' : '复制错误'}
         </button>

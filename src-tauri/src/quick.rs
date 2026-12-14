@@ -10,6 +10,12 @@ pub const TUNE: &str = "studio-quick-tune";
 #[derive(Default)]
 pub struct Editing(AtomicBool);
 
+impl Editing {
+    pub fn blocked(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
 #[tauri::command]
 pub fn editing_draft(window: WebviewWindow, editing: State<'_, Editing>, blocked: bool) {
     if window.label() == "main" {
@@ -146,7 +152,7 @@ pub async fn quick_save(
         if !state.overlay_plugin.active() || !state.settings.lock().map_err(text)?.quick_panels {
             return Err("Overlay plugin unavailable".into());
         }
-        if app.state::<Editing>().0.load(Ordering::Acquire) {
+        if app.state::<Editing>().blocked() {
             return Err("请先保存或撤销当前配置的修改。".into());
         }
         {

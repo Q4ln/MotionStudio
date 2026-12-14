@@ -140,7 +140,7 @@ export function ResponseCurvePicker({
     <div className={styles.curvePicker}>
       {(label || headerExtra) && buttons}
       <div
-        className={compact ? `${styles.curvePresetRow} ${styles.curvePresetRowFive}` : `${styles.curvePresetRow} ${styles.curvePresetRowFive}`}
+        className={styles.curvePresetRow}
         role="group"
         aria-label={label ? t(label) : t('曲线类型')}
       >

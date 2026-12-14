@@ -4,7 +4,8 @@ import { t } from '../i18n';
 import { Dialog } from './Controls';
 import type { StudioUpdate } from './software-update';
 import type { UpdateSource } from '../types';
-import styles from './SettingsPage.module.css';
+import {PreferenceGroup} from './PreferenceGroup';
+import styles from './PreferenceGroup.module.css';
 
 export function SoftwareUpdate({ update, preference, busy, onSourceChange, blocked, onInstall, onOpenReleases, onShowNotes }: {
   update: StudioUpdate;
@@ -26,20 +27,19 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
   const downloadPercent = transfer?.total ? Math.min(100, Math.floor(100 * transfer.received / transfer.total)) : undefined;
   const installLabel = portable ? '解压并重启' : '安装并重启';
 
-  return <section className={styles.section} aria-labelledby="software-update-heading">
-    <div className={styles.heading}>
-      <div>
-        <h2 id="software-update-heading">软件更新</h2>
-        <p>{t('当前版本 v{0}').replace('{0}', version)}
-          {result && <> · {development ? '开发版' : portable ? '免安装版' : '安装版'}</>}
-        </p>
-      </div>
-      <div className={styles.actions}>
-        <button type="button" className="secondary-btn" aria-haspopup="dialog" onClick={onShowNotes}>查看更新说明</button>
-        <button type="button" className="secondary-btn"
-          disabled={development || !!activity} onClick={() => void update.check()}>检查更新</button>
-      </div>
+  return <PreferenceGroup id="system-update" title="软件更新" icon="refresh" aside={
+    <p>{t('当前版本 v{0}').replace('{0}',version)}
+      {result && <> · {development ? '开发版' : portable ? '免安装版' : '安装版'}</>}
+    </p>
+  }>
+    <div className={styles.actions}>
+      <button type="button" className="ghost-btn" disabled={installing} onClick={onOpenReleases}>打开 GitHub 发布页</button>
+      <button type="button" className="secondary-btn" aria-haspopup="dialog" onClick={onShowNotes}>查看更新说明</button>
+      <button type="button" className="secondary-btn"
+        disabled={development || !!activity} onClick={() => void update.check()}>检查更新</button>
     </div>
+    {!development&&<label className={styles.toggle}><input type="checkbox" checked={update.auto}
+      onChange={event=>update.setAuto(event.target.checked)}/>启动时自动检查更新</label>}
     <label className={styles.field}>
       <span>更新来源</span>
       <select value={preference ?? 'auto'} disabled={busy || downloading || installing}
@@ -54,7 +54,7 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
       {result?.state === 'current' && <p>已是最新版本。</p>}
       {result?.state === 'unpublished' && <p>暂未发布可用的在线更新。</p>}
       {development && <p>开发模式下不执行在线更新。</p>}
-      {release && <p className={styles.updateStatus}>
+      {release && <p>
         <strong>{t('发现新版本 v{0}').replace('{0}', release.version)}</strong>
         {ready && <> · <span>已下载并验证</span></>}
         {installing && <> · <span>正在准备重启…</span></>}
@@ -68,7 +68,7 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
       </label>
       <progress id="software-update-progress" className={styles.progress} value={downloadPercent} max={100}/>
     </>}
-    {release?.notes && <details className={styles.updateNotes}>
+    {release?.notes && <details>
       <summary>版本说明</summary>
       <pre translate="no">{release.notes}</pre>
     </details>}
@@ -77,7 +77,6 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
     <div className={styles.actions}>
       {release && !activity && <button type="button" className="primary-btn" onClick={() => void update.download()}>下载更新</button>}
       {ready && <button type="button" className="primary-btn" disabled={!!blocked} onClick={() => setConfirm(true)}>{installLabel}</button>}
-      <button type="button" className="secondary-btn" disabled={installing} onClick={onOpenReleases}>打开 GitHub 发布页</button>
     </div>
     {confirm && release && <Dialog title={installLabel} onClose={() => setConfirm(false)}
       description={t('将更新到 v{0}。运行中的映射会停止，已保存的配置会保留。').replace('{0}', release.version)}
@@ -86,7 +85,7 @@ export function SoftwareUpdate({ update, preference, busy, onSourceChange, block
         <button type="button" className="secondary-btn" autoFocus onClick={() => setConfirm(false)}>取消</button>
         <button type="submit" className="primary-btn" disabled={!!blocked}>{installLabel}</button>
       </>}>
-      {portable && <p>新版会自动重启，启动入口和数据目录保持不变。可在系统集成中回退版本。</p>}
+      {portable && <p>新版会自动重启，启动入口和数据目录保持不变。可在「版本与数据」中回退版本。</p>}
     </Dialog>}
-  </section>;
+  </PreferenceGroup>;
 }

@@ -34,6 +34,7 @@ pub enum Action {
     Check,
     Local,
     Online,
+    Restore,
     Enable,
     Disable,
     Pin,
@@ -41,6 +42,22 @@ pub enum Action {
     Remove,
     RemoveData,
 }
+const DEFAULT_CENTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dualsense.msplugin"));
+
+pub fn provision_center(root: &Path) -> Result<()> {
+    if DEFAULT_CENTER.is_empty() { return Ok(()); }
+    let plugin = Plugin::new(root, "dualsense")?;
+    if plugin.file().with_extension("removed").try_exists()? { return Ok(()); }
+    if plugin.file().try_exists()? {
+        if let Ok(current) = plugin.installed() {
+            if current.signed || current.meta == *BUNDLED.get("dualsense").context(INVALID)? {
+                return Ok(());
+            }
+        }
+    }
+    plugin.install(DEFAULT_CENTER, None)
+}
+
 struct Plugin<'a> {
     root: &'a Path,
     id: &'a str,
@@ -88,7 +105,9 @@ impl<'a> Plugin<'a> {
                 INVALID
             );
         }
-        atomic_write(&self.file(), bytes)
+        atomic_write(&self.file(), bytes)?;
+        if self.id == "dualsense" { remove(&self.file().with_extension("removed"))?; }
+        Ok(())
     }
     fn change(&self, action: Action) -> Result<()> {
         let file = self.file();
@@ -101,6 +120,9 @@ impl<'a> Plugin<'a> {
                         remove(&self.root.join("personal").join(name))?;
                     }
                 }
+            }
+            if self.id == "dualsense" {
+                atomic_write(&file.with_extension("removed"), b"opt-out")?;
             }
             remove(&file)?;
             return remove(&prefs);
@@ -227,6 +249,10 @@ fn apply(
                 && !matches!(action, Action::Pin | Action::Unpin)
                 && (action != Action::Local || bytes.is_some());
             match action {
+                Action::Restore => {
+                    ensure!(id == "dualsense" && !DEFAULT_CENTER.is_empty(), INVALID);
+                    plugin.install(DEFAULT_CENTER, None)?;
+                }
                 Action::Local => {
                     if let Some(data) = bytes {
                         plugin.install(&data, None)?;
@@ -249,6 +275,9 @@ fn apply(
             }
         }
     }
+    if id == "dualsense" || matches!(action, Action::Status | Action::Check) {
+        state.dualsense_plugin.store(enabled(root, "dualsense"), std::sync::atomic::Ordering::Release);
+    }
     REGISTRY
         .keys()
         .map(|name| {
@@ -258,6 +287,25 @@ fn apply(
         })
         .collect()
 }
+#[tauri::command]
+pub async fn dualsense_audio(
+    state: State<'_, AppState>, window: tauri::WebviewWindow, device_id: u32,
+    mic: bool, mute: Option<bool>, volume: Option<u8>,
+) -> std::result::Result<Option<(bool, i32)>, String> {
+    if window.label() != "main" { return Err("Main window required".into()); }
+    let state = state.inner().clone();
+    crate::background(move || {
+        let _lock = state.operations.lock().map_err(crate::text)?;
+        if !enabled(&state.store.root, "dualsense") { return Err("Plugin disabled".into()); }
+        let device = {
+            let snapshot = state.client.snapshot.lock().map_err(crate::text)?;
+            snapshot.status.device.clone().filter(|d| d.id == device_id && snapshot.engine_ready
+                && !matches!(snapshot.status.state.as_str(), "waiting" | "faulted"))
+        }.ok_or("Controller disconnected")?;
+        motion_core::dualsense_relay::endpoint(&device, mic, mute, volume).map_err(crate::text)
+    }).await
+}
+
 #[tauri::command]
 pub async fn plugin_manager(
     window: WebviewWindow,

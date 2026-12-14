@@ -102,6 +102,14 @@ pub struct Device {
     pub open_error: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PowerInfo {
+    pub connection: Option<String>,
+    pub percent: Option<u8>,
+    pub charging: bool,
+    pub charged: bool,
+}
+
 pub struct Sdl {
     // Drop SDL handles before releasing the wrapper's DLL reference.
     backend: SdlBackend,
@@ -243,6 +251,11 @@ fn event_error(message: String) -> anyhow::Error {
     }
 }
 
+// The XInput companion may have no readable PnP parent on GameInput.
+fn hidmaestro_output(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("hidmaestro")
+}
+
 impl Sdl {
     pub fn haptic_factory(&self, device: &Device) -> Result<crate::haptics::transport::Factory> {
         crate::haptics::transport::factory(self._library, &device.path, device.vendor, device.product)
@@ -315,6 +328,7 @@ impl Sdl {
             .event_devices()
             .map_err(anyhow::Error::msg)?
             .into_iter()
+            .filter(|raw| !hidmaestro_output(&raw.name))
             .map(Self::device)
             .collect())
     }
@@ -334,6 +348,41 @@ impl Sdl {
         self.backend
             .set_event_sensors(enabled, require_gyro)
             .map_err(anyhow::Error::msg)
+    }
+    // Called on the SDL owner only. Never probe another interface or open a second pad.
+    pub fn power_info(&self, bluetooth: bool) -> Option<PowerInfo> {
+        use flexinput_devices::sdl_sys::{gamepad, joystick, power};
+        let id = self.selected?;
+        let pad = unsafe { gamepad::SDL_GetGamepadFromID(joystick::SDL_JoystickID(id)) };
+        if pad.is_null() { return None; }
+        let mut percent = -1;
+        let state = unsafe { gamepad::SDL_GetGamepadPowerInfo(pad, &mut percent) };
+        let link = unsafe { gamepad::SDL_GetGamepadConnectionState(pad) };
+        let connection = if bluetooth { Some("bluetooth") }
+            else if link == joystick::SDL_JOYSTICK_CONNECTION_WIRELESS { Some("wireless") }
+            else if link == joystick::SDL_JOYSTICK_CONNECTION_WIRED { Some("wired") }
+            else { None };
+        let charging = state == power::SDL_POWERSTATE_CHARGING;
+        let charged = state == power::SDL_POWERSTATE_CHARGED;
+        let battery = charging || charged || state == power::SDL_POWERSTATE_ON_BATTERY;
+        Some(PowerInfo {
+            connection: connection.map(String::from),
+            percent: (battery && (0..=100).contains(&percent)).then_some(percent as u8),
+            charging, charged,
+        })
+    }
+    pub fn is_bluetooth(path: &str) -> bool {
+        #[cfg(windows)]
+        {
+            use flexinput_devices::devnode;
+            if let Some(id) = devnode::interface_instance_id(path) {
+                return devnode::ancestors(&id, 16).iter().any(|s| {
+                    let id = s.to_ascii_uppercase();
+                    id.starts_with(r"BTHENUM\") || id.starts_with(r"BTHLEDEVICE\")
+                });
+            }
+        }
+        false
     }
     pub fn feedback(&mut self, plan: &crate::feedback::FeedbackPlan) {
         if plan.clear_lightbar {
@@ -752,6 +801,15 @@ mod tests {
         SDL_Event as Event, SDL_GamepadAxisEvent as AxisEvent,
         SDL_GamepadButtonEvent as ButtonEvent, SDL_GamepadSensorEvent as SensorEvent,
     };
+    #[test]
+    fn companion_is_filtered_by_name_without_device_ancestry() {
+        for name in ["HIDMaestro XInput Companion", "hidmaestro", "Controller (HidMaestro)"] {
+            assert!(hidmaestro_output(name));
+        }
+        for name in ["Flydigi Apex 6", "XInput Controller", "Wireless Controller", "Xbox 360 Controller"] {
+            assert!(!hidmaestro_output(name));
+        }
+    }
     #[test]
     fn hidmaestro_root_and_software_nodes_are_never_physical_inputs() {
         for name in [

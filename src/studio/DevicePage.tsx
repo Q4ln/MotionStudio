@@ -1,8 +1,9 @@
 import {GuideLink} from './GuideLink';
+import {PerformancePanel} from './PerformancePanel';
 import {CopyAI,diagnosis} from './AIHelp';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDeviceStatus } from './use-device-status';
-import { controllerConnectionHint } from '../controller-discovery';
+import { controllerConnectionHint,isInputDevice } from '../controller-discovery';
 import { buttonNames, labels, type Device, type Snapshot, type Status } from '../types';
 import { DeviceMonitor } from './DeviceMonitor';
 import { StudioIcon } from './StudioIcon';
@@ -44,7 +45,7 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
   const extended = buttonNames.slice(15).filter(button => device?.buttons.includes(button));
   const stats = status?.stats;
   const processed = status?.processed_axes;
-  const physical = devices.filter(entry => entry.origin !== 'virtual' && entry.gamepad);
+  const physical = devices.filter(entry => isInputDevice(entry) && entry.gamepad);
   const inaccessible = physical.filter(entry => entry.open_error);
 
   return <div className={styles.page}>
@@ -55,9 +56,9 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
             <option value="" disabled={active || latest?.ui_navigation}>选择手柄接口</option>
             {devicePath && !devices.some(entry => entry.path === devicePath) &&
               <option value={devicePath}>上次选择的接口 · 等待连接</option>}
-            {devices.filter(entry => entry.gamepad && entry.path).map(entry => (
+            {physical.filter(entry => entry.path).map(entry => (
               <option key={entry.id} value={entry.path} disabled={entry.origin === 'virtual' || !!entry.open_error}>
-                {entry.name} · {entry.origin === 'virtual' ? '虚拟手柄' : entry.gyro ? '体感可用' : '无体感'} · {entry.buttons.length} 键
+                {entry.name} · {entry.origin === 'virtual' ? '虚拟手柄' : entry.gyro ? '体感可用' : '无体感'} · {entry.buttons.length} 键 · 设备 #{entry.id}
               </option>
             ))}
           </select>
@@ -75,7 +76,7 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
         </div>
       </div>
       {!physical.length && !status?.device && <p className={styles.connectionHint}>{controllerConnectionHint(devices)}</p>}
-      {device && <p className={styles.connectionHint}>
+      {device && !physical.some(entry=>entry.path===device.path) && <p className={styles.connectionHint}>
         <span translate="no">{device.name}</span> · {device.gyro ? '体感可用' : '无体感'}
       </p>}
       {inaccessible.map(entry => <p className={styles.connectionError} role="alert" key={entry.id}>
@@ -85,6 +86,8 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
       {(latest?.state === 'faulted' || latest?.state === 'waiting') && latest.message &&
         <p className={latest.state === 'faulted' ? styles.connectionError : styles.connectionHint} role={latest.state === 'faulted' ? 'alert' : 'status'}>{latest.message}</p>}
     </section>
+    {snapshot?.engine_ready && status?.device && <PerformancePanel key={[devicePath,restartCount,status.revision,status.reconnects].join(':')}
+      status={status} logs={snapshot.logs} policyError={snapshot.policy_error} settings={onSettings}/>}
     {device && <DeviceMonitor key={device.path + ':' + restartCount} device={device} status={status} />}
     <div className={styles.deviceHeader}>
       <span className="studio-muted">手柄体检 · 摇杆精度 · 陀螺仪采样 · 震动反馈</span>
@@ -175,7 +178,7 @@ export default function DevicePage({ snapshot, devicePath, device, active, busy,
       </details>}
       <h3 className={styles.diagnosticHeading}>全部设备接口与诊断信息</h3>
       <div className={styles.deviceHeader}>
-        <CopyAI label="复制 AI 诊断提示词" prompt={diagnosis('Devices',{devices,devicePath,stats,state:status?.state,message:status?.message})} logs={snapshot?.logs.join('\n')}/>
+        <CopyAI label="复制 AI 诊断提示词" prompt={()=>diagnosis('Devices',{devices,devicePath,stats,state:status?.state,message:status?.message})} logs={snapshot?.logs.join('\n')}/>
       </div>
       {!devices.length && <p className="studio-muted">等待设备连接。</p>}
       {devices.map(entry => <div className="studio-data-row" key={entry.id}>

@@ -1,5 +1,16 @@
 # Studio interaction over FlexInput
 
+## Device health and DualSense Control Center
+
+Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` remains unchanged.
+
+- `crates/devices/src/sdl_raw.rs::select_events` owns the selected gamepad. Studio reads SDL_GetGamepadPowerInfo and SDL_GetGamepadConnectionState on that same capture worker every five seconds via the existing delayed SDL imports. `crates/devices/src/gyro.rs::decode_battery` belongs to the raw HID backend. No second HID reader is started. Bluetooth identification uses the existing devnode interface ancestry. Unidentified wireless links are not assigned a radio protocol.
+- The existing per-event path feeds runtime/signals.rs. Online variance uses advancing sensor timestamps only. One-second counter differences measure polls, input changes and output reports separately. The graph does not change event timing or integration.
+- `crates/devices/src/sdl_raw.rs::event_feedback` handles game lighting and motors. The SDL adapter lacks ownership controls for player and microphone indicators. Studio uses the existing 47-byte effect writer on the selected SDL worker, following `crates/devices/src/gyro.rs::player_led_mask` and the DualSense valid flags. Only changed LED fields are enabled. The existing relay remains responsible for adaptive triggers and haptics.
+- `crates/devices/src/sdl_raw.rs::event_devices` may enumerate HIDMaestro companions without the SDL virtual flag. Studio excludes names containing HIDMaestro case-insensitively before selection, retaining the existing origin checks and `crates/core/src/own_virtual.rs::is_own_usb_serial` guard.
+- Studio computes rainbow, trigger depth and battery indicator values from the existing runtime clock, selected pad axes and power sample. It reuses the same feedback path and player LED masks above without extra polling. The bundled, removable editor uses existing profile effects and trigger preview commands.
+- The plugin reuses the physical container matching in dualsense_relay.rs and FlexInput `crates/devices/src/devnode.rs` for Windows endpoint volume and mute. No default audio device fallback or global mixer control.
+
 ## Controller mapping shortcuts
 
 At FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/modules/remapper.rs::chord_raw_held` evaluates card pins inside an active graph. Starting from idle has no graph. Studio checks the completing button edge on its existing ordered SDL input stream, then routes start and stop through the same Studio lifecycle as tray commands. Snapshots only seed held state. No vendor changes.
@@ -842,3 +853,7 @@ Reviewed FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/sr
 ## Per-binding and layer-command feedback
 
 FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/activation.rs::PressGate::activation_serial` supplies recognized press edges before turbo modulation. Studio consumes that serial after chord arbitration and applies per-command preferences to actual layer membership changes. Continuous wires use a threshold crossing on the existing mapped travel. The physical rumble path reuses `crates/devices/src/sdl_raw.rs::event_feedback` and Studio’s existing audio and DualSense relay owners. The adapter times a 65 ms pulse, mixes with current game levels, and requests the existing desktop overlay for selected layer commands. Old profiles default to silent. No vendored code changed.
+
+## Optional mapping lifecycle
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/devices/src/sdl_raw.rs::event_devices` and `event_connected` already supply enumeration and connection state. Studio consumes the existing snapshots to request the regular mapping start at launch or on a selected physical device arrival. It rechecks the session and device before starting. On loss, the optional stop policy uses the same runtime stop and release path in place of the normal reconnect wait. No extra SDL reader, input processing, vendor changes or timing changes.

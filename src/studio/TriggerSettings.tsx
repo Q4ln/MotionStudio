@@ -1,7 +1,6 @@
 import {useContext,useEffect,useRef,useState} from 'react';
-import {AdaptiveTriggers} from './AdaptiveTriggers';
-import {TriggerPreview,type PreviewProps} from './TriggerPreview';
-import {useLiveDeviceStatus} from './LiveInputPreview';
+import {TravelPanel} from './TravelPanel';
+import type {PreviewProps} from './TriggerPreview';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {outputLabel,type Action,type Profile,type TriggerStageMode} from '../types';
 import {t} from '../i18n';
@@ -10,7 +9,7 @@ import native from '../native-input-defaults.json';
 import {Range,Toggle} from './Controls';
 import {SettingContext,SettingField,SettingSection,settingStyles} from './SettingLayout';
 import type {MotionUpdate} from './AdvancedMotion';
-import {estimate,infer,keys,names,pct,preset,readSide,sides,softPoint,stageDefaults,writeSide,zones,
+import {defaultEffect,infer,keys,names,pct,preset,readSide,softPoint,stageDefaults,writeSide,
   type Change,type Preset,type Side,type Travel} from './trigger-model';
 import styles from './TriggerSettings.module.css';
 
@@ -19,49 +18,8 @@ const descriptions:Record<Preset,string>={
   dual:'轻拉与全拉分开绑定',progressive:'越压阻力越大',custom:'自由微调各项参数',
 };
 
-function Meter({label,value,marks=[]}:{label:string;value?:number;marks?:number[]}){
-  return <div className={styles.meter}>
-    <span>{t(label)}</span>
-    <div className={styles.track} aria-hidden="true">
-      <i style={{width:(value??0)+'%'}}/>
-      {marks.map((at,i)=><b key={i} style={{left:Math.min(at,99.7)+'%'}}/>)}
-    </div>
-    <strong translate="no">{value==null?'—':value+'%'}</strong>
-  </div>;
-}
-
-type Props=PreviewProps & {profile:Profile;layerMode:boolean;update:MotionUpdate;onEditBase:()=>void;
+type Props=PreviewProps & {onCenter?:(side:Side)=>void;profile:Profile;layerMode:boolean;update:MotionUpdate;onEditBase:()=>void;
   onEdit:(index:number|null,preset?:Partial<Action>)=>void;dirty:boolean};
-
-function TravelPanel({profile,preview,side,select,labels,dirty,sony}:{
-  profile:Profile;preview:PreviewProps;side:Side;select:(side:Side)=>void;labels:Record<Side,string>;dirty:boolean;sony:boolean;
-}){
-  const live=useLiveDeviceStatus(preview.device,preview.status);
-  const pad=live?.emitting&&live.output_gamepad?.connected?live.output_preview?.pad:null;
-  return <div className={styles.readouts}>
-    {sides.map(s=>{
-      const v=readSide(profile,s),raw=live?.axes[s==='left'?4:5];
-      const actual=pad?pct(pad[keys(s).effect]/255):undefined;
-      const predicted=raw==null?undefined:pct(estimate(raw,v));
-      const marks=[pct(v.min),pct(v.max)];
-      if(v.digital)marks.push(pct(v.min+v.point*(v.max-v.min)));
-      if(sony&&v.effect.mode!=='game'&&v.effect.mode!=='off'){
-        const z=zones(v);
-        marks.push(z.from*10);
-        if(z.span)marks.push(z.to*10);
-      }
-      const stage=raw==null?'':raw>=v.max&&v.rule!=='no_full'?'全拉':v.soft>=0&&raw>softPoint(v)?'轻拉':'';
-      return <button type="button" key={s} aria-pressed={side===s} className={styles.readout}
-        aria-label={labels[s]} onClick={()=>select(s)}>
-        <div className={styles.caption}><strong>{labels[s]}</strong>
-          <span>{t(stage)}</span></div>
-        <Meter label="实际行程" value={raw==null?undefined:pct(Math.min(1,Math.max(0,raw)))} marks={marks}/>
-        {(actual==null||dirty||live?.profile_id!==preview.profileId)&&<Meter label="预计输出" value={predicted}/>}
-        {actual!=null&&<Meter label="虚拟手柄输出" value={actual}/>}
-      </button>;
-    })}
-  </div>;
-}
 
 function StageBindings({profile,side,onEdit}:{profile:Profile;side:Side;onEdit:Props['onEdit']}){
   return <div className={styles.bindings}>
@@ -91,7 +49,7 @@ const triggerModes: Record<TriggerStageMode, string> = {
   must_skip_r: '轻拉立即响应，仅快拉可切换',
 };
 
-export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirty,...preview}:Props){
+export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirty,onCenter,...preview}:Props){
   const {device,status}=preview;
   const ps=useControllerLayout(device)==='ps';
   const sony=!!device?.gamepad&&device.origin!=='virtual'&&device.vendor===0x054c&&[0x0ce6,0x0df2].includes(device.product);
@@ -111,8 +69,8 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
   const other=side==='left'?'right':'left';
   const value=readSide(profile,side),k=keys(side);
   const input=inputConfig(profile),stages=profile.trigger_stages??stageDefaults;
-  const inferred=infer(value);
-  const selected=manual===side||(!sony&&inferred==='progressive')?'custom':inferred;
+  const inferred=infer({...value,effect:defaultEffect});
+  const selected=manual===side?'custom':inferred;
   const change:Change=patch=>{
     setCopied('');
     update(p=>{
@@ -134,13 +92,13 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
     }
     if(key==='custom')return;
     const patch:Partial<Travel>=preset(key);
-    if(!sony&&device)delete patch.effect;
+    delete patch.effect;
     if(layerMode){delete patch.rule;delete patch.soft;}
     change(patch);
   }
   function copy(){
     const patch:Partial<Travel>={...value};
-    if(!sony&&device)delete patch.effect;
+    delete patch.effect;
     if(layerMode){delete patch.rule;delete patch.soft;}
     update(p=>writeSide(p,other,patch));
     setCopied(t('已复制到 {0}').replace('{0}',labels[other]));
@@ -148,7 +106,7 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
   function setShared(key:'trig_debounce_ms'|'trig_hysteresis',v:number){
     update(p=>{p.input={...inputConfig(p),[key]:v};});
   }
-  const presets=(Object.keys(names) as Preset[]).filter(id=>sony||id!=='progressive');
+  const presets=(Object.keys(names) as Preset[]).filter(id=>id!=='progressive');
   const dual=selected==='dual';
   const live=status?.device?.path===device?.path&&['running','observing'].includes(status?.state??'');
   const inputPath='input.';
@@ -159,11 +117,11 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
         <h2>扳机行程与输出</h2>
         {!live&&<button type="button" className="secondary-btn" disabled={!preview.canObserve} onClick={preview.onObserve}>开始实时预览</button>}
       </div>
-      <TravelPanel {...{profile,preview,side,select,labels,dirty,sony}}/>
+      <TravelPanel {...{profile,preview,side,select,labels,dirty,sony:false}}/>
       <p className={styles.note}>{profile.virtual_gamepad==='none'
         ?'当前为键鼠输出。预计输出只显示扳机行程换算，不会向游戏发送虚拟扳机输入。'
         :'预计输出按草稿行程计算，不含动作改键和防抖。映射运行时可查看实际虚拟手柄输出。'}</p>
-      {sony&&<TriggerPreview key={preview.profileId+device?.path} {...preview} profile={profile}/>}
+      {onCenter&&<button type="button" className="secondary-btn" onClick={()=>onCenter(side)}>自适应扳机 · DualSense 控制中心</button>}
     </section>
     <section className={styles.panel} data-setting-section="trigger-input">
       <div className={styles.head}>
@@ -193,10 +151,6 @@ export function TriggerSettings({profile,layerMode,update,onEditBase,onEdit,dirt
         <Range label="起始死区" settingPath={inputPath+k.min} value={pct(value.min)} min={0}
           max={Math.floor((value.max-0.01)*100+0.0001)} step={1} unit="%" onChange={n=>change({min:Math.round(n)/100})}/>
       </div>
-      {sony&&selected==='short'&&value.effect.mode==='resistance'&&
-        <Toggle label="阻力位置跟随有效行程" settingPath={'feedback.'+k.effect+'.sync'} value={value.effect.sync==='full'}
-          onChange={on=>change({effect:{...value.effect,start:zones(value).from,sync:on?'full':'manual'}})}/>}
-      {sony&&<AdaptiveTriggers side={side} value={value} change={change}/>}
     </section>
 
     <SettingSection id="trigger-stages" key={side+String(dual)} title="双阶段动作设置" defaultOpen={dual||selected==='custom'} summary={t(triggerModes[value.rule])}>

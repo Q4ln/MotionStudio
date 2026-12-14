@@ -1,5 +1,5 @@
 .modes {
-  flex: 1 0 100%;
+  grid-column:1/-1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -19,7 +19,8 @@
 .controls { display: grid; min-width: 0; gap: 12px; }
 .preview, .unavailable {
   min-width: 0;
-  padding: 16px;
+  padding:var(--motion-pad);
+  box-shadow:var(--panel-shadow);
   background: var(--bg-2);
   border: 1px solid var(--panel-border);
   border-radius: var(--section-radius);
@@ -83,7 +84,7 @@
 .legend span::before { background: var(--accent); }
 .legend .dead::before { background: var(--warn-accent); }
 .preview footer { border-top: 1px solid var(--panel-border); padding-top: 6px; }
-@container profile (width < 720px) {
+@container profile (width < 820px) {
   .workspace { grid-template-columns: minmax(0,1fr); }
   .preview { position: static; grid-row: 1; }
 }

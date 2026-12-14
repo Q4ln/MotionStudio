@@ -225,6 +225,16 @@ pub async fn system_integration(
 mod tests {
     use super::*;
     #[test]
+    fn close_to_tray_defaults_on_and_preserves_opt_out() {
+        use motion_core::storage::Settings;
+        let mut settings: Settings = serde_json::from_str(r#"{"version":1}"#).unwrap();
+        assert!(settings.close_to_tray);
+        settings.close_to_tray = false;
+        let saved = serde_json::to_vec(&settings).unwrap();
+        assert!(!serde_json::from_slice::<Settings>(&saved).unwrap().close_to_tray);
+    }
+
+    #[test]
     fn unrelated_or_modified_shortcuts_are_never_owned() {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("mock.lnk");

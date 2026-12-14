@@ -20,7 +20,7 @@
 .viewModes button[aria-pressed='true'] { background: var(--bg-2); color: var(--accent); border-color: var(--panel-border); }
 .readoutModes { justify-self: start; }
 .statusLayout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr); gap: var(--section-gap); }
-.previewPanel, .panel { min-width: 0; border: 1px solid var(--panel-border); border-radius: var(--section-radius); background: var(--bg-2); }
+.previewPanel, .panel { min-width:0; }
 .previewPanel { overflow: hidden; }
 .previewControls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .previewStage {
@@ -43,7 +43,7 @@
 .triggerReadouts { display: flex; gap: 14px; color: var(--text-mid); font-size: 12px; white-space: nowrap; }
 .triggerReadouts strong { color: var(--text-strong); font-variant-numeric: tabular-nums; font-weight: 550; }
 .previewHint { margin: 0; padding: 8px 12px; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
-.panel { display: grid; align-content: start; gap: 14px; padding: 14px; }
+.panel { display: grid; align-content: start; gap: 14px; padding-inline-start: var(--panel-padding); border-inline-start: 1px solid var(--panel-border); }
 .readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr)); gap: 12px; margin: 0; }
 .readouts dt, .metrics dt { color: var(--text-muted); font-size: 11px; }
 .readouts dd { color: var(--text-strong); margin: 5px 0 0; font-size: 16px; font-weight: 550; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -64,6 +64,7 @@
 .metrics dd { font-variant-numeric: tabular-nums; font-weight: 500; margin: 5px 0 0; overflow-wrap: anywhere; }
 @container (max-width: 590px) {
   .statusLayout { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 14px 0 0; border-inline-start: 0; border-top: 1px solid var(--panel-border); }
 }
 @media (max-width: 540px) {
   .foldHeading span { display: block; margin: 5px 0 0 16px; }

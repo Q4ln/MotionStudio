@@ -39,6 +39,7 @@ pub struct Snapshot {
     pub previous_engine: Option<Arc<serde_json::Value>>,
     #[serde(skip)]
     pub status_seen: Option<Instant>,
+    pub devices_ready: bool,
     pub devices: Vec<Device>,
     pub restart_count: u32,
     pub engine_ready: bool,
@@ -244,7 +245,7 @@ impl Client {
                 }
             }
             Event::Status { mut status } => {
-                let (new_fault, started, stopped, paused) = {
+                let (new_fault, started, stopped, paused, waiting_changed) = {
                     let mut snapshot = self.snapshot.lock().unwrap();
                     #[cfg(debug_assertions)]
                     if snapshot.status_seen.is_none() {
@@ -259,11 +260,15 @@ impl Client {
                     if status.stats.recovery.is_none() {
                         status.stats.recovery = snapshot.status.stats.recovery.clone();
                     }
+                    let waiting_changed = (snapshot.status.state == "waiting") != (status.state == "waiting");
                     let paused = snapshot.status.emitting && !status.emitting;
                     snapshot.status = *status.clone();
                     snapshot.status_seen = Some(Instant::now());
-                    (new_fault, snapshot.take_start_notice(), snapshot.take_stop_notice(), paused)
+                    (new_fault, snapshot.take_start_notice(), snapshot.take_stop_notice(), paused, waiting_changed)
                 };
+                if waiting_changed {
+                    let _ = self.app.emit_to("main", "studio-device-change", ());
+                }
                 if let Some(revision) = started {
                     self.show_start_notice(revision);
                 } else if stopped && !self.stopping.load(Ordering::Relaxed) {
@@ -316,7 +321,37 @@ impl Client {
                 }
             }
             Event::Devices { devices } => {
-                self.snapshot.lock().unwrap().devices = devices.clone();
+                let change = {
+                    let mut snapshot = self.snapshot.lock().unwrap();
+                    let physical = |d: &&Device| d.origin == motion_core::sdl::InputOrigin::Physical
+                        && d.gamepad && !d.path.is_empty() && d.open_error.is_none();
+                    let change = if !snapshot.devices_ready { None } else {
+                        let before = &snapshot.devices;
+                        devices.iter().filter(physical)
+                            .find(|d| !before.iter().filter(physical).any(|old| old.path == d.path))
+                            .map(|d| (true, d.name.clone()))
+                            .or_else(|| before.iter().filter(physical)
+                                .find(|d| !devices.iter().filter(physical).any(|new| new.path == d.path))
+                                .map(|d| (false, d.name.clone())))
+                    };
+                    snapshot.devices_ready = true;
+                    snapshot.devices = devices.clone();
+                    change
+                };
+                if let Some((connected, name)) = change {
+                    let _ = self.app.emit_to("main", "studio-device-change", ());
+                    if let Some(state) = self.app.try_state::<crate::AppState>() {
+                        if let Ok(settings) = state.settings.try_lock() {
+                            if settings.notifications.connection {
+                                let title = match (connected, settings.language == motion_core::storage::Language::En) {
+                                    (true, true) => "Controller connected", (false, true) => "Controller disconnected",
+                                    (true, false) => "手柄已连接", (false, false) => "手柄已断开",
+                                };
+                                let _ = state.overlay.show(&settings, &format!("{title} · {name}"));
+                            }
+                        }
+                    }
+                }
                 let _ = self.app.emit("engine-devices", devices);
             }
             Event::Calibration {
@@ -465,6 +500,7 @@ impl Client {
                     "hid_ack": state.status.stats.output.hid_ack,
                 })));
             }
+            state.devices_ready = false;
             state.restart_count += 1;
             state.status = Status::default();
             state.pending_start_notice = false;
@@ -517,7 +553,7 @@ impl Client {
                         this.kill();
                         let mut snapshot = this.snapshot.lock().unwrap();
                         snapshot.status.state = "faulted".into();
-                        snapshot.status.message = "首次手柄检测超时。请在组件管理中检查驱动状态，再到更新诊断重启引擎。".into();
+                        snapshot.status.message = "首次手柄检测超时。请在组件管理中检查驱动状态，再到系统设置重启引擎。".into();
                         continue;
                     }
                     this.log("引擎意外退出或无响应；清理输出后恢复待机，不自动恢复映射。".into());

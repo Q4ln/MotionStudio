@@ -54,6 +54,8 @@ pub(super) struct Signals {
     start: Instant,
     until: Option<Instant>,
     counts: GyroQuality,
+    mean_us: f64,
+    m2: f64,
     older: Option<Sample>,
     last: Option<Sample>,
     gyro: VecDeque<[i32; 6]>,
@@ -66,6 +68,8 @@ impl Default for Signals {
             start: Instant::now(),
             until: None,
             counts: GyroQuality::default(),
+            mean_us: 0.,
+            m2: 0.,
             older: None,
             last: None,
             gyro: VecDeque::with_capacity(SAMPLES),
@@ -126,7 +130,14 @@ impl Signals {
         let host = prev.and_then(|p| interval(p.time.host_ns, time.host_ns));
         let sensor = prev.and_then(|p| interval(p.time.sensor_ns, time.sensor_ns));
         counts.shared_host += u64::from(host == Some(0));
-        counts.sensor_advanced += u64::from(sensor.is_some_and(|v| v > 0));
+        // Welford variance over positive sensor-clock intervals. Never substitute host time.
+        if let Some(dt) = sensor.filter(|v| *v > 0) {
+            counts.sensor_advanced += 1;
+            let us = dt as f64 / 1000.;
+            let delta = us - self.mean_us;
+            self.mean_us += delta / counts.sensor_advanced as f64;
+            self.m2 += delta * (us - self.mean_us);
+        }
         let moving = value.iter().map(|v| v * v).sum::<f32>() >= MOTION * MOTION;
         counts.moving += u64::from(moving);
         let mut class = 0;
@@ -165,6 +176,12 @@ impl Signals {
 
     pub fn finish_window(&mut self, elapsed: Duration) -> GyroQuality {
         let mut result = std::mem::take(&mut self.counts);
+        if result.sensor_advanced > 1 {
+            result.interval_us = Some(self.mean_us);
+            result.jitter_us = Some((self.m2 / result.sensor_advanced as f64).sqrt());
+        }
+        self.mean_us = 0.;
+        self.m2 = 0.;
         result.window += 1;
         result.elapsed_us = elapsed.as_micros() as u64;
         self.counts.window = result.window;
@@ -175,5 +192,22 @@ impl Signals {
             self.last = None;
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sensor_intervals_use_sample_time_and_reset_per_window() {
+        let mut signals = Signals::default();
+        for sensor_ns in [1_000_000, 2_000_000, 5_000_000, 5_000_000] {
+            signals.gyro(SampleTime { host_ns: 10, sensor_ns }, [0.; 3]);
+        }
+        let result = signals.finish_window(Duration::from_secs(1));
+        assert_eq!(result.interval_us, Some(2000.));
+        assert_eq!(result.jitter_us, Some(1000.));
+        assert_eq!(signals.finish_window(Duration::from_secs(1)).jitter_us, None);
     }
 }

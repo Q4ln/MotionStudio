@@ -271,6 +271,16 @@ pub fn controller_overlay_displays(window: WebviewWindow) -> Result<Vec<Display>
     if !window.state::<AppState>().overlay_plugin.active() {
         return Err("Overlay plugin unavailable".into());
     }
+    display_list(window)
+}
+
+#[tauri::command]
+pub fn notification_displays(window: WebviewWindow) -> Result<Vec<Display>, String> {
+    if window.label() != "main" { return Err("Main window required".into()); }
+    display_list(window)
+}
+
+fn display_list(window: WebviewWindow) -> Result<Vec<Display>, String> {
     Ok(window
         .available_monitors()
         .map_err(text)?

@@ -1,13 +1,13 @@
-.layerWrap { display: grid; gap: 8px; min-width: 0; }
-.layerBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-width: 0; padding: 6px 10px; border: 1px solid var(--panel-border); border-radius: var(--section-radius); background: var(--bg-2); }
+.layerWrap { margin-bottom:-6px; display: grid; gap: 8px; min-width: 0; }
+.layerBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-width: 0; padding:0 3px; }
 .layerTabs { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
-.layerPill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--text-mid); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.layerPill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 12px; border:0; border-radius:var(--control-radius); max-width:100%; overflow-wrap:anywhere; background: transparent; color: var(--text-mid); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
 .layerPill:hover:not(:disabled):not([aria-pressed='true']) { background: var(--bg-btn-hover); color: var(--text-strong); }
-.layerPill[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-border)); background: color-mix(in srgb, var(--accent) 14%, var(--bg-1)); color: var(--accent); font-weight: 650; }
+.layerPill[aria-pressed='true'] { background:color-mix(in srgb,var(--accent) 12%,transparent); color: var(--accent); font-weight: 650; }
 .layerPill:disabled, .addLayerBtn:disabled { opacity: .45; cursor: default; }
 .liveDot { width: 7px; height: 7px; border-radius: 50%; background: var(--telemetry-green); flex-shrink: 0; }
 .pillCount { padding: 0 5px; border-radius: 999px; background: var(--bg-1); border: 1px solid var(--panel-border); font-size: 10px; font-weight: 600; color: var(--text-muted); line-height: 16px; }
-.addLayerBtn { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border: 1px dashed var(--border-1); border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.addLayerBtn { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border:0; border-radius:var(--control-radius); background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .addLayerBtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .barActions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 .editingBanner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 9px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--panel-border)); border-inline-start: 3px solid var(--accent); border-radius: var(--section-radius); background: color-mix(in srgb, var(--accent) 8%, var(--bg-2)); font-size: 12px; }
@@ -28,7 +28,7 @@
 .selector { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .selector > span { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .selector select { width: 130px; min-width: 90px; max-width: 160px; min-height: 32px; padding: 6px 22px 6px 9px; background: var(--bg-input); color: var(--text-strong); border: 1px solid var(--border-1); border-radius: var(--control-radius); font-size: 12px; text-overflow: ellipsis; }
-.manage { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex-shrink: 0; min-width: 32px; height: 30px; padding: 4px 10px; border: 1px solid var(--border-1); border-radius: var(--control-radius); background: var(--bg-btn); color: var(--text-mid); font-size: 12px; cursor: pointer; }
+.manage { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex-shrink: 0; min-width: 32px; height: 30px; padding:4px 10px; border:0; border-radius:var(--control-radius); background:transparent; color: var(--text-mid); font-size: 12px; cursor: pointer; }
 .manage:hover:not(:disabled) { border-color: color-mix(in srgb, var(--border-1) 65%, var(--accent)); background: var(--bg-btn-hover); }
 .manage:disabled { opacity: .45; cursor: default; }
 .active { display: inline-flex; align-items: center; gap: 4px; max-width: clamp(140px,18vw,320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--telemetry-green); font-size: 11px; }

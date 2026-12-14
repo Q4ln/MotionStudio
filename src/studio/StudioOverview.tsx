@@ -1,3 +1,4 @@
+import {powerLabel} from './ControllerInfo';
 import { useRef, useState } from 'react';
 import {isSensorOutput,sensorOutputLabel} from '../sensor-passthrough';
 import {nativeSmoothing,usesJsmAim} from '../motion-presets';
@@ -77,6 +78,7 @@ export function StudioOverview({ profile, device, status, deviceCount, guideStep
         {device ? <>
           <div className={styles.deviceHeading}>
             <h3 translate="no">{device.name}</h3>
+            {live?.power && <span>{powerLabel(live.power)}</span>}
             <span className={styles.deviceState} data-live={!!live} data-error={!!device.open_error}>
               <i aria-hidden="true" />
               {device.open_error ? '接口不可用' : device.origin === 'virtual' ? '虚拟设备'
