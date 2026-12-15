@@ -9,6 +9,7 @@ pub mod device_selection;
 pub mod engine;
 pub mod feedback;
 pub mod flex_output;
+pub mod game_detection;
 pub mod gamepad_bindings;
 pub mod game_library;
 pub mod haptics;

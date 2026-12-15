@@ -20,6 +20,7 @@ import {Dialog, Range, Toggle} from './Controls';
 import {actionOutputLabel, gamepadControlLabel, virtualGamepadControls} from './GamepadBindingEditor';
 import {
   cameraBindingsForInput,
+  groupGameActions,
   type CameraCommandKind,
   type CameraSelection,
 } from './mapping-commands';
@@ -43,39 +44,47 @@ function GameActionChoices({profile, picker, query, onClose}: {
   onClose: () => void;
 }) {
   const search = query.trim().toLowerCase();
-  const rows = profile.actions.flatMap((action, index) => {
-    if (!action.output.trim() || action.output.includes('layer:')) return [];
-    // Binding an inherited pending row here would leave the base unbound and prevent saving.
-    if (index < picker.inheritedCount && !action.input.trim()) return [];
+  const entries = profile.actions.map((value, index) => ({value, index})).filter(({value, index}) =>
+    value.output.trim() && !value.output.includes('layer:') &&
+    // An inherited pending row cannot be consumed from the current layer.
+    (index >= picker.inheritedCount || value.input.trim()));
+  const rows = groupGameActions(entries).flatMap(bindings => {
+    const {value: action, index} = bindings[0];
     const output = actionOutputLabel(action.output, profile.virtual_gamepad, profile.layers, action.cycle);
-    const input = action.input.trim() ? picker.inputLabel(action.input) : '';
-    if (search && ![action.name, input, output, action.output].some(s => s.toLowerCase().includes(search))) return [];
-    return [{index, name: action.name, input, output}];
+    const inputs = [...new Set(bindings.map(({value}) => value.input.trim()).filter(Boolean))];
+    const labels = [...new Set(inputs.map(picker.inputLabel))];
+    if (search && ![action.name, output, action.output, ...labels, ...inputs].some(s => s.toLowerCase().includes(search))) return [];
+    const current = bindings.some(binding => binding.index === picker.currentIndex);
+    return [{index, name: action.name, inputs: labels, output, repeat: action.repeat_ms, current}];
   });
   return <>
     <p className={styles.hint}>{picker.currentIndex === undefined
-      ? t('点击即可绑定。已绑定的动作会复制名称和输出，原按键不变，之后可分别编辑。')
+      ? t('选择动作即可绑定到当前按键。已绑定的按键会保留，每个按键可单独设置。')
       : t('点击替换当前动作的名称和输出，保留手柄输入和触发方式。原按键上的其他动作不变。')}</p>
     {!rows.length && <p role="status" className={styles.hint}>
       {search ? t('没有匹配的游戏动作') : t('还没有可用动作。请先在「游戏动作」中添加动作并设置输出。')}
     </p>}
     {[false, true].map(bound => {
-      const group = rows.filter(row => !!row.input === bound);
+      const group = rows.filter(row => (row.inputs.length > 0) === bound);
       if (!group.length) return null;
       return <div key={String(bound)} className={styles.sectionBlock}>
         <strong className={styles.sectionTitle}>
-          {bound ? t('已绑定 · 复制输出') : t('待绑定手柄')} · {group.length}
+          {bound ? t('已绑定动作') : t('待绑定手柄')} · {group.length}
         </strong>
         {bound && !picker.allowCopy && <small>{t('每个配置最多支持 128 个动作')}</small>}
         <div className={`${styles.cardGrid} ${styles.actionGrid}`}>
           {group.map(row => {
-            const current = row.index === picker.currentIndex;
+            const current = row.current;
             return <button type="button" key={row.index} className={styles.choiceCard}
               aria-pressed={current} disabled={bound && !picker.allowCopy}
               onClick={() => { if (!current) picker.onPick(row.index); onClose(); }}>
-              <strong translate="no">{row.name}</strong>
-              <span className={styles.actionOutput} translate="no">{row.output}</span>
-              {bound && <small>{current ? t('当前动作') : row.input}</small>}
+              <strong className={styles.actionName}><span translate="no">{row.name}</span>
+                {current && <small>{t('当前动作')}</small>}
+              </strong>
+              <span className={styles.actionOutput} translate="no">{row.output}{row.repeat != null && ` · ${row.repeat} ms`}</span>
+              {bound && <small className={styles.actionInputs}>
+                {row.inputs.map(label => <span key={label} translate="no">{label}</span>)}
+              </small>}
             </button>;
           })}
         </div>

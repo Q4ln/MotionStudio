@@ -1,5 +1,5 @@
 import {SegmentedControl} from './SegmentedControl';
-import { chordParts, targetFrom, targetValue, type Entry, type GameEdit, type GameSwitching, type Settings, type Shortcut, type ShortcutRule, type Status, type Target } from '../types';
+import { chordParts, targetFrom, targetValue, type Entry, type GameDetection, type GameEdit, type Settings, type Shortcut, type ShortcutRule, type Status, type Target } from '../types';
 import {gameOf} from '../game-library';
 import {StudioIcon} from './StudioIcon';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -12,6 +12,9 @@ import {PadShortcutSettings, validatePadShortcut} from './PadShortcutSettings';
 import {OptionPicker, type PickerGroup} from './OptionPicker';
 import {keyboardChoices, padInputLabel} from './binding-choices';
 import {Dialog, Toggle} from './Controls';
+import {GameDetectionSettings} from './GameDetectionSettings';
+import {useNavigationMotion} from './useStudioMotion';
+import tabs from './SystemTabs.module.css';
 
 const keyChoices = keyboardChoices(shortcutKeys);
 keyChoices.find(group=>group.label==='功能键')?.options.push({value:'F12', label:'F12'});
@@ -28,123 +31,130 @@ type SwitchProps = {
   gameOnly?:boolean;
 };
 
-export function ScopedSwitchSettings({gameId, onEdit, ...props}: SwitchProps & {
-  gameId:string; onEdit:(edit:GameEdit)=>Promise<void>;
+const pages = [
+  {id:'game',label:'游戏识别',icon:'games'},
+  {id:'cursor',label:'光标切换',icon:'eye'},
+  {id:'shortcut',label:'快捷键切换',icon:'keybinds'},
+] as const;
+type SwitchPage = typeof pages[number]['id'];
+
+export function ScopedSwitchSettings({gameId, editingGameId, onEdit, initialTab='game', initialLinkGame, onSaveDetection, ...props}: SwitchProps & {
+  gameId:string; editingGameId:string; onEdit:(edit:GameEdit)=>Promise<void>;
+  initialTab?:SwitchPage; initialLinkGame?:string; onSaveDetection:(detection:GameDetection)=>Promise<void>;
 }) {
+  const [page,setPage] = useState<SwitchPage>(initialLinkGame ? 'game' : initialTab);
+  const [linkGame,setLinkGame] = useState(initialLinkGame);
+  const motion = useNavigationMotion<HTMLDivElement>(page,true);
   const [scope,setScope] = useState(gameId);
+  const previousGame = useRef(editingGameId);
+  const [editorOpen,setEditorOpen] = useState(false);
   const [error,setError] = useState('');
   const {settings, busy, entries} = props;
   const games = settings.games ?? [];
   const game = games.find(item=>item.id === scope);
-  const runningProfileId = props.status && !props.status.ui_navigation && props.status.state !== 'idle' ? props.status.profile_id ?? undefined : undefined;
-  const runningGame = runningProfileId ? gameOf(games, runningProfileId) : undefined;
-  const runningDesktop = !!runningProfileId && !runningGame;
-  const desktopCount = entries.filter(entry => !gameOf(games, entry.id)).length;
-  const desktopHasRules = settings.cursor_enabled || shortcutRules(settings).length > 0;
-  const choose = (id:string) => {setScope(id);setError('');};
-
-  const gamePolicy: GameSwitching | null = game
-    ? (game.use_game_rules && game.switching
-        ? game.switching
-        : {
-            cursor_enabled: false,
-            cursor_debounce_ms: settings.cursor_debounce_ms ?? 250,
-            cursor_shown: targetFrom('none'),
-            cursor_hidden: targetFrom('none'),
-            shortcut_rules: [],
-          })
-    : null;
+  const gamePolicy = game?.use_game_rules ? game.switching : null;
+  const inherited = !!game && !gamePolicy;
   const gameEntries = game ? entries.filter(entry => game.profile_ids.includes(entry.id)) : entries;
+  const runningProfile = props.status?.emitting ? props.status.profile_id : null;
+  const runningGame = gameOf(games, runningProfile ?? undefined);
+  const scopeLocked = busy || editorOpen || !!props.status?.binding_capture;
+  const choose = useCallback((id:string) => {setScope(id);setError('');},[]);
+
+  // A library deep link or a manual selection stays local to the rules panel.
+  // Only a change of the game being edited in the toolbar reanchors the scope.
+  useEffect(()=>{
+    if (scopeLocked || (previousGame.current === editingGameId && (!scope || game))) return;
+    previousGame.current = editingGameId;
+    choose(games.some(item=>item.id===editingGameId) ? editingGameId : '');
+  },[scopeLocked,editingGameId,scope,game,games,choose]);
+
+  const setOverride = (enabled:boolean) => {
+    if (!game || scopeLocked) return;
+    setError('');
+    void onEdit({kind:'enable_rules',id:game.id,enabled}).catch(e=>setError(String(e)));
+  };
 
   return <>
-    <section className={styles.panel}>
-      <div className={styles.heading}>
-        <div>
-          <h4>按游戏配置自动切换</h4>
-          <p>自动切换规则属于各自的游戏：在同一个游戏的多套配置（如战斗 / 菜单 / 载具）之间切换。</p>
-        </div>
-        {runningProfileId && (
-          <span className={styles.runningTag}>
+    <div ref={motion.nav} className={tabs.tabs} role="tablist" aria-label="自动切换" data-pad-zone="game-tabs"
+      onKeyDown={event=>{
+        const index=pages.findIndex(item=>item.id===page);
+        const next=event.key==='ArrowRight' ? (index+1)%pages.length
+          : event.key==='ArrowLeft' ? (index+pages.length-1)%pages.length
+          : event.key==='Home'?0:event.key==='End'?pages.length-1:-1;
+        if(next<0)return;
+        event.preventDefault();
+        event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next].focus();
+        setPage(pages[next].id);
+      }}>
+      {pages.map(item=><button key={item.id} type="button" role="tab" id={'switch-tab-'+item.id}
+        aria-selected={page===item.id} aria-current={page===item.id?'page':undefined}
+        aria-controls="switch-panel" tabIndex={page===item.id?0:-1} onClick={()=>setPage(item.id)}>
+        <StudioIcon name={item.icon} size={17}/>{item.label}
+      </button>)}
+    </div>
+    <div ref={motion.content} role="tabpanel" id="switch-panel" aria-labelledby={'switch-tab-'+page} data-pad-zone="game-panel">
+    {page==='game' ? <GameDetectionSettings entries={entries} settings={settings} busy={busy} onChange={props.onChange}
+      onSave={onSaveDetection} preferredGame={scope} linkGame={linkGame} setLinkGame={setLinkGame}/> : <div className={tabs.surface}>
+      <section className={styles.scope} aria-label="切换规则范围">
+        <div className={styles.scopeBar}>
+          {games.length ? <label className={styles.scopeField}>
+            <StudioIcon name={game?'games':'overview'} size={16}/>
+            <span>规则范围</span>
+            <select aria-label="规则范围" value={game?.id ?? ''} title={game?.name} disabled={scopeLocked}
+              onChange={event=>choose(event.currentTarget.value)}>
+              <option value="">全局规则</option>
+              {games.map(item=><option key={item.id} value={item.id} translate="no">{item.name}</option>)}
+            </select>
+          </label> : <strong>全局规则</strong>}
+          {game && <Toggle label="使用游戏专用规则" value={!!gamePolicy} disabled={scopeLocked || (!gamePolicy && !gameEntries.length)}
+            onChange={setOverride} help="快捷键和光标切换都使用此游戏的专用规则。关闭后可恢复全局规则。"/>}
+          {runningProfile && runningGame?.id !== game?.id && <span className={styles.runningTag}>
             <span className={styles.liveDot} aria-hidden="true"/>
             <span>运行中</span> · <strong translate={runningGame ? 'no' : undefined}>{runningGame?.name ?? '桌面'}</strong>
-          </span>
-        )}
-      </div>
-      <div className={styles.gamePills} role="group" aria-label="选择游戏">
-        <button
-          type="button"
-          className={styles.gamePill}
-          aria-pressed={!game}
-          disabled={busy}
-          onClick={() => choose('')}
-        >
-          {runningDesktop && <span className={styles.liveDot} aria-hidden="true"/>}
-          <StudioIcon name="overview" size={14}/>
-          <span>桌面</span>
-          <small>{desktopCount}</small>
-          {desktopHasRules && <span className={styles.activeRuleDot} title={t('已启用切换规则')} aria-hidden="true"/>}
-        </button>
-        {games.map(item => {
-          const hasRules = item.use_game_rules && (!!item.switching?.cursor_enabled || (item.switching?.shortcut_rules.length ?? 0) > 0);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={styles.gamePill}
-              aria-pressed={game?.id === item.id}
-              disabled={busy}
-              onClick={() => choose(item.id)}
-            >
-              {runningGame?.id === item.id && <span className={styles.liveDot} aria-hidden="true"/>}
-              <StudioIcon name="games" size={14}/>
-              <span translate="no">{item.name}</span>
-              <small>{item.profile_ids.length}</small>
-              {hasRules && <span className={styles.activeRuleDot} title={t('已启用切换规则')} aria-hidden="true"/>}
-            </button>
-          );
-        })}
-      </div>
-      <p className={styles.hint}>
-        {game
-          ? t('当前编辑「{0}」内的切换规则，仅在运行该游戏的配置时生效。').replace('{0}', game.name)
-          : '当前编辑「桌面」切换规则，用于桌面与通用配置之间的切换。'}
-      </p>
-      {game && gameEntries.length < 2 && (
-        <p className={styles.hint}>
-          {t('「{0}」目前只有 {1} 份配置；在该游戏下再新建一份配置（例如菜单或载具布局），就能在这里设置互相切换。')
-            .replace('{0}', game.name)
-            .replace('{1}', String(gameEntries.length))}
-        </p>
-      )}
-      {error && <p className={styles.error} role="alert">{error}</p>}
-    </section>
-
-    {!game ? (
-      <SwitchSettings key="desktop" {...props}/>
-    ) : (
-      <SwitchSettings
-        key={game.id}
-        {...props}
-        gameOnly
-        settings={{...settings, ...gamePolicy!}}
-        entries={gameEntries}
-        onChange={patch =>
-          void onEdit({
-            kind: 'set_rules',
-            id: game.id,
-            switching: {...gamePolicy!, ...patch, shortcut_rules: gamePolicy!.shortcut_rules},
-          }).catch(e => setError(String(e)))
-        }
-        onSaveRules={shortcut_rules =>
-          onEdit({kind: 'set_rules', id: game.id, switching: {...gamePolicy!, shortcut_rules}})
-        }
-      />
-    )}
+          </span>}
+        </div>
+        <div className={styles.scopeNote} aria-live="polite">
+          <span>{!game ? '适用于桌面和未启用专用规则的游戏。' : inherited ? '此游戏使用全局规则。' : '光标和快捷键仅在此游戏的配置之间切换。'}</span>
+          {inherited && <button type="button" className="ghost-btn" disabled={scopeLocked} onClick={()=>choose('')}>编辑全局规则</button>}
+          {game && gameEntries.length<2 && <span>{gameEntries.length ? '此游戏需要至少两份配置才能互相切换。' : '此分组还没有配置。'}</span>}
+        </div>
+        {error && <p className={styles.error} role="alert">{error}</p>}
+      </section>
+      {game && gamePolicy ? <SwitchSettings
+          key={'game:'+game.id}
+          {...props}
+          page={page}
+          onEditorOpen={setEditorOpen}
+          gameOnly
+          settings={{...settings, ...gamePolicy}}
+          entries={gameEntries}
+          onChange={patch => {
+            setError('');
+            void onEdit({
+              kind: 'set_rules',
+              id: game.id,
+              switching: {...gamePolicy, ...patch, shortcut_rules: gamePolicy.shortcut_rules},
+            }).catch(e => setError(String(e)));
+          }}
+          onSaveRules={shortcut_rules =>
+            onEdit({kind: 'set_rules', id: game.id, switching: {...gamePolicy, shortcut_rules}})
+          }
+        /> : <SwitchSettings key={game ? 'inherited:'+game.id : 'global'} {...props} page={page}
+          onEditorOpen={setEditorOpen} busy={busy || inherited}/>}
+    </div>}
+    </div>
   </>;
 }
 
-function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status, onPreparePad, onPadCapture, gameOnly }: SwitchProps) {
+function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status, onPreparePad, onPadCapture, gameOnly, page, onEditorOpen }: SwitchProps & {
+  page:'cursor'|'shortcut'; onEditorOpen:(open:boolean)=>void;
+}) {
   const [editing,setEditing]=useState<{index:number|null}|null>(null);
+  useEffect(()=>{
+    if (!editing) return;
+    onEditorOpen(true);
+    return ()=>onEditorOpen(false);
+  },[editing,onEditorOpen]);
   const [removing,setRemoving]=useState(false);
   const [ruleError,setRuleError]=useState<string|null>(null);
   const [delay,setDelay]=useState(String(settings.cursor_debounce_ms??250));
@@ -198,7 +208,7 @@ function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status
   );
 
   return <div>
-    <section className={styles.panel}>
+    {page==='cursor' ? <section className={styles.panel}>
       <div className={styles.heading}>
         <div><h4>光标显示状态</h4><p>分别选择光标显示和隐藏时要使用的配置。</p></div>
         <label className={styles.toggle}>
@@ -218,8 +228,7 @@ function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status
       {delayError&&<p className={styles.error} role="alert">请输入 0–5000 毫秒之间的整数。</p>}
       <p className={styles.hint}>鼠标光标连续显示/隐藏达到这个时间后才切换，防止切菜单瞬间误触发。设为 0 立即切换；输入后按回车或点空白处保存。</p>
       <p className={styles.hint}>「恢复切换前的配置」会切回触发自动切换前正在用的配置。</p>
-    </section>
-    <section className={styles.panel}>
+    </section> : <section className={styles.panel}>
       <div className={styles.heading}>
         <div><h4>快捷键切换</h4><p>快捷键在映射或观察时生效。</p></div>
         <button type="button" className="primary-btn" disabled={locked || !entries.length || rules.length >= 64}
@@ -243,7 +252,7 @@ function SwitchSettings({ entries, settings, busy, onChange, onSaveRules, status
         </li>)}
       </ul> : <p className={styles.hint}>暂无快捷键规则。</p>}
       {ruleError&&<p className={styles.error} role="alert">{ruleError}</p>}
-    </section>
+    </section>}
     {editing && <ShortcutRuleEditor initial={editing.index===null ? undefined : rules[editing.index]}
       otherRules={rules.filter((_,index) => index !== editing.index)} profiles={profiles} busy={locked} status={status}
       onPreparePad={onPreparePad} onPadCapture={onPadCapture} onClose={() => setEditing(null)}

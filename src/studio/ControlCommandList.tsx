@@ -1,10 +1,9 @@
 import {useMemo, useState} from 'react';
 import {t} from '../i18n';
 import {modifierOutputs} from '../keyboard';
-import {isAnalogGamepadBinding, triggerCompetition, triggerPeers} from '../mapping-triggers';
+import {hasDelay,triggerDefaults,isAnalogGamepadBinding, triggerCompetition, triggerPeers} from '../mapping-triggers';
 import {
   chordParts,
-  inputs,
   outputLabel,
   type Device,
   type Profile,
@@ -12,8 +11,7 @@ import {
 } from '../types';
 import padLayout from '../virtual-gamepad-layout.json';
 import type {Capture} from './ActionMappings';
-import {padChoices} from './binding-choices';
-import {inputConflict, triggerNames} from './BindingFields';
+import {ChordModifiers, triggerNames} from './BindingFields';
 import {CommandGearDrawer, cueOptions} from './CommandGearDrawer';
 import {controllerInputLabel, type ControllerLayout} from './controller-layout';
 import type {OverviewEntry} from './controller-mapping-overview';
@@ -30,8 +28,8 @@ import {
   type CameraSelection,
   type CommandRef,
 } from './mapping-commands';
-import {OptionPicker} from './OptionPicker';
 import {OutputPickerDialog, type OutputPickerTab} from './OutputPickerDialog';
+import {CommandTimingDialog} from './CommandTimingDialog';
 import {StudioIcon} from './StudioIcon';
 import styles from './ControlCommandList.module.css';
 
@@ -112,6 +110,7 @@ export function ControlCommandList({
   onAssignEscape,
   onOverviewSetting,
 }: ControlCommandListProps) {
+  const [timing,setTiming]=useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [chordEditId, setChordEditId] = useState<string | null>(null);
   const [recordingId, setRecordingId] = useState<string | null>(null);
@@ -146,8 +145,11 @@ export function ControlCommandList({
     entry.value.input === entry.value.output &&
     (entry.value.trigger ?? 'down') === 'down' &&
     !entry.value.toggle &&
-    entry.value.turbo_ms == null;
+    !hasDelay(entry.value) && entry.value.turbo_ms == null;
 
+  const timedEntries=bindingEntries.filter(entry=>
+    !(entry.kind==='gamepad' && isAnalogGamepadBinding(entry.value)) &&
+    !(isLegacyLayer && !entry.layerId));
   const hasPassthrough = bindingEntries.some(isPassthrough);
   const canRestorePassthrough =
     virtual &&
@@ -202,10 +204,7 @@ export function ControlCommandList({
     const next = nextValue as NonNullable<TriggerSettings['trigger']>;
     const ref: CommandRef = entry.kind === 'binding' ? {kind: 'action', index: entry.index} : {kind: 'gamepad', index: entry.index};
     onUpdate(draft => {
-      patchCommand(draft, ref, {
-        trigger: next,
-        trigger_ms: next === 'on_press' || next === 'on_release' ? 50 : next === 'down' ? undefined : 250,
-      });
+      patchCommand(draft, ref, triggerDefaults(next));
     });
   }
 
@@ -232,6 +231,8 @@ export function ControlCommandList({
     }
     const trigger = v.trigger ?? 'down';
     if (trigger !== 'down' && v.trigger_ms != null) badges.push(`${v.trigger_ms} ms`);
+    if (v.start_delay_ms) badges.push(t('延迟按下')+' '+v.start_delay_ms+' ms');
+    if (v.end_delay_ms) badges.push(t('延迟松开')+' '+v.end_delay_ms+' ms');
     if (v.toggle) badges.push(t('输出保持'));
     if (v.turbo_ms != null) badges.push(`${t('连发')} ${v.turbo_ms} ms`);
     if (v.allow_simultaneous) badges.push(t('叠加生效'));
@@ -289,6 +290,32 @@ export function ControlCommandList({
 
   return (
     <div className={styles.wrap}>
+      {timedEntries.length>0 && <div className={styles.timingLink}>
+        <button type="button" className="secondary-btn" disabled={locked} onClick={()=>setTiming(true)}>
+          <StudioIcon name="overview" size={16}/>指令编排
+        </button>
+      </div>}
+      {timing && timedEntries.length>0 && <CommandTimingDialog input={inputName(activeInput)}
+        locked={locked} canAdd={canAdd&&!wholeStick} onClose={()=>setTiming(false)}
+        rows={timedEntries.map(entry=>({
+          id:entry.id,input:inputName(entry.value.input),value:entry.value,
+          label:entry.kind==='binding'?actionOutputLabel(entry.value.output,profile.virtual_gamepad,profile.layers,entry.value.cycle)
+            .replaceAll(t('虚拟手柄')+' · ',''):
+            gamepadControlLabel(entry.value.output,profile.virtual_gamepad),
+          holdLayer:entry.value.output.includes('layer:hold:'),
+        }))}
+        onApply={(changes,add)=>{
+          if(Object.keys(changes).length)onUpdate(draft=>{
+            for(const entry of timedEntries){
+              const patch=changes[entry.id];
+              if(!patch)continue;
+              patchCommand(draft,{kind:entry.kind==='binding'?'action':'gamepad',index:entry.index},patch);
+            }
+          });
+          setTiming(false);
+          if(add)openPickerForNew();
+        }}/>}
+
       {recordingKey && !picker && (
         <div className={styles.recordingBar} role="status">
           <span>
@@ -376,7 +403,6 @@ export function ControlCommandList({
             const trigger = value.trigger ?? 'down';
             const inputParts = chordParts(value.input);
             const isChord = inputParts.length > 1;
-            const otherChordParts = inputParts.filter(part => part !== activeInput);
             const outputToken = isAction ? value.output : 'pad:' + value.output;
             const outputParts = chordParts(outputToken);
             const isCycle = !!actionValue?.cycle;
@@ -390,9 +416,6 @@ export function ControlCommandList({
             const isRec = recordingKey && recordingId === entry.id;
             const badges = renderBadges(entry);
             const hasLayerHold = outputParts.some(p => p.startsWith('layer:hold:'));
-            const blockedChordInputs = inputs.filter(
-              candidate => inputParts.includes(candidate) || inputParts.some(part => inputConflict(part, candidate)),
-            );
 
             return (
               <div
@@ -510,41 +533,9 @@ export function ControlCommandList({
                 </div>
 
                 {editingChord && !wholeStick && !lockedLegacy && (
-                  <div className={styles.chordBar}>
-                    <span>{t('组合修饰键')}:</span>
-                    {otherChordParts.map(part => (
-                      <button
-                        key={part}
-                        type="button"
-                        className={styles.chordChip}
-                        disabled={locked}
-                        onClick={() => handleChordPartsChange(entry, inputParts.filter(p => p !== part))}
-                      >
-                        <span>+ {controllerInputLabel(part, layout, split)}</span>
-                        <span aria-hidden="true">×</span>
-                      </button>
-                    ))}
-                    {inputParts.length < 4 && (
-                      <div className={styles.chordPickerWrap}>
-                        <OptionPicker
-                          label="添加修饰键"
-                          placeholder={otherChordParts.length ? '+ 添加修饰键' : '选择要同时按住的键…'}
-                          value={null}
-                          groups={padChoices(inputs, blockedChordInputs, split, layout, profile.actions)}
-                          onChange={nextKey => handleChordPartsChange(entry, [...inputParts, nextKey])}
-                        />
-                      </div>
-                    )}
-                    {!otherChordParts.length && (
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        onClick={() => setChordEditId(null)}
-                      >
-                        取消
-                      </button>
-                    )}
-                  </div>
+                  <ChordModifiers parts={inputParts} fixedInput={activeInput} disabled={locked}
+                    split={split} layout={layout} actions={profile.actions}
+                    onChange={next => handleChordPartsChange(entry, next)} onCancel={() => setChordEditId(null)}/>
                 )}
 
                 {outputParts.length > 1 && (

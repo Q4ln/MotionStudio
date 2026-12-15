@@ -18,7 +18,7 @@ import {
 } from '../response-curve';
 import { Range, Toggle } from './Controls';
 import {SettingContext, SettingField, SettingLabel, SettingSection, settingStyles, useSettingUiMode} from './SettingLayout';
-import {PadInputPicker} from './PadInputPicker';
+import {PadInputCaptureContext, PadInputList, PadInputPicker} from './PadInputPicker';
 import {padChoices} from './binding-choices';
 import {BezierCurveEditor} from './BezierCurveEditor';
 import {CurveEditor} from './CurveEditor';
@@ -30,8 +30,8 @@ import styles from './MotionControls.module.css';
 export type MotionUpdate=(change:(profile:Profile)=>void)=>void;
 type Props={profile:Profile;update:MotionUpdate};
 type NumberSpec=[string,string,number,number,number,string?];
-function Numbers({object,specs,onChange,sliders}:{object:object;specs:NumberSpec[];onChange:(key:string,value:number)=>void;sliders?:boolean}) {
-  return <div className={settingStyles.fieldGrid}>{specs.map(([key,label,min,max,step,unit])=>
+function Numbers({object,specs,onChange,sliders,layout=settingStyles.fieldGrid}:{layout?:string;object:object;specs:NumberSpec[];onChange:(key:string,value:number)=>void;sliders?:boolean}) {
+  return <div className={layout}>{specs.map(([key,label,min,max,step,unit])=>
     <Range key={key} label={label} value={Number((object as Record<string,unknown>)[key])}
       min={min} max={max} step={step} unit={unit} slider={sliders??(!unit?.includes('ms')&&!unit?.includes('°/s'))}
       onChange={v=>onChange(key,v)}/>)}</div>;
@@ -56,8 +56,14 @@ export function FilterAxisChoice({profile,update,field,label}:Props&{field:'smoo
 }
 export function ControlInput({label,value,onChange}:{label:string;value:string|null;onChange:(v:string|null)=>void}) {
   const actions = useContext(SettingContext)?.base?.actions;
-  return <SettingField label={label}><div className="studio-field"><SettingLabel label={label}/><PadInputPicker label={label} value={value??''}
-    groups={[{options:[{value:'',label:'不设置'}]}, ...padChoices(undefined, [], false, undefined, actions)]} onChange={v=>onChange(v||null)}/></div></SettingField>;
+  const split = useContext(PadInputCaptureContext)?.split;
+  return <SettingField label={label}>
+    <div className={styles.gyroBinding}>
+      <SettingLabel label={label}/>
+      <PadInputPicker label={label} value={value} clearable groups={padChoices(undefined, [], split, undefined, actions)}
+        onChange={v=>onChange(v||null)}/>
+    </div>
+  </SettingField>;
 }
 const sticks:[string,string][]=[['right','右摇杆'],['left','左摇杆']];
 const localSpaces = [['pitch_yaw','本地：上下抬头 + 左右平转'],['pitch_roll','本地：上下抬头 + 左右歪手柄']] as const;
@@ -556,33 +562,40 @@ const defaultGuard:import('../types').ButtonStability={
   hold_ms:25,recover_ms:35,
 };
 function ButtonStabilitySettings({profile,update}:Props) {
+  const split = useContext(PadInputCaptureContext)?.split;
   const g={...defaultGuard,...profile.gyro.motion.button_stability};
   const set=(change:Partial<typeof g>)=>update(p=>{p.gyro.motion.button_stability={...g,...change};});
   const path='gyro.motion.button_stability.';
-  return <div id="motion-button-stability">
+  return <div id="motion-button-stability" className={styles.filterGroup}>
     <Toggle label="按键防抖（开火/开镜时稳住准星）" value={g.enabled} settingPath={path+'enabled'} onChange={enabled=>set({enabled})}
       help="按键触发时短暂保持之前的瞄准趋势。按键照常发送，持续按住不会反复触发。"/>
-    {g.enabled&&<>
+    {g.enabled&&<div className={styles.guardGrid}>
       <SettingField label="触发按键" path={path+'inputs'}>
         <SettingLabel label="触发按键"/>
-        {g.inputs.map((input,i)=><div key={input} className={settingStyles.row}>
-          <PadInputPicker label="触发按键" value={input} groups={padChoices(undefined,g.inputs.filter(k=>k!==input),false,undefined,profile.actions)}
-            onChange={key=>{if(key&&!g.inputs.includes(key))set({inputs:g.inputs.map((k,j)=>i===j?key:k)});}}/>
-          {g.inputs.length>1&&<button type="button" className="ghost-btn" onClick={()=>set({inputs:g.inputs.filter(k=>k!==input)})}>移除</button>}
-        </div>)}
-        {g.inputs.length<8&&<PadInputPicker label="添加触发按键" placeholder="添加触发按键" value="" groups={padChoices(undefined,g.inputs,false,undefined,profile.actions)}
-          onChange={key=>{if(key&&!g.inputs.includes(key))set({inputs:[...g.inputs,key]});}}/>}
+        <div className={styles.guardList}>
+          <PadInputList label="触发按键" addLabel="添加触发按键" placeholder="添加触发按键"
+            parts={g.inputs} min={1} max={8}
+            choices={except=>padChoices(undefined,g.inputs.filter((_,i)=>i!==except),split,undefined,profile.actions)}
+            onChange={inputs=>set({inputs})}/>
+        </div>
       </SettingField>
-      <Choice label="抑制作用轴" settingPath={path+'axis'} value={g.axis} options={filterAxes} onChange={axis=>set({axis:axis as typeof g.axis})}/>
-      <Choice label="扰动触发时机" settingPath={[path+'press',path+'release']} value={g.press?(g.release?'both':'press'):'release'}
-        options={[['both','按下和松开'],['press','仅按下'],['release','仅松开']]} onChange={v=>set({press:v!=='release',release:v!=='press'})}/>
-      <Range label="按键防抖强度" settingPath={path+'strength'} value={Math.round(g.strength*100)} min={0} max={100} step={1} unit="%" onChange={v=>set({strength:v/100})}/>
-      <p className={styles.hint}>以触发前 30 ms 内的运动中位数为参考。强度越高，越接近按键前的运动。</p>
-      <details><summary>高级设置</summary>
-        <Range label="扰动抑制时间" settingPath={path+'hold_ms'} value={g.hold_ms} min={1} max={500} step={1} unit=" ms" onChange={hold_ms=>set({hold_ms})}/>
-        <Range label="扰动恢复时间" settingPath={path+'recover_ms'} value={g.recover_ms} min={0} max={120} step={1} unit=" ms" onChange={recover_ms=>set({recover_ms})}/>
-      </details>
-    </>}
+      <div className={styles.filterStage}>
+        <div className={styles.filterFields}>
+          <Choice label="抑制作用轴" settingPath={path+'axis'} value={g.axis} options={filterAxes} onChange={axis=>set({axis:axis as typeof g.axis})}/>
+          <Choice label="扰动触发时机" settingPath={[path+'press',path+'release']} value={g.press?(g.release?'both':'press'):'release'}
+            options={[['both','按下和松开'],['press','仅按下'],['release','仅松开']]} onChange={v=>set({press:v!=='release',release:v!=='press'})}/>
+        </div>
+        <Range label="按键防抖强度" settingPath={path+'strength'} value={Math.round(g.strength*100)} min={0} max={100} step={1} unit="%" onChange={v=>set({strength:v/100})}/>
+        <p className={styles.hint}>以触发前 30 ms 内的运动中位数为参考。强度越高，越接近按键前的运动。</p>
+        <details className={styles.guardAdvanced}>
+          <summary>高级设置</summary>
+          <div className={styles.filterFields}>
+            <Range label="扰动抑制时间" settingPath={path+'hold_ms'} value={g.hold_ms} min={1} max={500} step={1} unit=" ms" onChange={hold_ms=>set({hold_ms})}/>
+            <Range label="扰动恢复时间" settingPath={path+'recover_ms'} value={g.recover_ms} min={0} max={120} step={1} unit=" ms" onChange={recover_ms=>set({recover_ms})}/>
+          </div>
+        </details>
+      </div>
+    </div>}
   </div>;
 }
 
@@ -593,7 +606,7 @@ function SmoothingPresets({profile,update}:Props) {
   const paths=native?['smoothing_enabled','smooth_time_ms','smooth_threshold_dps','decay_smoothing','one_euro'].map(k=>'gyro.jsm_response.'+k)
     :['gyro.motion.smoothing','gyro.smoothing_ms'];
   return <SettingField label="防抖预设" path={paths}>
-    <div className={settingStyles.row}>
+    <div className={styles.filterPresets}>
       <SettingLabel label="防抖预设" help="预设只调整平滑方式和强度。按键扰动抑制、加速曲线、死区、吸附和刹车保持不变。"/>
       <SegmentedControl value={selected ?? "manual"} aria-label="防抖预设">
         {smoothingPresets.map(([label,ms])=><button key={ms} type="button" aria-pressed={selected===ms}
@@ -603,7 +616,6 @@ function SmoothingPresets({profile,update}:Props) {
           event.currentTarget.closest('details')?.querySelector<HTMLElement>('[data-smoothing-controls] :is(button[role="switch"],select):not(:disabled)')?.focus();
         }}>自定义</button>
       </SegmentedControl>
-      {selected===undefined&&<span className={styles.hint}>可在下方分别调整各项平滑参数，修改会实时更新预览。</span>}
     </div>
   </SettingField>;
 }
@@ -644,40 +656,46 @@ export function StabilitySettings({profile,update,onOpenDevice,deviceNoise}:Prop
 
     <SettingSection id="motion-smoothing" title="防抖与死区" defaultOpen
       summary={jsm
-        ? <>{preEnabled?<>{nativeDecay?'Decay':'阈值平滑'} · {nativeWindow} ms</>:!oneEuro&&!m.button_stability?.enabled?'未开平滑':null}{oneEuro?' · One Euro':''}{m.button_stability?.enabled?' · 按键防抖':''}{m.cutoff_dps>0?` · 死区 ${m.cutoff_dps}°/s`:''}</>
+        ? [
+            preEnabled ? [nativeDecay?'Decay':t('阈值平滑'), nativeWindow+' ms'].join(' · ') : '',
+            oneEuro?'One Euro':'',
+            m.button_stability?.enabled?t('按键防抖'):'',
+            !preEnabled&&!oneEuro&&!m.button_stability?.enabled?t('未开平滑'):'',
+            m.cutoff_dps>0?t('死区')+' '+m.cutoff_dps+'°/s':'',
+          ].filter(Boolean).join(' · ')
         : <>{oneEuro?`One Euro · ${m.one_euro_cutoff} Hz`:`${m.smoothing==='ema'?'EMA':'Decay'} · ${gyro.smoothing_ms} ms`}{gyro.noise_threshold>0?` · 抑抖 ${gyro.noise_threshold}°/s`:''}</>}>
       <SmoothingPresets key={m.mode} profile={profile} update={update}/>
-      <div className={chartColumns + ' ' + styles.smoothingPair}>
-        <div data-smoothing-controls>
-          {jsm&&<Toggle label="前置平滑" settingPath="gyro.jsm_response.smoothing_enabled" value={preEnabled}
-            onChange={enabled=>setResponse(enabled?{smoothing_enabled:true,
-              smooth_time_ms:nativeWindow>0&&(nativeThreshold>0||response?.smooth_time_ms!==undefined||gyro.smoothing_ms>0)?nativeWindow:16,
-              smooth_threshold_dps:nativeThreshold||60}:{smoothing_enabled:false})}/>}
-          {(jsm?preEnabled:!oneEuro)&&<FilterAxisChoice profile={profile} update={update} field="smooth_axis" label="平滑作用轴"/>}
-          {jsm?<>{preEnabled&&<>
-            <Choice label="前置平滑方式" value={nativeDecay?'decay':'rolling'}
-              options={[['rolling','阈值平滑'],['decay','随速度衰减的平滑']]} onChange={v=>setResponse({decay_smoothing:v==='decay'})}/>
-            <Range label="平滑窗口" value={nativeWindow} help="实际影响瞄准。阈值平滑用它决定回看多久的采样，Decay 用它控制历史动作的衰减速度。时间越长，慢速移动越稳，响应也越慢。" min={1} max={2000} step={1} unit=" ms"
-              onChange={v=>setResponse({smooth_time_ms:v})}/>
-            <Range label="平滑阈值" value={nativeThreshold} min={0.1} max={2000} step={0.1} unit=" °/s"
-              onChange={v=>setResponse({smooth_threshold_dps:v})} help="手腕转得比这个快就直接响应、不再平滑。关闭前置平滑可保留参数。"/>
-            </>}
-            <Toggle label="智能防抖（One Euro）" settingPath="gyro.jsm_response.one_euro" value={oneEuro} onChange={v=>setResponse({one_euro:v})}/>
-          </>:<>
-          <div className={styles.samplingFields}>
-            <Choice label="平滑方式" value={m.smoothing} options={[["ema","EMA 时间平滑"],["decay","随速度衰减的平滑"],["one_euro","智能防抖（One Euro）"]]} onChange={v=>set('smoothing',v)}/>
+      <div className={styles.filterPair}>
+        <div className={styles.filterStack} data-smoothing-controls>
+          <div className={styles.filterStage}>
+            {jsm&&<Toggle label="前置平滑" settingPath="gyro.jsm_response.smoothing_enabled" value={preEnabled}
+              onChange={enabled=>setResponse(enabled?{smoothing_enabled:true,
+                smooth_time_ms:nativeWindow>0&&(nativeThreshold>0||response?.smooth_time_ms!==undefined||gyro.smoothing_ms>0)?nativeWindow:16,
+                smooth_threshold_dps:nativeThreshold||60}:{smoothing_enabled:false})}/>}
+            {jsm?preEnabled&&<div className={styles.filterFields}>
+              <Choice label="前置平滑方式" value={nativeDecay?'decay':'rolling'}
+                options={[['rolling','阈值平滑'],['decay','随速度衰减的平滑']]} onChange={v=>setResponse({decay_smoothing:v==='decay'})}/>
+              <FilterAxisChoice profile={profile} update={update} field="smooth_axis" label="平滑作用轴"/>
+              <Range label="平滑窗口" value={nativeWindow} help="实际影响瞄准。阈值平滑用它决定回看多久的采样，Decay 用它控制历史动作的衰减速度。时间越长，慢速移动越稳，响应也越慢。" min={1} max={2000} step={1} unit=" ms"
+                onChange={v=>setResponse({smooth_time_ms:v})}/>
+              <Range label="平滑阈值" value={nativeThreshold} min={0.1} max={2000} step={0.1} unit=" °/s"
+                onChange={v=>setResponse({smooth_threshold_dps:v})} help="手腕转得比这个快就直接响应、不再平滑。关闭前置平滑可保留参数。"/>
+            </div>:<div className={styles.filterFields}>
+              <Choice label="平滑方式" value={m.smoothing} options={[["ema","EMA 时间平滑"],["decay","随速度衰减的平滑"],["one_euro","智能防抖（One Euro）"]]} onChange={v=>set('smoothing',v)}/>
+              {!oneEuro&&<FilterAxisChoice profile={profile} update={update} field="smooth_axis" label="平滑作用轴"/>}
+              {!oneEuro&&<Range label="平滑时间" value={gyro.smoothing_ms} min={0} max={50} step={1} unit=" ms"
+                onChange={value=>update(draft=>{draft.gyro.smoothing_ms=value;})} help="平滑时间越长准星越稳，但手感越黏。设为 0 关闭。"/>}
+              {m.smoothing==='decay'&&<Numbers layout={styles.filterValues} sliders object={m} specs={[["decay_threshold","退出平滑的转速",0.1,2000,1," °/s"]]} onChange={set}/>}
+            </div>}
           </div>
-          {!oneEuro&&<Range label="平滑时间" value={gyro.smoothing_ms} min={0} max={50} step={1} unit=" ms"
-            onChange={value=>update(draft=>{draft.gyro.smoothing_ms=value;})} help="平滑时间越长准星越稳，但手感越黏。设为 0 关闭。"/>}
-          {m.smoothing==='decay'&&<Numbers sliders object={m} specs={[["decay_threshold","退出平滑的转速",0.1,2000,1," °/s"]]} onChange={set}/>}
-          </>}
-          {oneEuro&&<FilterAxisChoice profile={profile} update={update} field="euro_axis" label="One Euro 作用轴"/>}
-          {oneEuro&&<Numbers sliders object={m} specs={[["one_euro_cutoff","静止稳度（截止频率）",0.01,100,0.1," Hz"],["one_euro_beta","快甩跟手度",0,10,0.01]]} onChange={set}/>}
-          {jsm&&<ButtonStabilitySettings profile={profile} update={update}/>}
-          <p className={styles.hint}>预览图按每 2 ms 采样模拟，用来对比慢转和快转时的平滑效果。</p>
+          {(jsm||oneEuro)&&<div className={styles.filterStage}>
+            {jsm&&<Toggle label="智能防抖（One Euro）" settingPath="gyro.jsm_response.one_euro" value={oneEuro} onChange={v=>setResponse({one_euro:v})}/>}
+            {oneEuro&&<FilterAxisChoice profile={profile} update={update} field="euro_axis" label="One Euro 作用轴"/>}
+            {oneEuro&&<Numbers layout={styles.filterFields} sliders object={m} specs={[["one_euro_cutoff","静止稳度（截止频率）",0.01,100,0.1," Hz"],["one_euro_beta","快甩跟手度",0,10,0.01]]} onChange={set}/>}
+          </div>}
         </div>
-        <div>
-          {splitSmoothing&&<div className={settingStyles.row}>
+        <div className={styles.filterPreview}>
+          {splitSmoothing&&<div className={styles.filterPresets}>
             <span>预览方向</span>
             <SegmentedControl value={previewAxis} aria-label="预览方向">
               <button type="button" aria-pressed={previewAxis==='horizontal'} onClick={()=>setPreviewAxis('horizontal')}>水平移动</button>
@@ -685,39 +703,45 @@ export function StabilitySettings({profile,update,onOpenDevice,deviceNoise}:Prop
             </SegmentedControl>
           </div>}
           <StabilityCurve kind="smoothing" {...graph} gyro={previewGyro}/>
+          <p className={styles.hint}>预览图按每 2 ms 采样模拟，用来对比慢转和快转时的平滑效果。</p>
         </div>
       </div>
 
-      <div className={styles.subGroup} data-setting-section="motion-idle">
-        <h4 className={styles.subGroupTitle}>死区与恢复</h4>
-        <FilterAxisChoice profile={profile} update={update} field="idle_axis" label="死区作用轴"/>
-        {jsm?<div className={chartColumns}><div>
-          <Numbers sliders object={m} specs={[["cutoff_dps","死区",0,100,0.1," °/s"]]} onChange={set}/>
-          <Range label="完全恢复转速" value={gyro.jsm_response?.cutoff_recovery_dps??0} min={0} max={2000} step={0.1} unit=" °/s"
-            onChange={v=>update(p=>{p.gyro.jsm_response={...p.gyro.jsm_response,cutoff_recovery_dps:v};})}
-            help="手腕转速超过死区后，在这个区间内平滑过渡回 100% 灵敏度，避免突然跳动。"/>
-        </div><StabilityCurve kind="idle" {...graph}/></div>:<div className={styles.stabilityGrid}>
-        <div className={chartColumns}>
-          <div>
-            <Range label="静止微抖过滤" settingPath="gyro.noise_threshold" value={gyro.noise_threshold} min={0} max={5} step={0.05} unit=" °/s"
-              onChange={value=>update(draft=>{draft.gyro.noise_threshold=value;})} help="过滤掉极微小的手部晃动，防止静止时准星微微发飘。"/>
-            <Numbers sliders object={m} specs={[["noise_gate","底噪过滤倍率",0,10,0.1,"×"]]} onChange={set}/>
-            {curves && <p className={styles.hint}>{curves.measured_noise
-              ? `预览使用设备实测底噪 ${Number(curves.noise_floor.toFixed(4))} °/s。`
-              : `还没做静止校准，暂用示例底噪 ${curves.noise_floor} °/s 预览；校准后会改用实测值。`}</p>}
-            <button type="button" className="secondary-btn" onClick={onOpenDevice}>打开设备校准</button>
+      <div className={styles.filterGroup} data-setting-section="motion-idle">
+        <div className={styles.filterPair}>
+          <div className={styles.filterStage}>
+            <h4 className={styles.subGroupTitle}>死区与恢复</h4>
+            <FilterAxisChoice profile={profile} update={update} field="idle_axis" label="死区作用轴"/>
+            <div className={styles.filterFields}>
+              {jsm?<>
+                <Numbers layout={styles.filterValues} sliders object={m} specs={[["cutoff_dps","死区",0,100,0.1," °/s"]]} onChange={set}/>
+                <Range label="完全恢复转速" value={gyro.jsm_response?.cutoff_recovery_dps??0} min={0} max={2000} step={0.1} unit=" °/s"
+                  onChange={v=>update(p=>{p.gyro.jsm_response={...p.gyro.jsm_response,cutoff_recovery_dps:v};})}
+                  help="手腕转速超过死区后，在这个区间内平滑过渡回 100% 灵敏度，避免突然跳动。"/>
+              </>:<>
+                <Range label="静止微抖过滤" settingPath="gyro.noise_threshold" value={gyro.noise_threshold} min={0} max={5} step={0.05} unit=" °/s"
+                  onChange={value=>update(draft=>{draft.gyro.noise_threshold=value;})} help="过滤掉极微小的手部晃动，防止静止时准星微微发飘。"/>
+                <Numbers layout={styles.filterValues} sliders object={m} specs={[["noise_gate","底噪过滤倍率",0,10,0.1,"×"]]} onChange={set}/>
+              </>}
+            </div>
+            {!jsm&&<>
+              {curves && <p className={styles.hint}>{curves.measured_noise
+                ? `预览使用设备实测底噪 ${Number(curves.noise_floor.toFixed(4))} °/s。`
+                : `还没做静止校准，暂用示例底噪 ${curves.noise_floor} °/s 预览；校准后会改用实测值。`}</p>}
+              <button type="button" className="secondary-btn" onClick={onOpenDevice}>打开设备校准</button>
+            </>}
           </div>
-            <StabilityCurve kind="idle" {...graph}/>
+          <StabilityCurve kind="idle" {...graph}/>
         </div>
-        <div className={chartColumns}>
-          <div>
-            <Numbers sliders object={m} specs={[["cutoff_dps","死区",0,100,0.1," °/s"],["recovery_ms","离开死区后的恢复时间",0,1000,1," ms"]]} onChange={set}/>
+        {!jsm&&<div className={styles.filterPair}>
+          <div className={styles.filterStage}>
+            <Numbers layout={styles.filterFields} sliders object={m} specs={[["cutoff_dps","死区",0,100,0.1," °/s"],["recovery_ms","离开死区后的恢复时间",0,1000,1," ms"]]} onChange={set}/>
             <p className={styles.hint}>手腕转速超过死区后，输出会在设定时间内平滑恢复到 100%，避免起步突兀。</p>
           </div>
-            <StabilityCurve kind="recovery" {...graph}/>
-        </div>
+          <StabilityCurve kind="recovery" {...graph}/>
         </div>}
       </div>
+      {jsm&&<ButtonStabilitySettings profile={profile} update={update}/>}
     </SettingSection>
 
     <SettingSection id="motion-direction-stability" title="瞄准辅助"

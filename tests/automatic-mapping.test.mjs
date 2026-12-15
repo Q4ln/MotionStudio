@@ -26,6 +26,14 @@ test('manual stop, repeated enumeration, another controller and supervisor resta
     assert.equal(m.consider(s,'pad',both,false),undefined);
   }
 });
+test('a stopped or paused game consumes reconnect edges without auto-starting later',()=>{
+  const m=new MappingArrivals();
+  m.consider(scan([]),'pad',both,false);
+  assert.equal(m.consider({...scan(),game_start_blocked:true},'pad',both,false),undefined);
+  assert.equal(m.consider(scan(),'pad',both,false),undefined);
+  m.consider(scan([]),'pad',both,false);
+  assert.equal(m.consider(scan(),'pad',both,false),pad);
+});
 test('guarded, ambiguous, unverified and virtual inputs cannot start mapping',()=>{
   for(const devices of [[{...pad,origin:'unknown'}],[{...pad,name:'HIDMaestro XInput Companion'}],[{...pad,open_error:'unavailable'}],[pad,{...pad,path:'other'}]]){
     assert.equal(new MappingArrivals().consider(scan(devices),'',both,false),undefined);

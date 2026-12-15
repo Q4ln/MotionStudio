@@ -341,3 +341,144 @@ fn eight_way_uses_radial_threshold_and_keeps_legacy_layout_available() {
     diagonal(&mut legacy);
     assert!(legacy.frame.held.is_empty());
 }
+
+#[test]
+fn delayed_edges_share_one_clock_across_key_and_pad() {
+    let mut p = profile();
+    let mut keyboard = key(Trigger::Down);
+    keyboard.start_delay_ms = 50;
+    keyboard.end_delay_ms = 144;
+    p.actions.push(keyboard);
+    let mut gamepad = pad("east", Trigger::Down, 100);
+    gamepad.start_delay_ms = 80;
+    gamepad.end_delay_ms = 30;
+    p.gamepad_bindings = Some(vec![gamepad]);
+    let p = parse_profile(&toml::to_string(&p).unwrap()).unwrap();
+    let mut e = Engine::new(p).unwrap();
+    press(&mut e, 1, true);
+    for (ms, space, east) in [(50,false,false),(51,true,false),(81,true,true),
+        (201,true,true),(231,true,false),(344,true,false),(345,false,false)] {
+        if ms == 201 { press(&mut e, ms, false); }
+        e.advance_input(time(ms).host_ns);
+        assert_eq!(e.frame.held.contains("key:SPACE"),space,"at {ms}");
+        assert_eq!(buttons(&e)!=0,east,"at {ms}");
+    }
+}
+
+#[test]
+fn delayed_taps_keep_duration_and_cancel_on_reset() {
+    let mut p = profile();
+    let mut a = key(Trigger::Down);
+    a.start_delay_ms = 100;
+    p.actions.push(a);
+    let mut e = Engine::new(p).unwrap();
+    for ms in [1,51] {
+        press(&mut e, ms, true);
+        press(&mut e, ms+20, false);
+    }
+    for (ms,on) in [(100,false),(101,true),(121,false),(151,true),(171,false)] {
+        e.advance_input(time(ms).host_ns);
+        assert_eq!(e.frame.held.contains("key:SPACE"),on,"at {ms}");
+    }
+    press(&mut e, 200, true);
+    e.reset();
+    e.advance_input(time(300).host_ns);
+    assert!(e.frame.held.is_empty());
+}
+
+#[test]
+fn delayed_release_pulse_and_turbo_stop_on_disconnect() {
+    let mut p = profile();
+    let mut a = key(Trigger::OnRelease);
+    a.start_delay_ms = 50;
+    a.end_delay_ms = 30;
+    p.actions.push(a);
+    let mut b = pad("east",Trigger::Down,100);
+    b.start_delay_ms = 20;
+    b.turbo_ms = Some(100);
+    b.end_delay_ms = 500;
+    p.gamepad_bindings = Some(vec![b]);
+    let mut e = Engine::new(p).unwrap();
+    press(&mut e,1,true);
+    press(&mut e,11,false);
+    for (ms,space,east) in [(20,false,false),(21,false,true),(61,true,true),(81,true,false),
+        (111,true,false),(131,true,true),(190,true,false),(192,false,false)] {
+        e.advance_input(time(ms).host_ns);
+        assert_eq!(e.frame.held.contains("key:SPACE"),space,"at {ms}");
+        assert_eq!(buttons(&e)!=0,east,"at {ms}");
+    }
+    e.process(&InputEvent::Disconnected {time:time(201)});
+    e.advance_input(time(226).host_ns);
+    assert_eq!(buttons(&e),0);
+}
+
+#[test]
+fn delay_is_bounded_and_digital_only() {
+    let mut p = profile();
+    let mut a = key(Trigger::Down);
+    a.start_delay_ms = 1001;
+    p.actions.push(a);
+    assert!(p.validate().is_err());
+    p.actions.clear();
+    let mut b = pad("left_trigger",Trigger::Down,100);
+    b.input = "left_trigger".into();
+    b.end_delay_ms = 1;
+    p.gamepad_bindings = Some(vec![b]);
+    assert!(p.validate().is_err());
+}
+
+#[test]
+fn delay_follows_recognition_and_toggle_off_cancels_a_pending_start() {
+    let mut p = profile();
+    let mut a = key(Trigger::Long);
+    a.start_delay_ms = 40;
+    a.end_delay_ms = 20;
+    p.actions.push(a);
+    let mut e = Engine::new(p.clone()).unwrap();
+    press(&mut e, 1, true);
+    e.advance_input(time(101).host_ns);
+    assert_eq!(e.mapping_status()[0].reason, "waiting_start");
+    e.advance_input(time(140).host_ns);
+    assert!(e.frame.held.is_empty());
+    e.advance_input(time(141).host_ns);
+    assert!(e.frame.held.contains("key:SPACE"));
+    press(&mut e, 170, false);
+    assert_eq!(e.mapping_status()[0].reason, "waiting_end");
+    e.advance_input(time(190).host_ns);
+    assert!(e.frame.held.is_empty());
+
+    p.actions[0].trigger = Trigger::Down;
+    p.actions[0].toggle = true;
+    let mut e = Engine::new(p).unwrap();
+    press(&mut e, 1, true);
+    press(&mut e, 2, false);
+    press(&mut e, 11, true);
+    press(&mut e, 12, false);
+    e.advance_input(time(41).host_ns);
+    assert!(e.frame.held.is_empty());
+    press(&mut e, 50, true);
+    press(&mut e, 51, false);
+    e.advance_input(time(90).host_ns);
+    assert!(e.frame.held.contains("key:SPACE"));
+    press(&mut e, 101, true);
+    e.advance_input(time(121).host_ns);
+    assert!(e.frame.held.is_empty());
+}
+
+#[test]
+fn changed_layer_discards_pending_delayed_output() {
+    let mut p = profile();
+    let mut a = key(Trigger::Down);
+    a.start_delay_ms = 50;
+    p.actions.push(a);
+    let mut e = Engine::new(p.clone()).unwrap();
+    press(&mut e, 1, true);
+    p.actions[0].output = "key:E".into();
+    e.apply_layer(p).unwrap();
+    e.advance_input(time(61).host_ns);
+    assert!(e.frame.held.is_empty());
+    press(&mut e, 70, false);
+    press(&mut e, 71, true);
+    e.advance_input(time(121).host_ns);
+    assert!(e.frame.held.contains("key:E"));
+}

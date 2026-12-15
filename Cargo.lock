@@ -2239,7 +2239,7 @@ dependencies = [
 
 [[package]]
 name = "motion-core"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -2264,7 +2264,7 @@ dependencies = [
 
 [[package]]
 name = "motion-engine"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "motion-core",
@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "motion-studio"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2299,6 +2299,7 @@ dependencies = [
  "minisign-verify",
  "motion-core",
  "open",
+ "portable-launcher",
  "reqwest",
  "rustls",
  "semver",
@@ -2864,6 +2865,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
+]
+
+[[package]]
+name = "portable-launcher"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri-winres",
+ "tempfile",
+ "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

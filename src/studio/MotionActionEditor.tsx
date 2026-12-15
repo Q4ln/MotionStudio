@@ -89,9 +89,10 @@ function MotionFields({action, onChange}: {action: MotionBinding; onChange: (pat
 
 function TurnFields({action, onChange,inputLayout}: {inputLayout:ControllerLayout; action: TurnBinding; onChange: (patch: Partial<TurnBinding>)=>void}) {
   const actions = useContext(SettingContext)?.base?.actions;
+  const split = useContext(PadInputCaptureContext)?.split;
   return <>
     <div className="studio-field">转身按键
-      <PadInputPicker label="转身按键" value={action.input} groups={padChoices(undefined,[],false,inputLayout,actions)} onChange={input=>onChange({input})}/>
+      <PadInputPicker label="转身按键" value={action.input} groups={padChoices(undefined,[],split,inputLayout,actions)} onChange={input=>onChange({input})}/>
     </div>
     <label className="studio-field">转身输出
       <select aria-label="转身输出" value={action.output}

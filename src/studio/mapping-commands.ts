@@ -1,6 +1,6 @@
 import {triggerOutput} from '../trigger-output';
 import {t} from '../i18n';
-import {isAnalogGamepadBinding} from '../mapping-triggers';
+import {isAnalogGamepadBinding,triggerDefaults,hasDelay} from '../mapping-triggers';
 import {isSensorOutput} from '../sensor-passthrough';
 import {
   chordParts,
@@ -358,6 +358,8 @@ function takeGamepadBinding(draft: Profile, gamepadIndex: number, overrides: Par
     turbo_ms: current.turbo_ms,
     allow_simultaneous: current.allow_simultaneous,
     chord_wait_ms: current.chord_wait_ms,
+    start_delay_ms: current.start_delay_ms,
+    end_delay_ms: current.end_delay_ms,
     haptic: current.haptic,
     threshold: current.threshold ?? 0.5,
     ...overrides,
@@ -376,7 +378,7 @@ function createDigitalAction(draft: Profile, ref: NewCommand, output: Pick<Actio
         item.output === ref.input &&
         (item.trigger ?? 'down') === 'down' &&
         !item.toggle &&
-        item.turbo_ms == null,
+        !hasDelay(item) && item.turbo_ms == null,
     );
     const preserveTrigger = passIdx >= 0 && isAnalogGamepadBinding(list[passIdx]) &&
       chordParts(output.output).some(part => !!triggerOutput(part));
@@ -390,7 +392,7 @@ function createDigitalAction(draft: Profile, ref: NewCommand, output: Pick<Actio
     input: ref.input,
     output: output.output,
     trigger,
-    trigger_ms: ref.trigger_ms ?? (trigger === 'on_press' || trigger === 'on_release' ? 50 : trigger === 'down' ? undefined : 250),
+    trigger_ms: ref.trigger_ms ?? triggerDefaults(trigger).trigger_ms,
     threshold: ref.input.includes('_stick_') ? 0.35 : 0.5,
     cycle: output.cycle,
     repeat_ms: output.repeat_ms ?? null,
@@ -398,6 +400,31 @@ function createDigitalAction(draft: Profile, ref: NewCommand, output: Pick<Actio
 }
 
 type OutputCommandRef = CommandRef | NewCommand;
+
+type IndexedAction = {value: Action; index: number};
+
+// Group only the presentation. Input timing, IDs and layer references belong to each binding.
+// Pending rows must remain individually assignable, even if they share a name and output.
+export function groupGameActions(entries: IndexedAction[]) {
+  const groups: IndexedAction[][] = [];
+  const bound = new Map<string, IndexedAction[]>();
+  for (const entry of entries) {
+    const action = entry.value;
+    if (!action.input.trim() || !action.output.trim() || action.output.includes('layer:')) {
+      groups.push([entry]);
+      continue;
+    }
+    const key = JSON.stringify([action.name.trim(), action.output, !!action.cycle, action.repeat_ms ?? null]);
+    const existing = bound.get(key);
+    if (existing) existing.push(entry);
+    else {
+      const group = [entry];
+      bound.set(key, group);
+      groups.push(group);
+    }
+  }
+  return groups;
+}
 
 // A game action is a profile row, not an output token. Consume an unassigned
 // row once. A second binding gets its own identity and independent output.
@@ -503,6 +530,8 @@ export function applyOutputToCommand(
         current.trigger = 'down';
         current.toggle = false;
         current.turbo_ms = null;
+        delete current.start_delay_ms;
+        delete current.end_delay_ms;
         current.allow_simultaneous = false;
       }
       return;

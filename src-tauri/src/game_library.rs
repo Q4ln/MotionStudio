@@ -172,6 +172,7 @@ pub(crate) async fn edit_game_library(
                 next.games.retain(|g| g.id != id);
             }
         }
+        next.prune_game_detection();
         state.store.save_settings(&next).map_err(text)?;
         let running = state
             .client

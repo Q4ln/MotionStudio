@@ -214,39 +214,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--bg-2);
-  border: 1px dashed var(--panel-border);
-  font-size: 11px;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
   color: var(--text-mid);
 }
 
-.chordChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--panel-border));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-1));
-  color: var(--text-strong);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.chordChip:hover:not(:disabled) {
-  border-color: var(--danger-text);
-  color: var(--danger-text);
-}
-
-.chordPickerWrap {
-  min-width: 140px;
-  flex: 1 1 140px;
-}
+.chordBar > div { flex: 1 1 280px; min-width: 0; }
 
 .subOutputs {
   display: flex;
@@ -431,3 +405,6 @@
   line-height: 1.55;
   color: var(--text-muted);
 }
+
+.timingLink { display:flex; justify-content:flex-end; }
+.timingLink button { display:inline-flex; align-items:center; gap:6px; }

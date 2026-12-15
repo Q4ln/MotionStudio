@@ -3,6 +3,7 @@ import {verifySdlLinkage} from './verify-sdl-linkage.mjs';
 import {zipSync} from 'fflate';
 import { mkdirSync, readFileSync, readdirSync, cpSync, copyFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -11,7 +12,7 @@ const sha=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const directories=['resources','drivers','licenses'];
 const retiredDriver=/^(?:ViGEmBus.*|USBip-.*)\.exe$/i;
 const documents=['LICENSE','README.md','THIRD_PARTY_NOTICES.md'];
-export const portableEntries=['Motion Studio.exe','portable.flag',...directories,...documents,'docs','examples'];
+export const portableEntries=['Motion Studio.exe','StudioRuntime.exe','portable.flag',...directories,...documents,'docs','examples'];
 
 export function stagePortable(version,output){
   const runtime=resolve(build,'resources');
@@ -29,7 +30,16 @@ export function stagePortable(version,output){
   mkdirSync(output,{recursive:true});
   if(readdirSync(output).length)throw Error('Portable staging must be empty');
   writeFileSync(resolve(output,'portable.flag'),'Motion Studio Portable\n');
-  copyFileSync(resolve(build,'motion-studio.exe'),resolve(output,'Motion Studio.exe'));
+  // The old updater starts the slot launcher. Bind it to the packaged runtime.
+  const runtimeHash=createHash('sha256').update(host).digest('hex');
+  execFileSync('cargo',['build','--locked','--release','-p','portable-launcher'],{
+    cwd:root,stdio:'inherit',windowsHide:true,
+    env:{...process.env,MS_RUNTIME_SHA256:runtimeHash},
+  });
+  const launcher=readFileSync(resolve(build,'portable-launcher.exe'));
+  if(!launcher.includes(runtimeHash))throw Error('Portable launcher does not match runtime');
+  writeFileSync(resolve(output,'Motion Studio.exe'),launcher,{flag:'wx'});
+  writeFileSync(resolve(output,'StudioRuntime.exe'),host,{flag:'wx'});
   for(const dir of directories){
     // Package the current verified resource set, never stale files in target/release/drivers.
     const source=dir==='drivers'?resolve(root,'src-tauri/drivers'):dir==='licenses'?resolve(root,'licenses'):runtime;
@@ -46,7 +56,7 @@ export function stagePortable(version,output){
   for(const file of documents)copyFileSync(resolve(root,file),resolve(output,file));
   cpSync(resolve(root,'examples'),resolve(output,'examples'),{recursive:true});
   mkdirSync(resolve(output,'docs'));
-  for(const name of ['controller-shortcuts','jsm-import','peripheral-feedback-and-touch','software-updates','plugins','custom-motion-filters','configuration-overlay','lab-preview']){
+  for(const name of ['game-detection','cursor-switching','bindings','game-angle-calibration','controller-shortcuts','jsm-import','peripheral-feedback-and-touch','software-updates','plugins','custom-motion-filters','configuration-overlay','lab-preview']){
     copyFileSync(resolve(root,'docs',name+'.md'),resolve(output,'docs',name+'.md'));
   }
 }

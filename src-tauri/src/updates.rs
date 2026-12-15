@@ -49,7 +49,7 @@ enum Mode {
 
 impl Mode {
     fn current() -> Self {
-        match crate::distribution::Layout::detect() {
+        match crate::distribution::detect() {
             Ok(layout) if layout.portable => Self::Portable,
             Ok(layout) if !layout.development => Self::Installed,
             _ => Self::Development,
@@ -315,10 +315,10 @@ pub async fn install_studio_update(
                 let dir = portable::publish(stage).map_err(|error| {
                     failure(&state, "更新包已解压，但无法保存新版本目录。请检查 Versions 目录写入权限。", error)
                 })?;
-                let next = layout.activate(&dir, &candidate.version, &current).map_err(|error| {
+                layout.activate(&dir, &candidate.version, &current, env!("CARGO_PKG_VERSION")).map_err(|error| {
                     failure(&state, "更新包已解压，但切换版本失败。请检查便携版根目录的写入权限和启动记录。", error)
                 })?;
-                *restart.lock().map_err(text)? = Some(next);
+                *restart.lock().map_err(text)? = Some(layout.entry.clone());
                 app.exit(0);
                 Ok(())
             }

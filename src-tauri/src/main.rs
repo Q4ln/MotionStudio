@@ -6,6 +6,8 @@ mod components;
 mod controller_overlay;
 mod game_calibration;
 mod game_library;
+mod game_policy;
+mod game_windows;
 mod game_share;
 mod hid_inventory;
 mod import_files;
@@ -53,6 +55,7 @@ pub struct AppState {
     pub operations: Arc<Mutex<()>>,
     pub shortcut_capture_until: Arc<Mutex<Option<std::time::Instant>>>,
     pub switch_input_revision: Arc<std::sync::atomic::AtomicU64>,
+    pub game_ui: Arc<game_policy::Ui>,
     pub startup_warnings: Vec<String>,
     pub overlay: overlay::Overlay,
     pub dualsense_plugin: Arc<std::sync::atomic::AtomicBool>,
@@ -106,11 +109,18 @@ fn record_profile_use(state: &AppState, id: Option<&str>, device_path: Option<St
     }
     state.store.save_settings(&next).map_err(text)?;
     *current = next.clone();
+    if id.is_some() {
+        state.client.snapshot.lock().map_err(text)?.game_selection = None;
+    }
     Ok(next)
 }
 
 pub fn apply_profile(state: &AppState, id: &str) -> Result<(), String> {
     let entry = state.store.load(id).map_err(text)?;
+    apply_entry(state, entry)
+}
+fn apply_entry(state: &AppState, entry: ProfileEntry) -> Result<(), String> {
+    let id = entry.id.as_str();
     state.client.request(Command::Apply {
         profile_id: id.into(),
         profile: Box::new(entry.profile),
@@ -436,6 +446,11 @@ async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), St
             return Err(text(error));
         }
         *current = settings;
+        let mut snapshot = state.client.snapshot.lock().map_err(text)?;
+        if snapshot.game_selection.as_ref().is_some_and(|(_, profile)| profile == &id) {
+            snapshot.game_selection = None;
+        }
+        drop(snapshot);
         state.history.lock().unwrap().clear();
         Ok(())
     })
@@ -477,6 +492,10 @@ async fn save_settings(
         settings.selected_profile = current.selected_profile.clone();
         settings.device_profiles = current.device_profiles.clone();
         settings.games = current.games.clone();
+        if settings.game_detection.desktop_profile != current.game_detection.desktop_profile
+            && !settings.game_detection.desktop_profile.is_empty() {
+            state.store.load(&settings.game_detection.desktop_profile).map_err(text)?;
+        }
         let running = state.client.snapshot.lock().map_err(text)?.status.profile_id.clone();
         let switching_changed = current.switching_history_changed(&settings, running.as_deref());
         settings.device_path = current.device_path.clone();
@@ -544,7 +563,7 @@ async fn start_mapping(
         if let Some((restart, revision, device)) = automatic {
             let snapshot = state.client.snapshot.lock().map_err(text)?;
             let status = &snapshot.status;
-            if !emit || !snapshot.engine_ready || snapshot.restart_count != restart
+            if !emit || !snapshot.engine_ready || snapshot.game_start_blocked || snapshot.restart_count != restart
                 || status.revision != revision || status.emitting || status.ui_navigation
                 || !matches!(status.state.as_str(), "idle" | "observing")
                 || !snapshot.devices.iter().any(|d| d.path == device_path && d.id == device
@@ -562,45 +581,34 @@ async fn start_mapping(
             }
         }
         let entry = state.store.load(&id).map_err(text)?;
-        let bias = state
-            .settings
-            .lock()
-            .unwrap()
-            .calibrations
-            .get(&device_path)
-            .copied()
-            .unwrap_or([0.0; 3]);
-        let sensor_calibration = state
-            .settings
-            .lock()
-            .unwrap()
-            .motion_calibrations
-            .get(&device_path)
-            .cloned()
-            .unwrap_or_default();
         let runtime_settings = state.settings.lock().unwrap().clone();
-        let hide_target = runtime_settings.hide_targets.get(&device_path.to_lowercase()).cloned();
-        state.client.request(Command::Start {
-            config: Box::new(RunConfig {
-                profile_id: id.clone(),
-                profile: entry.profile,
-                profile_file: state.store.profile_path(&id).map_err(text)?,
-                device_path: device_path.clone(),
-                emit,
-                auto_hide: runtime_settings.auto_hide && hide_target.as_deref()!=Some("off"),
-                hide_target: hide_target.filter(|id| id!="off"),
-                mouse_display_sync: runtime_settings.mouse_display_sync,
-                io_rates: runtime_settings.io_rates,
-                bias,
-                sensor_calibration,
-            }),
-        })?;
+        start_entry(&state, entry, &runtime_settings, &device_path, emit)?;
         if resume {
             return Ok(runtime_settings);
         }
         record_profile_use(&state, remember.unwrap_or(true).then_some(id.as_str()), Some(device_path))
     })
     .await
+}
+
+// Callers hold operations and have already checked the input selection.
+fn start_entry(state: &AppState, entry: ProfileEntry, settings: &Settings, path: &str, emit: bool) -> Result<(), String> {
+    let hide_target = settings.hide_targets.get(&path.to_lowercase()).cloned();
+    state.client.request(Command::Start {
+        config: Box::new(RunConfig {
+            profile_file: state.store.profile_path(&entry.id).map_err(text)?,
+            profile_id: entry.id,
+            profile: entry.profile,
+            device_path: path.into(),
+            emit,
+            auto_hide: settings.auto_hide && hide_target.as_deref() != Some("off"),
+            hide_target: hide_target.filter(|id| id != "off"),
+            mouse_display_sync: settings.mouse_display_sync,
+            io_rates: settings.io_rates,
+            bias: settings.calibrations.get(path).copied().unwrap_or_default(),
+            sensor_calibration: settings.motion_calibrations.get(path).cloned().unwrap_or_default(),
+        }),
+    })
 }
 #[tauri::command]
 async fn activate_profile(state: State<'_, AppState>, id: String, already_applied: Option<bool>) -> Result<(), String> {
@@ -748,6 +756,7 @@ async fn training_view(
 #[tauri::command]
 async fn engine_action(state: State<'_, AppState>, action: String) -> Result<(), String> {
     let state = state.inner().clone();
+    if action == "stop" { state.game_ui.stop(); }
     background(move || {
         let _lock = state.operations.lock().map_err(text)?;
         match action.as_str() {
@@ -1152,7 +1161,7 @@ fn main() {
         return;
     }
     let startup = || -> anyhow::Result<_> {
-        let layout = distribution::Layout::detect()?;
+        let layout = distribution::detect()?;
         let next = layout.redirect(&std::env::current_exe()?)?;
         if next.is_none() {
             backups::finish_restore(&layout)?;
@@ -1232,6 +1241,7 @@ fn main() {
                 operations: Arc::new(Mutex::new(())),
                 shortcut_capture_until: Arc::new(Mutex::new(None)),
                 switch_input_revision: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+                game_ui: Default::default(),
                 startup_warnings: warnings,
             };
             app.manage(state.clone());
@@ -1334,6 +1344,9 @@ fn main() {
             profile_share::read_config_file,
             config_open::take_config_files,
             game_library::edit_game_library,
+            game_windows::list_game_windows,
+            game_windows::choose_game_executable,
+            game_policy::game_switch_context,
             game_library::duplicate_profile,
             preview_jsm,
             import_jsm,

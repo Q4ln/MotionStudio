@@ -322,7 +322,6 @@ function QuickCreateLayerDialog({
             <PadInputPicker
               label="触发按键"
               placeholder="选择或录入手柄按键"
-              recordText="监听按键"
               value={input}
               groups={padChoices(undefined, [], split, layout, profile.actions)}
               disabled={blocked}

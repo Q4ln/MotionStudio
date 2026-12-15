@@ -1,3 +1,4 @@
+import {hasDelay} from '../mapping-triggers';
 import {useMemo, useState} from 'react';
 import {isSensorOutput} from '../sensor-passthrough';
 import {chordParts, outputLabel, type Action, type Device, type GamepadBinding, type Profile, type Status} from '../types';
@@ -152,7 +153,7 @@ export function ActionMappings({
       target.input = control;
       if (virtual) {
         const currentPad = draft.gamepad_bindings ?? gamepadBindings;
-        const padIndex = currentPad.findIndex(item => item.input === control && item.output === control);
+        const padIndex = currentPad.findIndex(item => item.input === control && item.output === control && !hasDelay(item));
         if (padIndex >= 0) {
           (draft.gamepad_bindings ??= structuredClone(gamepadBindings)).splice(padIndex, 1);
         }
@@ -325,7 +326,6 @@ export function ActionMappings({
           profile={profile}
           baseProfile={overviewBase}
           layerId={layerId}
-          layerName={overview.layer?.name}
           device={device}
           blocked={blocked}
           canAdd={canAdd}

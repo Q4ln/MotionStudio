@@ -40,6 +40,7 @@ impl BatteryAlert {
 pub fn start(state: AppState, app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut battery = BatteryAlert::default();
+        let mut games = crate::game_policy::Monitor::default();
         let mut cursor = CursorEdges::default();
         let mut shortcut_edges = Vec::new();
         let mut input_revision = 0;
@@ -122,6 +123,13 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
                         applied_ui = Some(desired);
                     }
                 }
+            }
+            if games.poll(&state, &app, &snapshot, stop_down || (pad_edge && !status.mapping_shortcut_start)) {
+                pending_edge = None;
+                last_cursor_settings = None;
+                pending_shortcuts.clear();
+                pad_cursor.serial = snapshot.status.pad_shortcut_serial;
+                continue;
             }
             let profile_id = snapshot.status.profile_id.as_deref();
             let (scope, settings) = state.settings.lock().unwrap().switching_for(profile_id);
@@ -257,7 +265,11 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
                 last_cursor_settings = Some(cursor_settings);
                 pending_edge = None;
             }
-            let edge = if settings.cursor_enabled {
+            let edge = if games.suspend_cursor() {
+                cursor = CursorEdges::default();
+                pending_edge = None;
+                None
+            } else if settings.cursor_enabled {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
                     GetCursorInfo, CURSORINFO, CURSOR_SHOWING,
                 };
@@ -379,6 +391,7 @@ pub fn start(state: AppState, app: tauri::AppHandle) {
                         }
                         *state.history.lock().unwrap() = history;
                         state.client.snapshot.lock().unwrap().policy_error = None;
+                        games.record_rule_selection(&state, &app, &target);
                         crate::notify_profile(&state, &target);
                     }
                     Err(error) => {

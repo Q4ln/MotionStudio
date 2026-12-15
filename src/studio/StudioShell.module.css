@@ -136,6 +136,7 @@ dialog.more {
 .supportCodes svg { display: block; width: min(100%, 232px); height: auto; aspect-ratio: 1; overflow: hidden; border-radius: var(--control-radius); background: white; }
 .statusBar { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; min-height: 30px; padding: 4px 12px; font-size: 11px; color: var(--text-mid); }
 .statusMessage { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runningPath { max-width: 28%; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calibrationProgress { flex-shrink: 0; width: 64px; height: 6px; }
 .connection, .stopHint { flex-shrink: 0; white-space: nowrap; }
 .stopHint { padding-left: 12px; border-left: 1px solid var(--border-1); }

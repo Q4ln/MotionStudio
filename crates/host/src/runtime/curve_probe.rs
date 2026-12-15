@@ -4,13 +4,66 @@ use motion_core::{
     engine::{axis_to_i16, Frame, PadState},
     protocol::{
         curve_turn_seconds, CalibrationButton, CalibrationSessionId, CurveProbePhase as Phase,
-        CurveProbeStatus, CURVE_TARGETS,
+        CurveProbeStatus, LinearityTest, CURVE_TARGETS,
     },
 };
 use std::time::{Duration, Instant};
 
 const START: f32 = 0.25;
 const RELEASE: f32 = 0.12;
+
+#[derive(Clone, Copy)]
+struct Sweep {
+    legs: [(i16, Duration); 2],
+    repeats: u8,
+    step: u8,
+}
+
+impl Sweep {
+    fn new(
+        test: LinearityTest,
+        full_dps: f32,
+        compensate: impl Fn(f32) -> Option<f32>,
+    ) -> Result<Self> {
+        let seconds = test.seconds(full_dps).context("请检查测试速度和次数。")?;
+        let mut legs = [(0, Duration::ZERO); 2];
+        for i in 0..2 {
+            let speed = f32::from(test.speeds[i]) / 100.;
+            let travel = if test.compensated {
+                compensate(speed)
+            } else {
+                Some(speed)
+            }
+            .filter(|v| (0.0..=1.0).contains(v))
+            .context("当前曲线无法计算推杆量，请检查补偿参数。")?;
+            let sign = if (i == 0) != test.reverse { 1 } else { -1 };
+            legs[i] = (
+                sign * axis_to_i16(travel),
+                Duration::from_secs_f64(seconds[i]),
+            );
+        }
+        Ok(Self {
+            legs,
+            repeats: test.repeats,
+            step: 0,
+        })
+    }
+
+    // A neutral gap separates direction changes and consecutive rounds.
+    fn next(&mut self) -> Option<(i16, Duration, u8)> {
+        if self.step >= 4 * self.repeats - 1 {
+            return None;
+        }
+        let (x, duration) = match self.step % 4 {
+            0 => self.legs[0],
+            2 => self.legs[1],
+            _ => (0, Duration::from_millis(250)),
+        };
+        let round = self.step / 4 + 1;
+        self.step += 1;
+        Some((x, duration, round))
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct CurveProbe {
@@ -21,9 +74,29 @@ pub(super) struct CurveProbe {
     right_x: i16,
     pub(super) deadline: Option<Instant>,
     aligning: bool,
+    sweep: Option<Sweep>,
 }
 
 impl CurveProbe {
+    fn frame(phase: Phase, axes: &[f32; 6], right_x: i16, live: bool) -> Frame {
+        // Read physical axes directly. The profile may send the left stick to
+        // WASD, the mouse or the opposite stick. SDL Y is positive down.
+        let pad = if live && phase != Phase::Returning {
+            PadState {
+                left_x: axis_to_i16(axes[0]),
+                left_y: axis_to_i16(-axes[1]),
+                right_x,
+                ..Default::default()
+            }
+        } else {
+            PadState::default()
+        };
+        Frame {
+            pad: Some(pad),
+            ..Default::default()
+        }
+    }
+
     fn centered(x: f32, y: f32) -> bool {
         x.hypot(y) <= RELEASE
     }
@@ -78,6 +151,7 @@ impl Runtime {
                 seeds,
                 push: 0,
                 phase: Phase::Ready,
+                round: 0,
                 centered,
             },
             armed: centered,
@@ -85,6 +159,7 @@ impl Runtime {
             right_x: 0,
             deadline: None,
             aligning: false,
+            sweep: None,
         });
         Ok(())
     }
@@ -102,6 +177,10 @@ impl Runtime {
                 .calibration_controls
                 .as_ref()
                 .is_none_or(|c| time < c.armed_ns);
+        if probe.sweep.is_some() {
+            probe.status.centered = CurveProbe::centered(x, y);
+            return Ok(());
+        }
         if let Some(button) = probe.edge(x, y, time, snapshot) {
             let session_id = probe.status.session_id;
             return self.send_calibration_button(session_id, button);
@@ -128,6 +207,11 @@ impl Runtime {
             CURVE_TARGETS.contains(&percent) && matches!(laps, 1 | 2) && travel > 0,
             "请检查试转档位和推杆量。"
         );
+        self.check_curve_session(session_id, revision)?;
+        self.begin_manual_turn(session_id, push, percent, travel, laps, align)
+    }
+
+    fn check_curve_session(&self, session_id: CalibrationSessionId, revision: u64) -> Result<()> {
         ensure!(
             self.status.revision == revision
                 && self.status.state == "running"
@@ -147,6 +231,72 @@ impl Runtime {
                     .is_some_and(|p| p.connected),
             "校准所用的映射已改变，请重新打开校准悬浮窗。"
         );
+        Ok(())
+    }
+
+    pub(super) fn start_linearity_test(
+        &mut self,
+        session_id: CalibrationSessionId,
+        revision: u64,
+        push: u64,
+        test: LinearityTest,
+    ) -> Result<()> {
+        self.check_curve_session(session_id, revision)?;
+        let engine = self.engine.as_ref().context("引擎未运行")?;
+        let sweep = Sweep::new(test, engine.profile.gyro.stick_full_scale_dps, |speed| {
+            engine.compensated_right_travel(speed)
+        })?;
+        let probe = self
+            .curve_probe
+            .as_mut()
+            .filter(|p| {
+                p.status.session_id == session_id
+                    && p.deadline.is_none()
+                    && p.status.phase != Phase::Returning
+                    && p.status.centered
+                    && push > p.status.push
+            })
+            .context("请让右摇杆回中后再开始测试。")?;
+        probe.pending = None;
+        probe.aligning = false;
+        probe.status.push = push;
+        probe.status.phase = Phase::Turning;
+        probe.sweep = Some(sweep);
+        self.advance_curve_probe()
+    }
+
+    fn advance_curve_probe(&mut self) -> Result<()> {
+        let Some((x, duration, round)) = self
+            .curve_probe
+            .as_mut()
+            .and_then(|probe| probe.sweep.as_mut())
+            .and_then(Sweep::next)
+        else {
+            return self.finish_curve_probe(true);
+        };
+        if let Err(error) = self.emit_curve_frame(x) {
+            self.fault(format!("输出已暂停：{error:#}"));
+            return Err(error);
+        }
+        let probe = self.curve_probe.as_mut().unwrap();
+        probe.right_x = x;
+        probe.deadline = Some(Instant::now() + duration);
+        if probe.status.round != round {
+            probe.status.round = round;
+            self.publish_status();
+        }
+        Ok(())
+    }
+
+    fn begin_manual_turn(
+        &mut self,
+        session_id: CalibrationSessionId,
+        push: u64,
+        percent: u8,
+        travel: i16,
+        laps: u8,
+        align: bool,
+    ) -> Result<()> {
         let probe = self
             .curve_probe
             .as_mut()
@@ -186,14 +336,19 @@ impl Runtime {
     }
 
     fn emit_curve_frame(&mut self, right_x: i16) -> Result<()> {
+        let phase = self
+            .curve_probe
+            .context("Missing curve probe")?
+            .status
+            .phase;
+        let live = self.status.emitting
+            && self.status.state == "running"
+            && !self.resync_input
+            && !self.status.binding_capture
+            && self.connected_input().is_some();
+        let frame = CurveProbe::frame(phase, &self.status.axes, right_x, live);
         let output = self.output.as_mut().context("引擎未运行")?;
-        output.apply(&Frame {
-            pad: Some(PadState {
-                right_x,
-                ..Default::default()
-            }),
-            ..Default::default()
-        })?;
+        output.apply(&frame)?;
         output.flush_output()
     }
 
@@ -202,11 +357,9 @@ impl Runtime {
             return Ok(());
         };
         if probe.deadline.is_some_and(|end| Instant::now() >= end) {
-            return self.finish_curve_probe(true);
+            return self.advance_curve_probe();
         }
-        // The probe owns output even while waiting for the next push or for
-        // the stick to recenter. Keep publishing neutral frames so the live
-        // writer can distinguish those waits from a stalled mapping thread.
+        // Keep the left stick live between turns. Only the probe owns right X.
         self.emit_curve_frame(probe.deadline.map_or(0, |_| probe.right_x))
     }
 
@@ -219,7 +372,7 @@ impl Runtime {
                 self.begin_input_resync()?;
                 self.publish_status();
             } else if probe.deadline.is_some_and(|end| Instant::now() >= end) {
-                self.finish_curve_probe(true)?;
+                self.advance_curve_probe()?;
             }
         }
         Ok(())
@@ -248,6 +401,10 @@ impl Runtime {
         {
             // Closing while held must not leak that deflection into the game.
             probe.status.phase = Phase::Returning;
+            if let Err(error) = self.emit_curve_frame(0) {
+                self.fault(format!("输出已暂停：{error:#}"));
+                return Err(error);
+            }
             self.expire_curve_probe()?;
         }
         Ok(())
@@ -257,6 +414,7 @@ impl Runtime {
         if let Some(probe) = &mut self.curve_probe {
             probe.pending = None;
             probe.armed = false;
+            probe.sweep = None;
             probe.status.centered = false;
             if probe.deadline.take().is_some() {
                 probe.status.phase = Phase::Interrupted;
@@ -269,6 +427,7 @@ impl Runtime {
             return Ok(());
         };
         probe.deadline = None;
+        probe.sweep = None;
         probe.status.phase = if finished && !probe.aligning {
             Phase::Finished
         } else {
@@ -289,6 +448,107 @@ mod tests {
     use super::*;
 
     #[test]
+    fn physical_left_stick_stays_live_without_leaking_other_inputs() {
+        let axes = [-1., -0.5, 0.9, 1., 1., 1.];
+        for phase in [
+            Phase::Ready,
+            Phase::Turning,
+            Phase::Finished,
+            Phase::Interrupted,
+        ] {
+            let right_x = if phase == Phase::Turning { -8221 } else { 0 };
+            let frame = CurveProbe::frame(phase, &axes, right_x, true);
+            assert_eq!(
+                frame.pad,
+                Some(PadState {
+                    left_x: i16::MIN,
+                    left_y: 16384,
+                    right_x,
+                    ..Default::default()
+                })
+            );
+            assert!(frame.held.is_empty());
+            assert_eq!(frame.mouse_delta, [0.; 2]);
+            assert_eq!(frame.scroll, [0; 2]);
+        }
+        let down = CurveProbe::frame(Phase::Ready, &[1., 1., 0., 0., 0., 0.], 0, true);
+        assert_eq!(
+            down.pad,
+            Some(PadState {
+                left_x: i16::MAX,
+                left_y: i16::MIN,
+                ..Default::default()
+            })
+        );
+        for (phase, live) in [(Phase::Returning, true), (Phase::Turning, false)] {
+            assert_eq!(
+                CurveProbe::frame(phase, &axes, 8221, live).pad,
+                Some(PadState::default())
+            );
+        }
+        assert_eq!(
+            CurveProbe::frame(Phase::Ready, &[0.; 6], 0, true).pad,
+            Some(PadState::default())
+        );
+    }
+
+    #[test]
+    fn sweep_is_balanced_and_has_no_extra_leg() {
+        for speeds in [[20, 10], [60, 30], [90, 30], [50, 50], [10, 100], [72, 39]] {
+            for repeats in [1, 3, 5] {
+                for scale in [30., 360., 1440.] {
+                    let test = LinearityTest {
+                        speeds,
+                        repeats,
+                        reverse: false,
+                        compensated: false,
+                    };
+                    let mut s = Sweep::new(test, scale, |_| panic!("raw mode")).unwrap();
+                    for i in 1..=repeats {
+                        if i > 1 {
+                            assert_eq!(s.next().unwrap().0, 0);
+                        }
+                        let (a, t, r) = s.next().unwrap();
+                        assert_eq!(r, i);
+                        assert_eq!(s.next().unwrap().0, 0);
+                        let (b, u, r) = s.next().unwrap();
+                        assert!(a > 0 && b < 0 && r == i);
+                        assert!(
+                            (t.as_secs_f64() * f64::from(speeds[0])
+                                - u.as_secs_f64() * f64::from(speeds[1]))
+                            .abs()
+                                < 1e-6
+                        );
+                    }
+                    assert!(s.next().is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_compensates_each_leg_and_reverses_both_signs() {
+        let test = LinearityTest {
+            speeds: [64, 25],
+            repeats: 1,
+            reverse: true,
+            compensated: true,
+        };
+        let mut s = Sweep::new(test, 360., |x| Some(x.sqrt())).unwrap();
+        assert_eq!(s.next().unwrap().0, -axis_to_i16(0.8));
+        s.next();
+        assert_eq!(s.next().unwrap().0, axis_to_i16(0.5));
+        assert!(Sweep::new(test, 360., |_| None).is_err());
+        assert!(LinearityTest { repeats: 2, ..test }.seconds(360.).is_none());
+        assert!(LinearityTest {
+            speeds: [0, 25],
+            ..test
+        }
+        .seconds(360.)
+        .is_none());
+    }
+
+    #[test]
     fn stick_requires_a_fresh_horizontal_push_and_neutral_before_repeating() {
         let mut probe = CurveProbe {
             status: CurveProbeStatus {
@@ -296,6 +556,7 @@ mod tests {
                 seeds: [0; CURVE_TARGETS.len()],
                 push: 0,
                 phase: Phase::Ready,
+                round: 0,
                 centered: true,
             },
             armed: true,
@@ -303,6 +564,7 @@ mod tests {
             right_x: 0,
             deadline: None,
             aligning: false,
+            sweep: None,
         };
         assert_eq!(probe.edge(1., 0., 1, true), None);
         assert_eq!(probe.edge(0.8, 0., 2, false), None);

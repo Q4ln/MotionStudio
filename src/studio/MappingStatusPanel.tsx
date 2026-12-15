@@ -8,6 +8,7 @@ import styles from './MappingStatusPanel.module.css';
 
 const reasons:Record<string,string>={
   idle:'未触发',active:'正在输出',latched:'保持按下',blocked:'需先松手再触发',
+  waiting_start:'等待延迟按下',waiting_end:'等待延迟松开',
   waiting_chord:'等待组合键',waiting_long:'等待长按',waiting_double:'等待双击',
   waiting_release:'等待松手',claimed:'已被同键其他动作接管',consumed:'已优先触发组合键',
 };

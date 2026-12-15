@@ -1707,7 +1707,7 @@ impl Runtime {
                             | Command::RecoverVisibility
                             | Command::TrialTurn { .. }
                             | Command::HapticProbe { .. }
-                            | Command::StartCurveProbe { .. }
+                            | Command::StartCurveProbe { .. } | Command::StartLinearityTest { .. }
                             | Command::SetCalibrationControls { .. }
                             | Command::CancelCurveProbe { .. }
                             | Command::BeginMeasure { .. }
@@ -1721,15 +1721,15 @@ impl Runtime {
                         | Command::TrialTurn { .. } | Command::EndMeasure { .. } | Command::ResetPose
                     );
                     if self.bt_audio.is_some() && (changes_input || matches!(request.command,
-                        Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
+                        Command::StartCurveProbe { .. } | Command::StartLinearityTest { .. } | Command::SetBindingCapture { active:true }
                         | Command::Train { .. } | Command::HapticProbe { .. } | Command::TriggerPreview { .. }
                     )) { self.bt_audio.take(); }
                     if self.trigger_preview.is_some() && (changes_input || matches!(request.command,
-                        Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
+                        Command::StartCurveProbe { .. } | Command::StartLinearityTest { .. } | Command::SetBindingCapture { active:true }
                         | Command::Train { .. } | Command::Apply { .. } | Command::ApplyCursor { .. }
                     )) { self.end_trigger_preview(); }
                     if self.grip_playback.is_some() && (changes_input || matches!(request.command,
-                        Command::StartCurveProbe { .. } | Command::SetBindingCapture { active:true }
+                        Command::StartCurveProbe { .. } | Command::StartLinearityTest { .. } | Command::SetBindingCapture { active:true }
                     )) { bail!("请先停止震动体验。"); }
                     if self.curve_probe.is_some() && changes_input {
                         bail!("请先结束当前曲线校准。");
@@ -1826,6 +1826,8 @@ impl Runtime {
                         Command::StartCurveProbe { session_id, expected_revision, push, percent, travel, laps, align } => {
                             self.start_curve_probe(session_id, expected_revision, push, percent, travel, laps, align)
                         }
+                        Command::StartLinearityTest { session_id, expected_revision, push, test } =>
+                            self.start_linearity_test(session_id, expected_revision, push, test),
                         Command::CancelCurveProbe { session_id } => self.cancel_curve_probe(session_id),
                         Command::SetStopOnDisconnect { enabled } => {
                             self.stop_on_disconnect = enabled;
@@ -4306,6 +4308,8 @@ mod tests {
             allow_simultaneous: false,
             haptic: Default::default(), layer_cues: Default::default(),
             chord_wait_ms: 80,
+            start_delay_ms: 0,
+            end_delay_ms: 0,
             toggle: false,
         }];
         let sensitivity = base.gyro.sensitivity;
@@ -4924,6 +4928,63 @@ mod tests {
             sensor_queue_drops: None,
             protected_devices: Vec::new(),
         }
+    }
+
+    #[test]
+    fn curve_probe_round_trip_cancel_and_release_with_simulated_input() {
+        use motion_core::protocol::{CurveProbePhase, LinearityTest};
+        struct PadLog(Rc<RefCell<Vec<PadState>>>);
+        impl Sink for PadLog {
+            fn gamepad_status(&self) -> Option<GamepadStatus> { Some(mock_xbox_status()) }
+            fn button(&mut self, _: &str, _: bool) -> Result<()> { panic!("unexpected button") }
+            fn mouse(&mut self, _: i32, _: i32) -> Result<()> { panic!("unexpected mouse") }
+            fn gamepad(&mut self, pad: PadState) -> Result<()> {
+                self.0.borrow_mut().push(pad);
+                Ok(())
+            }
+        }
+        let (mut r, _, _rx) = fixture();
+        let pads = Rc::new(RefCell::new(Vec::new()));
+        r.output = Some(Output::Local(Dispatcher::new(Box::new(PadLog(pads.clone())))));
+        r.sdl = Some(Capture::simulated(Instant::now()));
+        r.status.device = Some(Device {
+            id: 42, name: "Synthetic".into(), vendor: 0, product: 0,
+            path: "mock".into(), gameinput_container: None, origin: InputOrigin::Physical,
+            gyro: false, gamepad: true, accelerometer: false, touchpads: 0,
+            rumble: false, lightbar: false, buttons: vec![], open_error: None,
+        });
+        let config = r.config.as_mut().unwrap();
+        config.emit = true;
+        config.profile.virtual_gamepad = GamepadTarget::Xbox360;
+        r.engine = Some(Engine::new(config.profile.clone()).unwrap());
+        r.status.state = "running".into();
+        r.status.emitting = true;
+        let rev = r.status.revision;
+        let id = CalibrationSessionId::nil();
+        r.set_calibration_controls(id, rev, true, true).unwrap();
+        let test = LinearityTest { speeds: [60, 30], repeats: 1, compensated: false, reverse: false };
+        r.status.axes[0] = 0.6;
+        r.start_linearity_test(id, rev, 1, test).unwrap();
+        assert!(pads.borrow().last().unwrap().right_x > 0);
+        for sign in [0, -1, 0] {
+            r.curve_probe.as_mut().unwrap().deadline = Some(Instant::now());
+            r.expire_curve_probe().unwrap();
+            let pad = *pads.borrow().last().unwrap();
+            assert!(pad.left_x > 0);
+            assert_eq!(pad.right_x.signum(), sign);
+        }
+        assert_eq!(r.curve_probe.unwrap().status.phase, CurveProbePhase::Finished);
+        assert!(r.start_linearity_test(id, rev, 1, test).is_err());
+        r.start_linearity_test(id, rev, 2, test).unwrap();
+        r.cancel_curve_probe(id).unwrap();
+        r.curve_output_pass().unwrap();
+        assert_eq!(pads.borrow().last().unwrap().right_x, 0);
+        assert_eq!(r.curve_probe.unwrap().status.phase, CurveProbePhase::Interrupted);
+        r.start_linearity_test(id, rev, 3, test).unwrap();
+        r.set_calibration_controls(id, rev, false, true).unwrap();
+        assert!(r.curve_probe.is_none() && r.calibration_controls.is_none());
+        assert_eq!(pads.borrow().last().unwrap().left_x, 0);
+        assert_eq!(pads.borrow().last().unwrap().right_x, 0);
     }
 
     #[test]

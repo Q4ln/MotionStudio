@@ -27,7 +27,7 @@ const tools: {page: StudioPage; tab?: GameTab; icon: StudioIconName; title: stri
   {page:'games', tab:'actions', icon:'keybinds', title:'配置编辑', description:'改键位、调摇杆和扳机'},
   {page:'games', tab:'motion', icon:'gyro', title:'调校体感', description:'调体感灵敏度、方向和防抖'},
   {page:'controllerStatus', icon:'controllerStatus', title:'设备输入', description:'测按键、看陀螺仪和校准'},
-  {page:'profiles', icon:'profiles', title:'配置列表', description:'切换、导入或分享配置'},
+  {page:'profiles', icon:'profiles', title:'游戏与配置', description:'切换、导入或分享配置'},
   {page:'switching', icon:'refresh', title:'自动切换', description:'按游戏窗口自动切配置'},
   {page:'components', icon:'settings', title:'组件管理', description:'驱动安装、卸载与手柄隐藏'},
 ];
@@ -125,7 +125,7 @@ export function StudioOverview({ profile, device, status, deviceCount, guideStep
           {profile ? <dl className={styles.profileValues}>
             <div><dt><StudioIcon name={profile.virtual_gamepad === 'none' ? 'keybinds' : 'games'} size={14} /><span>输出方式</span></dt><dd>{output}</dd></div>
             <div><dt><StudioIcon name="gyro" size={14} /><span>体感控制</span></dt><dd>{gyroMode}</dd></div>
-          </dl> : <p className={styles.profileHint}>去配置列表挑一套现成的，或者新建你自己的配置。</p>}
+          </dl> : <p className={styles.profileHint}>去「游戏与配置」挑一套现成的，或者新建你自己的配置。</p>}
           {session && status?.profile_name && <p className={styles.sessionNote}>
             <span>会话配置</span><strong translate="no">{status.profile_name}</strong>
           </p>}

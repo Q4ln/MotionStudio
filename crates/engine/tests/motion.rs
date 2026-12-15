@@ -968,6 +968,8 @@ fn flick_source_block_applies_to_normal_mappings_and_keeps_physical_controls() {
         allow_simultaneous: false,
         haptic: Default::default(), layer_cues: Default::default(),
         chord_wait_ms: 80,
+        start_delay_ms: 0,
+        end_delay_ms: 0,
         toggle: false,
     };
     p.actions = vec![

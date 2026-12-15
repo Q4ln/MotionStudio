@@ -31,6 +31,10 @@ pub struct GamepadBinding {
     pub allow_simultaneous: bool,
     #[serde(default = "crate::profile::default_chord_wait_ms")]
     pub chord_wait_ms: u32,
+    #[serde(default, skip_serializing_if = "crate::profile::zero_delay")]
+    pub start_delay_ms: u32,
+    #[serde(default, skip_serializing_if = "crate::profile::zero_delay")]
+    pub end_delay_ms: u32,
 }
 
 impl GamepadBinding {
@@ -57,6 +61,8 @@ impl GamepadBinding {
             turbo_ms: self.turbo_ms,
             allow_simultaneous: self.allow_simultaneous,
             chord_wait_ms: self.chord_wait_ms,
+            start_delay_ms: self.start_delay_ms,
+            end_delay_ms: self.end_delay_ms,
         }
     }
 }
@@ -98,6 +104,8 @@ pub(crate) fn standard_bindings(target: GamepadTarget) -> Vec<GamepadBinding> {
             turbo_ms: None,
             allow_simultaneous: false,
             chord_wait_ms: crate::profile::default_chord_wait_ms(),
+            start_delay_ms: 0,
+            end_delay_ms: 0,
         })
         .collect()
 }
@@ -140,6 +148,7 @@ pub(crate) fn validate(bindings: &[GamepadBinding]) -> Result<()> {
     let mut analog_outputs = HashSet::new();
     for binding in bindings {
         crate::profile::validate_chord_wait(binding.chord_wait_ms)?;
+        crate::profile::validate_output_delays(binding.start_delay_ms, binding.end_delay_ms)?;
         crate::profile::validate_activation(
             binding.threshold,
             binding.trigger_ms,
@@ -148,6 +157,7 @@ pub(crate) fn validate(bindings: &[GamepadBinding]) -> Result<()> {
         if binding.is_analog() {
             ensure!(
                 binding.trigger == Trigger::Down
+                    && binding.start_delay_ms == 0 && binding.end_delay_ms == 0
                     && !binding.toggle
                     && binding.turbo_ms.is_none()
                     && !binding.allow_simultaneous,

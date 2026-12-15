@@ -101,9 +101,9 @@ export function QuickStartGuide({
           </> : <strong>尚未选择配置</strong>}
         </div>
       </div>
-      <p>去配置列表挑一套现成的，或者新建你自己的配置。</p>
+      <p>去「游戏与配置」挑一套现成的，或者新建你自己的配置。</p>
       <button type="button" className="secondary-btn" onClick={onOpenProfiles}>
-        配置列表<StudioIcon name="arrow" size={14} />
+        游戏与配置<StudioIcon name="arrow" size={14} />
       </button>
     </section>}
 

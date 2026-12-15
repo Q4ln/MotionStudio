@@ -24,6 +24,12 @@ type EngineReply = Result<Option<GameAngleMeasurement>, String>;
 const INITIAL_SCAN_TIMEOUT: Duration = Duration::from_secs(30);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(6);
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DetectedGame {
+    pub id: String,
+    pub foreground: bool,
+}
+
 #[derive(Clone, Default, Serialize)]
 pub struct Snapshot {
     pub status: Status,
@@ -44,6 +50,14 @@ pub struct Snapshot {
     pub restart_count: u32,
     pub engine_ready: bool,
     pub policy_error: Option<String>,
+    // Read-only, independent of which profile is being edited or applied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detected_game: Option<DetectedGame>,
+    // Temporary automatic selection. Never write this to manual game/device preferences.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_selection: Option<(u64, String)>,
+    #[serde(default)]
+    pub game_start_blocked: bool,
     pub logs: Vec<String>,
 }
 impl Snapshot {
@@ -228,6 +242,19 @@ impl Client {
                     self.snapshot.lock().unwrap().status.reload_error = Some(message.into());
                 } else {
                     self.snapshot.lock().unwrap().engine_ready = true;
+                    static CLEANUP: std::sync::Once = std::sync::Once::new();
+                    CLEANUP.call_once(|| {
+                        let layout = self.app.state::<crate::distribution::Layout>().inner().clone();
+                        if !layout.portable { return; }
+                        let state = self.app.state::<crate::AppState>().inner().clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let result = std::env::current_exe().map_err(anyhow::Error::from)
+                                .and_then(|exe| layout.prune_versions(&exe, &state.operations));
+                            if let Err(error) = result {
+                                state.client.log(format!("Portable version cleanup deferred: {error:#}"));
+                            }
+                        });
+                    });
                 }
             }
             Event::Reply {

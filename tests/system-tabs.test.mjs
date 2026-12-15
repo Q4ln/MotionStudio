@@ -17,10 +17,10 @@ const {outputFiles}=await build({
     import {SoftwareUpdate} from './src/studio/SoftwareUpdate';
     import {defaultStudioKeys} from './src/studio-keys';
     import {setLanguage} from './src/i18n';
-    export function render(page,uiMode,language='zh-CN',items=[],layers){
+    export function render(page,uiMode,language='zh-CN',items=[],layers,library={}){
       setLanguage(language);
       return renderToStaticMarkup(<StudioShell page={page} pinned={pinnedPlugins(items)} uiMode={uiMode} language={language}
-        outputOn={layers!==undefined} activeLayers={layers} studioKeys={defaultStudioKeys} profiles={[]} games={[]} support={{}} stationaryCalibration={{}}>
+        outputOn={layers!==undefined} activeLayers={layers} studioKeys={defaultStudioKeys} profiles={[]} games={[]} {...library} support={{}} stationaryCalibration={{}}>
         {page==='plugins'&&<PluginsPage manager={{items}}/>}
         {page==='settings'&&<SystemIntegration settings={{}}>
           <NotificationSettings settings={{}}/>
@@ -110,9 +110,35 @@ test('overlay appears only as an enabled plugin pin and has its own active entry
 
 test('sidebar keeps plugin management accessible without pins and groups secondary actions under More',()=>{
   const sidebar=render('games','pro').match(/<nav\b.*?<\/nav>/s)[0];
-  assert.match(sidebar,/配置编辑.*配置列表.*自动切换.*全局输出.*前往插件管理.*支持开发.*全局搜索.*系统设置.*更多.*收起侧栏/s);
+  assert.match(sidebar,/配置编辑.*游戏与配置.*自动切换.*全局输出.*前往插件管理.*支持开发.*全局搜索.*系统设置.*更多.*收起侧栏/s);
+  assert.match(render('profiles','simple','en'),/aria-current="page" aria-label="Games &amp; profiles"/);
   assert.doesNotMatch(sidebar,/配置管理|图文教程|快速上手/);
   assert.match(sidebar,/aria-keyshortcuts="Control\+B"/);
+});
+
+test('the closed picker shows the edited game and profile, leaving a different live profile in the footer',()=>{
+  const profiles=[{id:'a',name:'驾驶'},{id:'b',name:'飞行'},{id:'c',name:'鼠标'}];
+  const games=[{id:'race',name:'赛车',profile_ids:['a']},{id:'sky',name:'天空',profile_ids:['b']}];
+  function shell(overrides={}){
+    const html=render('games','pro','zh-CN',[],[],{games,profiles,profileId:'a',activeProfileId:'b',...overrides});
+    const toolbar=html.match(/<header\b.*?<\/header>/s)[0];
+    assert.doesNotMatch(toolbar,/<dialog\b/);
+    const picker=toolbar.match(/data-profile-picker[^>]*>.*?(<button\b.*?<\/button>)/s)[1];
+    assert.match(picker,/aria-label="当前配置"/);
+    assert.match(picker,/aria-haspopup="dialog"/);
+    assert.match(picker,/aria-expanded="false"/);
+    return {picker,footer:html.match(/<footer\b.*?<\/footer>/s)[0]};
+  }
+  const different=shell();
+  assert.match(different.picker,/title="赛车 \/ 驾驶"/);
+  assert.doesNotMatch(different.picker,/data-live|飞行/);
+  assert.match(different.footer,/>天空 \/ 飞行</);
+  const same=shell({activeProfileId:'a'});
+  assert.match(same.picker,/data-live="true"/);
+  assert.doesNotMatch(same.footer,/驾驶|飞行/);
+  assert.doesNotMatch(shell({outputOn:false}).footer,/飞行/);
+  assert.match(shell({profileId:'c'}).picker,/title="桌面 \/ 鼠标"/);
+  assert.match(shell({games:[]}).picker,/title="驾驶"/);
 });
 
 test('footer reports the live layer chain only while mapping is active',()=>{

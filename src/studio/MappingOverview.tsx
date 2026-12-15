@@ -37,6 +37,8 @@ function labels(entry:OverviewEntry,profile:Profile,split:boolean,layout:Control
     output:entry.kind==='gamepad'?t('虚拟手柄')+' · '+gamepadControlLabel(value.output,profile.virtual_gamepad):actionOutputLabel(value.output,profile.virtual_gamepad,profile.layers,entry.value.cycle),
     name:entry.kind==='gamepad'?t('虚拟手柄映射'):entry.value.name,
     tags:[t(analog?'模拟量':triggerNames[trigger])+(!analog&&trigger!=='down'?' '+(value.trigger_ms??250)+' ms':''),
+      ...(value.start_delay_ms?[t('延迟按下')+' '+value.start_delay_ms+' ms']:[]),
+      ...(value.end_delay_ms?[t('延迟松开')+' '+value.end_delay_ms+' ms']:[]),
       ...(entry.kind==='binding'&&entry.value.cycle?[t('按次循环')]:[]),...(value.toggle?[t('输出保持')]:[]),...(value.turbo_ms!=null?[t('连发')+' '+value.turbo_ms+' ms']:[]),
       ...('repeat_ms' in value&&value.repeat_ms!=null?[t('连续滚动')+' '+value.repeat_ms+' ms']:[])],
   };

@@ -220,7 +220,7 @@ export function ProfileShareDialog({onImportFilter, community, incomingFile, onC
 
   const close = () => { if (operation !== 'save') onClose(); };
   return <Dialog title={result?.kind==='filter'?'预览滤波器':result?.kind === 'game' ? '预览整组配置' : community || result ? '预览配置' : '导入配置'} onClose={close} onSubmit={() => void submit()} error={error}
-    description={result?.kind==='filter'?'仅存入滤波器库，不会启用或修改当前配置。':result ? '导入后可在「配置列表」中编辑和启用，不会覆盖现有配置。' :
+    description={result?.kind==='filter'?'仅存入滤波器库，不会启用或修改当前配置。':result ? '导入后可在「游戏与配置」中编辑和启用，不会覆盖现有配置。' :
       community ? undefined : communityProfilesEnabled ? '粘贴朋友发来的单份或整组配置码，也可以直接输社区短码。' : '粘贴分享码、链接或整段分享文案，也可以导入 .msconfig 文件和离线码。'}
     actions={<>
       <button type="button" className="secondary-btn" disabled={operation === 'save'} onClick={close}>取消</button>

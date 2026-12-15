@@ -1,6 +1,12 @@
 import {chordParts, type GamepadBinding, type Profile, type TriggerSettings} from './types';
 import layout from './virtual-gamepad-layout.json';
 
+export const MAX_DELAY_MS = 1000;
+export function triggerDefaults(trigger: NonNullable<TriggerSettings['trigger']>) {
+  return {trigger, trigger_ms:trigger==='on_press'||trigger==='on_release'?50:trigger==='down'?undefined:250};
+}
+export const hasDelay=(v:TriggerBinding)=>!!(v.start_delay_ms || v.end_delay_ms);
+
 export type TriggerBinding = TriggerSettings & {input:string;threshold?:number};
 export const hasAnalogCondition = (input:string) => chordParts(input)
   .some(part => /^(left|right)_trigger$|^(left|right)_stick_(up|down|left|right)$/.test(part));

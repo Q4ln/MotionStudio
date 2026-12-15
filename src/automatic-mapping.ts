@@ -18,7 +18,7 @@ export class MappingArrivals {
     this.waiting=status.state==='waiting';
     const path=selected || (pads.length===1?pads[0].path:'');
     const pad=pads.find(d=>d.path===path);
-    if(!pad || blocked || restarted || status.emitting || status.binding_capture || status.ui_navigation
+    if(!pad || blocked || snapshot.game_start_blocked || restarted || status.emitting || status.binding_capture || status.ui_navigation
       || !['idle','observing'].includes(status.state) || status.haptic_probe?.running
       || (status.device && status.device.path!==path))return;
     if(!previous ? settings.auto_start_mapping && restart_count===0 :

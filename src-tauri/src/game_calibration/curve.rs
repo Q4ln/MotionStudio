@@ -2,7 +2,10 @@ use super::{CalibrationAction as Action, CalibrationButton as Button};
 use motion_core::{
     bezier::CurveModel,
     profile::Gyro,
-    protocol::{curve_turn_seconds, Command, CurveProbePhase, CurveProbeStatus, CURVE_TARGETS},
+    protocol::{
+        curve_turn_seconds, Command, CurveProbePhase, CurveProbeStatus, LinearityTest,
+        CURVE_TARGETS,
+    },
     stick_response::{ResponsePoint, RightStickCurve},
 };
 use std::sync::Arc;
@@ -20,7 +23,51 @@ pub(super) enum CurvePhase {
     Review,
 }
 
+const PRESETS: [[u8; 2]; 6] = [[20, 10], [40, 20], [60, 30], [80, 40], [90, 30], [50, 50]];
+
+#[derive(Clone, Copy)]
+pub(super) struct Verification {
+    pub test: LinearityTest,
+    pub round: u8,
+    custom: Option<[u8; 2]>,
+    sequence: u64,
+}
+
+impl Verification {
+    fn new(test: LinearityTest) -> Self {
+        Self {
+            test,
+            round: 0,
+            custom: (!PRESETS.contains(&test.speeds)).then_some(test.speeds),
+            sequence: 0,
+        }
+    }
+
+    fn adjust(&mut self, action: Action) {
+        use Action::*;
+        let t = &mut self.test;
+        match action {
+            VerifyRaw => t.compensated = !t.compensated,
+            VerifyFewer | VerifyMore => {
+                t.repeats = 1 + (t.repeats - 1 + if action == VerifyMore { 2 } else { 4 }) % 6;
+            }
+            VerifyPrev | VerifyNext => {
+                let n = PRESETS.len() + usize::from(self.custom.is_some());
+                let i = PRESETS
+                    .iter()
+                    .position(|p| *p == t.speeds)
+                    .unwrap_or(PRESETS.len());
+                let next = (i + if action == VerifyNext { 1 } else { n - 1 }) % n;
+                t.speeds = PRESETS.get(next).copied().or(self.custom).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        self.round = 0;
+    }
+}
+
 pub(super) struct CurveView {
+    pub verification: Option<Verification>,
     pub target: u8,
     pub travel: f32,
     pub laps: u8,
@@ -50,6 +97,7 @@ impl Step {
 
 #[derive(Clone)]
 pub(super) struct CurveDraft {
+    pub verification: Option<Verification>,
     original: Option<Arc<RightStickCurve>>,
     power: [f32; 3],
     scale: f32,
@@ -65,6 +113,7 @@ impl CurveDraft {
     pub fn new(g: &Gyro) -> Self {
         let r = &g.jsm_response;
         Self {
+            verification: None,
             original: g.right_stick_curve.clone().map(Arc::new),
             power: [
                 r.right_undeadzone_inner,
@@ -78,6 +127,13 @@ impl CurveDraft {
             aligning: false,
             centered: false,
             phase: CurvePhase::Ready,
+        }
+    }
+
+    pub fn with_test(g: &Gyro, test: Option<LinearityTest>) -> Self {
+        Self {
+            verification: test.map(Verification::new),
+            ..Self::new(g)
         }
     }
 
@@ -193,6 +249,11 @@ impl CurveDraft {
         if self.phase != CurvePhase::Turning(probe.push) {
             return;
         }
+        if let Some(v) = &mut self.verification {
+            // A slow alignment uses the physical push timestamp as its token.
+            v.sequence = v.sequence.max(probe.push);
+            v.round = probe.round;
+        }
         match probe.phase {
             CurveProbePhase::Finished => self.phase = CurvePhase::Feedback,
             CurveProbePhase::Interrupted if self.aligning => self.phase = CurvePhase::Ready,
@@ -205,6 +266,7 @@ impl CurveDraft {
     pub fn view(&self) -> CurveView {
         let percent = |value: i16| f32::from(value) * 100. / f32::from(i16::MAX);
         CurveView {
+            verification: self.verification,
             target: self.target(),
             travel: percent(self.steps[self.index].travel),
             laps: self.laps,
@@ -238,6 +300,28 @@ impl CurveDraft {
         }
         if matches!(self.phase, CurvePhase::Turning(_)) {
             return (button == Button::Back).then_some(CurveCancel);
+        }
+        if self.verification.is_some() {
+            if self.aligning {
+                return match button {
+                    Button::Stick { push } => Some(CurveStart { push }),
+                    Button::Laps => Some(CurveAlign),
+                    Button::Back => Some(Close),
+                    _ => None,
+                };
+            }
+            return match button {
+                Button::Laps if self.centered => Some(CurveAlign),
+                Button::Measure if self.centered => Some(VerifyStart),
+                Button::Apply if self.centered => Some(VerifyReverse),
+                Button::Mode => Some(VerifyRaw),
+                Button::Less => Some(VerifyPrev),
+                Button::More => Some(VerifyNext),
+                Button::Prev => Some(VerifyMore),
+                Button::Next => Some(VerifyFewer),
+                Button::Back => Some(Close),
+                _ => None,
+            };
         }
         if let Button::Stick { push } = button {
             return (self.steps[FULL].seed > 0).then_some(CurveStart { push });
@@ -284,6 +368,26 @@ impl CurveDraft {
             return Ok(());
         }
         match action {
+            VerifyStart | VerifyReverse => {
+                let v = self.verification.as_mut().unwrap();
+                v.sequence += 1;
+                v.test.reverse = action == VerifyReverse;
+                v.round = 1;
+                if let Err(error) = client.request(Command::StartLinearityTest {
+                    session_id,
+                    expected_revision: revision,
+                    push: v.sequence,
+                    test: v.test,
+                }) {
+                    let _ = client.request(Command::CancelCurveProbe { session_id });
+                    return Err(error);
+                }
+                self.phase = CurvePhase::Turning(v.sequence);
+            }
+            VerifyRaw | VerifyFewer | VerifyMore | VerifyPrev | VerifyNext => {
+                self.verification.as_mut().unwrap().adjust(action);
+                self.phase = CurvePhase::Ready;
+            }
             CurveStart { push } => {
                 if self.pad_action(Button::Stick { push }) != Some(action) {
                     return Ok(());
@@ -390,12 +494,61 @@ mod tests {
             session_id: Uuid::new_v4(),
             seeds: [3277, 8192, 16384, 24575, 29490, i16::MAX],
             push: 0,
+            round: 0,
             centered: true,
             phase: CurveProbePhase::Ready,
         };
         let mut draft = CurveDraft::new(&Gyro::default());
         draft.observe(status.session_id, Some(&status));
         (draft, status)
+    }
+
+    #[test]
+    fn verification_is_button_driven_and_never_fits_a_curve() {
+        let (mut d, mut s) = ready();
+        let test = LinearityTest {
+            speeds: [67, 27],
+            repeats: 1,
+            compensated: true,
+            reverse: false,
+        };
+        d.verification = Some(Verification::new(test));
+        assert_eq!(d.pad_action(Button::Stick { push: 42 }), None);
+        assert_eq!(d.pad_action(Button::Measure), Some(Action::VerifyStart));
+        assert_eq!(d.pad_action(Button::Apply), Some(Action::VerifyReverse));
+        let v = d.verification.as_mut().unwrap();
+        v.adjust(Action::VerifyNext);
+        assert_eq!(v.test.speeds, [20, 10]);
+        v.adjust(Action::VerifyPrev);
+        assert_eq!(v.test.speeds, test.speeds);
+        v.adjust(Action::VerifyFewer);
+        assert_eq!(v.test.repeats, 5);
+        v.adjust(Action::VerifyMore);
+        v.adjust(Action::VerifyRaw);
+        assert_eq!(v.test.repeats, 1);
+        assert!(!v.test.compensated);
+        assert_eq!(d.pad_action(Button::Laps), Some(Action::CurveAlign));
+        d.aligning = true;
+        assert_eq!(
+            d.pad_action(Button::Stick { push: 42 }),
+            Some(Action::CurveStart { push: 42 })
+        );
+        assert_eq!(d.pad_action(Button::Measure), None);
+        d.phase = CurvePhase::Turning(42);
+        s.push = 42;
+        s.phase = CurveProbePhase::Interrupted;
+        d.observe(s.session_id, Some(&s));
+        assert!(!d.aligning);
+        assert_eq!(d.verification.unwrap().sequence, 42);
+        d.phase = CurvePhase::Turning(43);
+        assert_eq!(d.pad_action(Button::Back), Some(Action::CurveCancel));
+        assert_eq!(d.pad_action(Button::Mode), None);
+        s.push = 43;
+        s.phase = CurveProbePhase::Finished;
+        d.observe(s.session_id, Some(&s));
+        assert_eq!(d.pad_action(Button::Back), Some(Action::Close));
+        assert_eq!(d.pad_action(Button::Measure), Some(Action::VerifyStart));
+        assert!(d.fitted().is_err());
     }
 
     #[test]

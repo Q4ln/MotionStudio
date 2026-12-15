@@ -46,6 +46,7 @@ export function ProfileLibrary({
   onDelete,
   onRestore,
   onSwitching,
+  onLinkGame,
 }: {
   entries: Entry[];
   games: LibraryGame[];
@@ -74,6 +75,7 @@ export function ProfileLibrary({
   onDelete: (entry: Entry) => void;
   onRestore: (entry: Entry) => void;
   onSwitching: (gameId?: string) => void;
+  onLinkGame: (gameId: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [bulkMode, setBulkMode] = useState(false);
@@ -171,6 +173,8 @@ export function ProfileLibrary({
                 <h3 translate={game ? 'no' : undefined}>
                   {game?.name ?? (hasGames && effectiveBrowse === allGamesValue ? '全部游戏' : '桌面')}
                 </h3>
+                {game && <button type="button" className="ghost-btn" disabled={blocked || !game.profile_ids.length}
+                  onClick={() => onLinkGame(game.id)}>关联游戏</button>}
                 {(game || effectiveBrowse !== allGamesValue) && (
                   <button type="button" className="ghost-btn" onClick={() => onSwitching(game?.id ?? '')}>
                     {game

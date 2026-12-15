@@ -1,6 +1,6 @@
 [package]
 name = "motion-studio"
-version = "0.27.0"
+version = "0.28.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -9,6 +9,7 @@ publish = false
 tauri-build = { version = "2.6.2", features = [] }
 
 [dependencies]
+portable-launcher = { path = "../crates/portable-launcher" }
 minisign-verify = "0.3"
 semver = { version = "1", features = ["serde"] }
 rustls = {version = "0.23", default-features = false, features = ["ring"] }

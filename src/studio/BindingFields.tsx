@@ -1,15 +1,16 @@
 import {SegmentedControl} from './SegmentedControl';
 import {controllerInputLabel, type ControllerLayout} from './controller-layout';
-import {useContext,useEffect,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {chordParts,inputs,outputLabel,wheelOutputs,type Action,type TriggerSettings} from '../types';
-import {triggerCompetition,type TriggerBinding} from '../mapping-triggers';
+import {MAX_DELAY_MS,triggerDefaults,triggerCompetition,type TriggerBinding} from '../mapping-triggers';
 import {t} from '../i18n';
 import {Range,Toggle} from './Controls';
 import {OptionPicker} from './OptionPicker';
-import {PadInputCaptureContext, PadInputPicker, PadInputRow, PadInputValue} from './PadInputPicker';
+import {PadInputList} from './PadInputPicker';
 import {padChoices, outputChoices} from './binding-choices';
 import {controllerCategory,controllerGroups} from './controller-catalog';
 import editorStyles from './ActionEditor.module.css';
+import commandStyles from './ControlCommandList.module.css';
 import styles from './GameProfilesPage.module.css';
 import {modifierOutputs as modifiers} from '../keyboard';
 const inputOpposites:Record<string,string>={left_stick_up:'left_stick_down',left_stick_down:'left_stick_up',left_stick_left:'left_stick_right',left_stick_right:'left_stick_left',right_stick_up:'right_stick_down',right_stick_down:'right_stick_up',right_stick_left:'right_stick_right',right_stick_right:'right_stick_left',dpad_up:'dpad_down',dpad_down:'dpad_up',dpad_left:'dpad_right',dpad_right:'dpad_left'};
@@ -20,22 +21,6 @@ export function inputConflict(a: string, b: string) {
   if (!first || !second || first[1] !== second[1]) return false;
   return first[2] !== second[2] || Boolean(first[3] && second[3]);
 }
-export function InputCaptureButton({value, recording, disabled, hint, onClick}: {
-  value: string;
-  recording: boolean;
-  disabled: boolean;
-  hint?: string;
-  onClick: () => void;
-}) {
-  return <>
-    <PadInputRow recording={recording} disabled={disabled} onRecord={onClick}
-      recordLabel="录入手柄" cancelLabel="取消手柄录入">
-      <PadInputValue label="已选手柄输入" value={value}/>
-    </PadInputRow>
-    <p className={editorStyles.hint}>{hint ?? (recording ? '全部松开后完成 · 点击取消' : '也可以选择下面的按键')}</p>
-  </>;
-}
-
 export function ControllerInputChoices({value, combo, split = false, layout = 'xbox', allowed = inputs, exclusive = [], onChange, onRecordOuter}: {
   value: string;
   combo: boolean;
@@ -88,9 +73,22 @@ const triggerHints={
   on_press:'刚按下按键的瞬间触发一次。',
   on_release:'松开按键的瞬间触发一次。',
 };
-export function ActionTriggerFields({action,onChange,peers=[],cycling=false}:{cycling?:boolean;action:TriggerBinding;onChange:(patch:Partial<TriggerSettings>)=>void;peers?:TriggerBinding[]}){
+export function DelayFields({action,onChange,help=false}:{
+  action:TriggerSettings;onChange:(patch:Pick<TriggerSettings,'start_delay_ms'|'end_delay_ms'>)=>void;help?:boolean;
+}) {
+  return <>
+    <Range label="延迟按下" min={0} max={MAX_DELAY_MS} step={1} unit=" ms" value={action.start_delay_ms??0}
+      help={help?'识别到动作后等待指定时间再输出。提前松开时会保留短按时长。':undefined}
+      onChange={ms=>onChange({start_delay_ms:Math.round(ms)})}/>
+    <Range label="延迟松开" min={0} max={MAX_DELAY_MS} step={1} unit=" ms" value={action.end_delay_ms??0}
+      help={help?'原本应结束时继续保持输出。停止映射会立即释放。':undefined}
+      onChange={ms=>onChange({end_delay_ms:Math.round(ms)})}/>
+  </>;
+}
+
+export function ActionTriggerFields({action,onChange,peers=[],cycling=false,selector='buttons',holdLayer=false}:{selector?:'buttons'|'dropdown'|'hidden';holdLayer?:boolean;cycling?:boolean;action:TriggerBinding;onChange:(patch:Partial<TriggerSettings>)=>void;peers?:TriggerBinding[]}){
  const trigger=action.trigger??'down';
- const choose=(next:TriggerSettings['trigger'])=>{if(next!==trigger)onChange({trigger:next,trigger_ms:next==='on_press'||next==='on_release'?50:250});};
+ const choose=(next:NonNullable<TriggerSettings['trigger']>)=>{if(next!==trigger)onChange(triggerDefaults(next));};
  const competition=triggerCompetition(action,peers);
  const ordinary=trigger==='down'||trigger==='on_press'||trigger==='on_release';
  const isChord=chordParts(action.input).length>1;
@@ -100,26 +98,33 @@ export function ActionTriggerFields({action,onChange,peers=[],cycling=false}:{cy
    ((trigger==='long'||trigger==='double') && competition.long!==null && competition.double!==null)
  );
  return <div className={styles.bindingFields}>
-   <SegmentedControl value={trigger} compact aria-label="动作触发方式">
-     {Object.entries(triggerNames).map(([value,label])=><button type="button" key={value} aria-pressed={trigger===value} onClick={()=>choose(value as Action['trigger'])}>{label}</button>)}
+   {selector==='dropdown' && <label className={editorStyles.reuseBar}>
+     <span>触发方式</span>
+     <select aria-label="动作触发方式" value={trigger} disabled={holdLayer} onChange={e=>choose(e.target.value as typeof trigger)}>
+       {Object.entries(triggerNames).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}
+     </select>
+   </label>}
+   {selector==='buttons' && <><SegmentedControl value={trigger} compact aria-label="动作触发方式">
+     {Object.entries(triggerNames).map(([value,label])=><button type="button" key={value} disabled={holdLayer&&value!=='down'} aria-pressed={trigger===value} onClick={()=>choose(value as typeof trigger)}>{label}</button>)}
    </SegmentedControl>
-   <p className={editorStyles.triggerHintBox}>{action.toggle ? '每触发一次就在「保持按下 / 停止输出」之间切换。' : triggerHints[trigger]}</p>
+   <p className={editorStyles.triggerHintBox}>{action.toggle ? '每触发一次就在「保持按下 / 停止输出」之间切换。' : triggerHints[trigger]}</p></>}
    {trigger!=='down'&&(!action.toggle||trigger==='short'||trigger==='long'||trigger==='double')&&<Range
      label={trigger==='long'?'长按时间':trigger==='double'?'双击间隔':trigger==='short'?'短按上限':'点按时长'}
      value={action.trigger_ms??250} min={10} max={5000} step={10} unit=" ms"
      onChange={trigger_ms=>onChange({trigger_ms})}/>}
    {trigger==='long'&&!action.toggle&&<Toggle label="长按触发后保持，直到松开" value={action.sustain!==false} onChange={sustain=>onChange({sustain})}/>}
-   {!cycling&&<><Toggle label="按一下保持，再按停止" value={!!action.toggle} onChange={toggle=>onChange({toggle})}
-     help="开启后变成开关模式：触发一次持续输出，再次触发停止。"/>
+   {!cycling&&<>{!holdLayer&&<Toggle label="按一下保持，再按停止" value={!!action.toggle} onChange={toggle=>onChange({toggle})}
+     help="开启后变成开关模式：触发一次持续输出，再次触发停止。"/>}
    <Toggle label={action.toggle?'保持期间连发':'按住连发'} value={action.turbo_ms!=null} onChange={enabled=>onChange({turbo_ms:enabled?100:null})}/></>}
    {action.turbo_ms!=null&&<Range label="连发周期" value={action.turbo_ms} min={20} max={2000} step={10} unit=" ms" onChange={turbo_ms=>onChange({turbo_ms})}/>}
+   <DelayFields action={action} onChange={onChange} help/>
    {isChord&&<>
      <Range label="组合等待时间" value={action.chord_wait_ms??80} min={0} max={500} step={10} unit=" ms" onChange={chord_wait_ms=>onChange({chord_wait_ms})}/>
      <small>默认 80 ms。先按下其中一个键时会短暂等待另一个键；超时则按单键处理，设为 0 不等待。</small>
    </>}
    <Toggle label="与同键其他功能叠加生效" value={!!action.allow_simultaneous} onChange={allow_simultaneous=>onChange({allow_simultaneous})}
      help="同一个按键绑了多个功能（如按住开镜 + 长按屏息）时，默认只会触发其中一个。开启后，这个功能会立刻生效，不会等长按或双击，也不会被它们取消。"/>
-   {hasCompetition && <div className={editorStyles.triggerHintBox}>
+   {selector!=='hidden' && hasCompetition && <div className={editorStyles.triggerHintBox}>
      {ordinary&&competition.long!==null&&<small>同键已有长按：普通动作会在松手时触发；按够长按时间后只触发长按。</small>}
      {ordinary&&competition.short!==null&&<small>同键已有短按：短按时间内松手只触发短按。</small>}
      {(ordinary||trigger==='short')&&competition.double!==null&&<small role="status">{t('同键已有双击：单次按压会等待双击间隔（{0} ms）；双击成功则取消单次动作。').replace('{0}',String(competition.double))}</small>}
@@ -127,31 +132,39 @@ export function ActionTriggerFields({action,onChange,peers=[],cycling=false}:{cy
    </div>}
  </div>;
 }
-export function InputChordFields({value,onChange,allowed=inputs,showHint=true,split=false,listen=true}: {
-  value: string;
-  onChange: (value: string) => void;
-  allowed?: string[];
-  showHint?: boolean;
-  split?: boolean;
-  listen?: boolean;
+export function ChordModifiers({parts, fixedInput, split, layout, actions, disabled, onChange, onCancel}: {
+  parts: string[];
+  fixedInput: string;
+  split: boolean;
+  layout: ControllerLayout;
+  actions: readonly Action[];
+  disabled?: boolean;
+  onChange: (parts: string[]) => void;
+  onCancel: () => void;
 }) {
-  const parts=chordParts(value);
-  const capture=useContext(PadInputCaptureContext);
-  const locked=listen&&!!capture?.locked;
-  const blocked = (others: string[]) => allowed.filter(input => others.some(other => inputConflict(input, other)));
-  const add = parts.length ? '添加组合按键' : '选择手柄输入';
-  const Picker = listen ? PadInputPicker : OptionPicker;
-  return <div className={styles.bindingFields}>
-    <span>手柄输入 · 同时按住</span>
-    {parts.map((part,i)=><div key={i} className={styles.bindingRow}>
-      <Picker label={'手柄输入 '+(i+1)} value={part} groups={padChoices(allowed, blocked(parts.filter((_,j)=>j!==i)), split)}
-        onChange={next=>onChange(parts.map((value,j)=>j===i?next:value).join('+'))}/>
-      {parts.length>1&&<button type="button" className="ghost-btn" disabled={locked} aria-label={'移除手柄输入 '+(i+1)} onClick={()=>onChange(parts.filter((_,j)=>j!==i).join('+'))}>移除</button>}
-    </div>)}
-    {parts.length<4&&<Picker label={add} placeholder={add} value={null} groups={padChoices(allowed, blocked(parts), split)}
-      className={styles.addInput} onChange={next=>onChange([...parts,next].join('+'))}/>}
-    {showHint&&<small>最多 4 个输入。组合动作生效时，优先于其中的单键动作。</small>}
+  return <div className={commandStyles.chordBar}>
+    <span>{t('组合修饰键')}:</span>
+    <InputChordFields parts={parts} fixedInput={fixedInput} layout={layout} actions={actions}
+      split={split} disabled={disabled} onChange={onChange}/>
+    {parts.length <= 1 && <button type="button" className="ghost-btn" disabled={disabled} onClick={onCancel}>取消</button>}
   </div>;
+}
+
+export function InputChordFields({parts, onChange, split, layout, actions, fixedInput, disabled}: {
+  parts: string[];
+  onChange: (parts: string[]) => void;
+  split: boolean;
+  layout?: ControllerLayout;
+  actions?: readonly Action[];
+  fixedInput?: string;
+  disabled?: boolean;
+}) {
+  const add = fixedInput ? '添加修饰键' : parts.length ? '添加组合按键' : '选择手柄输入';
+  return <PadInputList label={fixedInput ? '组合修饰键' : '手柄快捷键输入'} addLabel={add}
+    placeholder={fixedInput && parts.length === 1 ? '选择要同时按住的键…' : add}
+    parts={parts} fixedInput={fixedInput} max={4} listen={!!fixedInput} disabled={disabled} onChange={onChange}
+    choices={except => padChoices(inputs, inputs.filter(candidate =>
+      parts.some((part, i) => i !== except && inputConflict(part, candidate))), split, layout, actions)}/>;
 }
 export function OutputChordFields({action,onChange,showRepeat=true}:{action:Action;onChange:(patch:Partial<Action>)=>void;showRepeat?:boolean}) {
   const parts=chordParts(action.output),mods=modifiers.filter(v=>parts.includes(v)),main=parts.filter(v=>!modifiers.includes(v));

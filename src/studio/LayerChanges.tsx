@@ -92,6 +92,8 @@ function triggerText(action:Action|GamepadBinding){
   if(action.trigger&&action.trigger!=='down')parts.push((action.trigger_ms??250)+' ms');
   if(action.trigger==='long'&&!action.toggle&&action.sustain===false)parts.push(t('触发一次'));
   if(action.toggle)parts.push(t('输出保持'));
+  if(action.start_delay_ms)parts.push(t('延迟按下')+' '+action.start_delay_ms+' ms');
+  if(action.end_delay_ms)parts.push(t('延迟松开')+' '+action.end_delay_ms+' ms');
   if(action.turbo_ms)parts.push(t('连发')+' '+action.turbo_ms+' ms');
   if('repeat_ms' in action&&action.repeat_ms)parts.push(t('滚轮')+' '+action.repeat_ms+' ms');
   if(action.input.includes('+'))parts.push(t('组合等待时间')+' '+(action.chord_wait_ms??80)+' ms');

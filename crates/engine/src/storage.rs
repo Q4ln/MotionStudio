@@ -44,6 +44,8 @@ pub struct Settings {
     pub device_profiles: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub games: Vec<crate::game_library::Game>,
+    #[serde(skip_serializing_if = "crate::game_detection::GameDetection::is_default")]
+    pub game_detection: crate::game_detection::GameDetection,
     pub device_path: String,
     // Pre-v39 settings stored backend preferences. Consume them once without
     // changing the user's game profiles. Neither selector affects output.
@@ -93,6 +95,7 @@ impl Default for Settings {
             selected_profile: "gyro".into(),
             device_profiles: BTreeMap::new(),
             games: Vec::new(),
+            game_detection: Default::default(),
             device_path: String::new(),
             obsolete_output_backend: None,
             obsolete_gamepad_backend: None,
@@ -402,8 +405,13 @@ impl Store {
     // deletion. Keep membership for existing files even if they need repair.
     fn reconcile_game_files(&self, settings: &mut Settings) -> Result<bool> {
         let mut missing = Vec::new();
+        let desktop = &settings.game_detection.desktop_profile;
+        if !desktop.is_empty() && matches!(self.profile_path(desktop)?.try_exists(), Ok(false)) {
+            missing.push(desktop.clone());
+        }
         for game in &settings.games {
             for id in &game.profile_ids {
+                if id == desktop { continue; }
                 if matches!(self.profile_path(id)?.try_exists(), Ok(false)) {
                     missing.push(id.clone());
                 }
@@ -500,6 +508,7 @@ impl Settings {
         }
         self.io_rates.validate()?;
         self.validate_games()?;
+        self.game_detection.validate(&self.games)?;
         self.controller_overlay.validate()?;
         anyhow::ensure!(self.dualsense_lights.valid(), "Invalid controller lights");
         anyhow::ensure!(matches!(self.battery_threshold, 0 | 10 | 20 | 30), "Invalid battery threshold");

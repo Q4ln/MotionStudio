@@ -192,6 +192,8 @@ fn touch_contact_activators_and_chords_work_even_with_pointer_routing_disabled()
         allow_simultaneous: false,
         haptic: Default::default(), layer_cues: Default::default(),
         chord_wait_ms: 80,
+        start_delay_ms: 0,
+        end_delay_ms: 0,
         toggle: false,
     });
     let mut e = Engine::new(p).unwrap();
@@ -221,6 +223,8 @@ fn invalid_coordinates_cancel_touch_state_without_releasing_another_mapping() {
         allow_simultaneous: false,
         haptic: Default::default(), layer_cues: Default::default(),
         chord_wait_ms: 80,
+        start_delay_ms: 0,
+        end_delay_ms: 0,
         toggle: false,
     });
     let mut e = Engine::new(p).unwrap();

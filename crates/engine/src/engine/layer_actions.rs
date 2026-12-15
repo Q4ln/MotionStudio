@@ -143,12 +143,12 @@ impl LayerActions {
             let raw = item.inputs.iter().all(|input| value(input, false) > item.action.threshold);
             let disposition = self.chords.action(item.index);
             let state = &mut item.state;
-            let serial = state.gate.activation_serial();
+            let serial = state.output_serial();
             let active = state.recognize(&item.action, raw && !disposition.rejected, raw,
                 disposition, edges, now_ns);
             // Two distinct short pulses can overlap without a low report.
             item.fresh = !item.action.toggle && active && state.active
-                && state.gate.activation_serial() != serial;
+                && state.output_serial() != serial;
             let prior_hold = item.holding;
             let mut issued = 0;
             if !active || !enabled { item.holding = 0; }

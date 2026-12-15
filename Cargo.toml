@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/engine", "crates/host", "crates/filters", "src-tauri", "vendor/flexinput/crates/core", "vendor/flexinput/crates/engine", "vendor/flexinput/crates/hidmaestro", "vendor/flexinput/crates/devices", "vendor/flexinput/crates/modules", "vendor/flexinput/crates/virtual"]
+members = ["crates/engine", "crates/host", "crates/filters", "crates/portable-launcher", "src-tauri", "vendor/flexinput/crates/core", "vendor/flexinput/crates/engine", "vendor/flexinput/crates/hidmaestro", "vendor/flexinput/crates/devices", "vendor/flexinput/crates/modules", "vendor/flexinput/crates/virtual"]
 default-members = ["crates/engine", "crates/host"]
 resolver = "2"
 

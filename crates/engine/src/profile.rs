@@ -656,6 +656,10 @@ pub struct Action {
     pub allow_simultaneous: bool,
     #[serde(default = "default_chord_wait_ms")]
     pub chord_wait_ms: u32,
+    #[serde(default, skip_serializing_if = "crate::profile::zero_delay")]
+    pub start_delay_ms: u32,
+    #[serde(default, skip_serializing_if = "crate::profile::zero_delay")]
+    pub end_delay_ms: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -670,6 +674,17 @@ pub struct LayerCue { pub haptic: CueStrength, pub show_name: bool }
 pub(crate) fn default_chord_wait_ms() -> u32 {
     80
 }
+pub(crate) fn zero_delay(ms: &u32) -> bool {
+    *ms == 0
+}
+
+pub(crate) fn validate_output_delays(start: u32, end: u32) -> Result<()> {
+    if start > 1000 || end > 1000 {
+        bail!("延迟按下和延迟松开需为 0–1000 ms。");
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_chord_wait(ms: u32) -> Result<()> {
     if ms > 500 {
         bail!("组合等待时间需为 0–500 ms");
@@ -823,6 +838,7 @@ impl Profile {
                 }
             }
             validate_chord_wait(action.chord_wait_ms)?;
+            validate_output_delays(action.start_delay_ms, action.end_delay_ms)?;
             validate_activation(action.threshold, action.trigger_ms, action.turbo_ms)?;
             if action.name.trim().is_empty()
                 || crate::bindings::input_chord(&action.input).is_none()

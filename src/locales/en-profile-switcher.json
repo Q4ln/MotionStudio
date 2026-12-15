@@ -1,0 +1,18 @@
+{
+  "游戏与配置": "Games & profiles",
+  "搜索游戏或配置": "Search games or profiles",
+  "游戏": "Games",
+  "前台": "Foreground",
+  "已识别": "Detected",
+  "搜索结果": "Search results",
+  "{0} 个配置": "Profiles · {0}",
+  "默认": "Default",
+  "新建和导入到": "Create or import into",
+  "请先在「游戏与配置」中创建游戏分组，并为它添加配置。": "Create a game group in Games & profiles and add a profile to it first.",
+  "导入后可在「游戏与配置」中编辑和启用，不会覆盖现有配置。": "Edit or activate imported profiles in Games & profiles. Existing profiles will be kept.",
+  "去「游戏与配置」挑一套现成的，或者新建你自己的配置。": "Choose a profile in Games & profiles or create your own.",
+  "规则范围": "Rule scope",
+  "适用于桌面和未启用专用规则的游戏。": "Applies to desktop profiles and games without their own rules.",
+  "光标和快捷键仅在此游戏的配置之间切换。": "Cursor and shortcut rules switch only between profiles in this game.",
+  "此游戏需要至少两份配置才能互相切换。": "Add at least two profiles to this game to switch between them."
+}

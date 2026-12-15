@@ -38,7 +38,7 @@ import { ScopedSwitchSettings } from './studio/SwitchSettings';
 import {NotificationSettings} from './studio/NotificationSettings';
 import { GameDestination } from './studio/GameGroups';
 import { allGamesValue, gameOf, importDestination, newGameValue, noGames } from './game-library';
-import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame} from './types';
+import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame,LinearityTest} from './types';
 import { Dialog,gamepadNames } from './studio/Controls';
 import {isSensorOutput,sensorOutputLabel} from './sensor-passthrough';
 import {gamepadControlLabel,maxGamepadBindings,virtualGamepadControls} from './studio/GamepadBindingEditor';
@@ -169,7 +169,8 @@ export default function App() {
   const [targetGame,setTargetGame] = useState('');
   const [newGameName,setNewGameName] = useState('');
   const [libraryGame,setLibraryGame] = useState<string|null>(null);
-  const [switchGame,setSwitchGame] = useState<string|null>(null);
+  const [switchGame,setSwitchGame] = useState<{id:string;link:boolean}|null>(null);
+  useEffect(()=>{if(page!=='switching')setSwitchGame(null);},[page]);
   const [template, setTemplate] = useState<Template>('gamepad');
   const [batch, setBatch] = useState<BatchScope | null>(null);
   const [batchProgress,setBatchProgress] = useState<BatchProgress|null>(null);
@@ -354,7 +355,8 @@ export default function App() {
     }
   }, [workspace, firstRun, wizardOpen, configFiles.ready, incomingFile, sharedImport]);
 
-  const appliedId = active ? status?.profile_id : workspace?.settings.selected_profile;
+  const gameSelection = snapshot?.game_selection;
+  const appliedId = active ? status?.profile_id : gameSelection?.[1] ?? workspace?.settings.selected_profile;
   const editingActive = !draft || !appliedId || draft.id === appliedId;
   const pending = dirty || !!(draft && (draft.id !== appliedId || (active && draft.id === failedApplyId)));
   const needsBindings = useMemo(() => !!baseProfile && hasUnboundActions(baseProfile), [baseProfile]);
@@ -379,7 +381,7 @@ export default function App() {
     setWorkspace(data);
     setSnapshot(data.snapshot);
     if (selectId || !draftRef.current) {
-      const entry = data.profiles.find(item => item.id === (selectId ?? data.settings.selected_profile)) ?? data.profiles[0];
+      const entry = data.profiles.find(item => item.id === (selectId ?? data.snapshot.game_selection?.[1] ?? data.settings.selected_profile)) ?? data.profiles[0];
       setDraft(entry ? structuredClone(entry) : null);
     }
     const remembered = data.settings.device_path;
@@ -923,7 +925,8 @@ export default function App() {
       item.path===path && item.gamepad && !item.open_error && item.origin!=='virtual') : device;
     if(selection&&!input)throw new Error('手柄已断开，请重新连接或返回选择手柄。');
     const settingsBefore=workspace?.settings;
-    const useDeviceProfile = selection ? !selection.entry : !manualProfileSelection.current;
+    const temporaryGameProfile = gameSelection && gameSelection[1]!==settingsBefore?.selected_profile;
+    const useDeviceProfile = !temporaryGameProfile && (selection ? !selection.entry : !manualProfileSelection.current);
     if(useDeviceProfile && draft && !dirty && input?.origin==='physical' && settingsBefore &&
         settingsBefore.selected_profile===draft.id && settingsBefore.device_path!==path){
       // Upgraded workspaces keep their original, potentially customized "gamepad" profile.
@@ -1199,7 +1202,7 @@ export default function App() {
     update(profile => {
       if(keepPad){
         const {id:actionId,cycle,name,output,repeat_ms,layer_cues,...fields}=action;
-        const binding={...fields,output:padOutput,...(travel?{trigger:'down' as const,toggle:false,turbo_ms:null,allow_simultaneous:false}:{})};
+        const binding={...fields,output:padOutput,...(travel?{trigger:'down' as const,toggle:false,turbo_ms:null,allow_simultaneous:false,start_delay_ms:undefined,end_delay_ms:undefined}:{})};
         const list=profile.gamepad_bindings ??= structuredClone(bindings);
         if(previousPad===undefined)list.push(binding);
         else list[previousPad]=binding;
@@ -1613,6 +1616,37 @@ export default function App() {
 
   const locked = busy || calibrating;
   const quickBlocked=dirty||locked||captureActive||measuring||!!editor||!!batch;
+  const gameBlocked=fileBlocked||quickBlocked||!draft||!!(incomingFile||sharedImport||outgoing||hidePicker||devicesOpen);
+  const detectionEnabled=!!workspace?.settings.game_detection?.enabled;
+  useLayoutEffect(()=>{
+    if(!native||!detectionEnabled)return;
+    let previous:boolean|undefined;
+    const report=()=>{
+      const blocked=gameBlocked||!!document.querySelector('dialog[open]');
+      if(previous===blocked)return;
+      previous=blocked;
+      void invoke('game_switch_context',{blocked,devicePath}).catch(()=>{});
+    };
+    report();
+    const observer=new MutationObserver(report);
+    observer.observe(document.body,{subtree:true,childList:true,attributeFilter:['open']});
+    return ()=>observer.disconnect();
+  },[native,detectionEnabled,gameBlocked,devicePath]);
+  useEffect(()=>{
+    if(!native)return;
+    let live=true;
+    const sub=listen('studio-game-selection',()=>{if(live)void syncEngineSnapshot().catch(()=>{});});
+    return ()=>{live=false;void sub.then(remove=>remove()).catch(()=>{});};
+  },[native]);
+  const seenSelection=useRef(0);
+  useEffect(()=>{
+    if(!gameSelection||gameSelection[0]<=seenSelection.current)return;
+    const target=entries.find(entry=>entry.id===gameSelection[1]);
+    if(!target||gameBlocked||dirtyRef.current||inFlight.current||document.querySelector('dialog[open]'))return;
+    seenSelection.current=gameSelection[0];
+    setDraft(current=>current===draft&&current.id!==target.id?structuredClone(target):current);
+    setFailedApplyId(null);
+  },[gameSelection,entries,gameBlocked,draft]);
   useEffect(()=>{
     if(native)void invoke('editing_draft',{blocked:quickBlocked}).catch(()=>{});
   },[native,quickBlocked]);
@@ -1749,15 +1783,15 @@ export default function App() {
     }}).catch(error=>console.warn('Tray menu',error));
   },[native,!!workspace,trayLanguage,trayAction,trayEnabled,trayReady,trayCurrent,trayProfiles]);
 
-  const openCalibration = useCallback((mode?: 'angle'|'flick'|'curve') => {
+  const openCalibration = useCallback((mode?: 'angle'|'flick'|'curve', verification?:LinearityTest) => {
     if (profileId) void run(() => invoke('open_calibration_window', {
-      profileId, curveMode:mode && mode==='curve',
+      profileId, verification, curveMode:mode && mode==='curve',
       flickMode:mode && mode==='flick', theme:document.documentElement.dataset.theme==='light'?'light':'dark',
     }));
   }, [profileId, run]);
   const openAngleCalibration = useCallback(() => openCalibration(measuringRef.current ? undefined : 'angle'), [openCalibration]);
   const openFlickCalibration = useCallback(() => openCalibration('flick'), [openCalibration]);
-  const openCurveCalibration = useCallback(() => openCalibration('curve'), [openCalibration]);
+  const openCurveCalibration = useCallback((test?:LinearityTest) => openCalibration('curve',test), [openCalibration]);
   const canMeasure = status?.state === 'running' && status.emitting && !!status.device
     && !pending && !captureActive && !editingLayer && !status.active_layers?.length
     && !batch && !bindingWindowId && runningProfile === profileId;
@@ -1794,7 +1828,8 @@ export default function App() {
         onGameTab={tab=>navigate('games',tab)}
         canSave={canSave} canPlay={canObserve&&!locked&&!needsBindings}
         onSave={()=>{if(dirty&&!locked)void run(saveDraft);}} onPlay={()=>void run(()=>startMapping(true))} onDisable={disableGamepad}/>}
-      profiles={profileOptions} games={games}
+      profiles={profileOptions} games={games} detectedGame={snapshot?.detected_game}
+      onOpenLibrary={id=>{setLibraryGame(id);setLibraryView('local');navigate('profiles');}}
       profileId={draft?.id ?? ''} activeProfileId={active ? runningProfile : null} editingActive={editingActive}
       onSelectProfile={id => { const entry = entries.find(item => item.id === id); if (entry) selectProfile(entry); }}
       onChooseCommunity={(community,gameId) => setSharedImport({community,gameId})}
@@ -1894,7 +1929,7 @@ export default function App() {
             <p className="studio-muted">挑一个顺手的模板，马上就能给游戏配键。</p>
             <div className="studio-actions"><button type="button" className="primary-btn" onClick={() => openCreate()}>新建游戏配置</button>
             <button type="button" className="secondary-btn" onClick={()=>openJsmImport()}>导入文本配置</button>
-            <button type="button" className="secondary-btn" onClick={() => navigate('profiles')}>配置列表</button></div>
+            <button type="button" className="secondary-btn" onClick={() => navigate('profiles')}>游戏与配置</button></div>
           </section>)}
       {devicesOpen && <DeviceOverlay card={controllerCard} onClose={()=>setDevicesOpen(false)}>{close=><>
         {notice&&<div key={notice.id} className={notice.error?'studio-note studio-error':'studio-toast'} role={notice.error?'alert':'status'}>{notice.text}</div>}
@@ -1924,8 +1959,11 @@ export default function App() {
         onCreate={() => openCreate(libraryDestination)}
         onImportJsm={()=>openJsmImport(libraryDestination)} onDelete={entry => { setNotice(null); setDeleting(entry); }}
         onRestore={entry => void run(async () => { await invoke('restore_backup', { id: entry.id }); await refresh(entry.id); }, '已恢复上一份有效配置')}
-        onSwitching={gameId => { setSwitchGame(gameId ?? ''); navigate('switching'); }} />}
-      {page === 'switching' && workspace && <ScopedSwitchSettings key={switchGame ?? editingGameId} gameId={switchGame ?? editingGameId} onEdit={editGame} entries={entries} settings={workspace.settings} busy={busy}
+        onLinkGame={id => {setSwitchGame({id,link:true}); navigate('switching');}}
+        onSwitching={id => {setSwitchGame({id:id ?? '',link:false}); navigate('switching');}} />}
+      {page === 'switching' && workspace && <ScopedSwitchSettings gameId={switchGame?.id ?? editingGameId} editingGameId={editingGameId} onEdit={editGame} entries={entries} settings={workspace.settings} busy={busy}
+        initialLinkGame={switchGame?.link ? switchGame.id : undefined} initialTab={switchGame&&!switchGame.link?'cursor':'game'}
+        onSaveDetection={game_detection=>run(()=>changeSettings({game_detection}),undefined,true)}
         onChange={patch => void run(() => changeSettings(patch))} status={status} onPadCapture={bindingCapture}
         onSaveRules={rules=>run(()=>changeSettings({shortcut_rules:rules}),undefined,true)}
         onPreparePad={async()=>{

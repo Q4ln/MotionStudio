@@ -1,64 +1,11 @@
-import studioTokens from '../styles/tokens.css?raw';
-import {controllerShell,GENERIC_PATHS} from './controller-artwork';
 import {t} from '../i18n';
-import {isAnalogGamepadBinding} from '../mapping-triggers';
-import {isSensorOutput, sensorOutputLabel} from '../sensor-passthrough';
-import {chordParts, gyroInputLabel, type GamepadTarget, type Profile, type TriggerSettings} from '../types';
-import {controllerInputLabel, dualShockLabels, extensionControls, type ControllerLayout} from './controller-layout';
-import {physicalControl} from './controller-mapping-overview';
-import {actionOutputLabel, gamepadControlLabel} from './GamepadBindingEditor';
-import {cameraControlEntries} from './mapping-commands';
-
-export type ActionMapCardTheme = 'dark' | 'light';
-export type ActionMapCardLayout = ControllerLayout;
-
-const cardTriggerNames: Record<NonNullable<TriggerSettings['trigger']>, string> = {
-  down: '普通按压',
-  double: '双击',
-  long: '长按',
-  on_press: '开始按压',
-  on_release: '释放按压',
-  short: '短按',
-};
-
-const cardGamepadNames: Record<GamepadTarget, string> = {
-  none: '键盘与鼠标',
-  xbox_360: 'Xbox 360',
-  dualshock_4: 'DualShock 4（PS4）',
-  dualsense: 'DualSense（PS5）',
-};
-
-export type ActionMapCardOptions = {
-  layout: ActionMapCardLayout;
-  theme: ActionMapCardTheme;
-  showOutputs: boolean;
-  layerName?: string;
-  split?: boolean;
-};
-
-export type ActionMapRow = {
-  badge: string;
-  action: string;
-  triggerTag?: string;
-  output?: string;
-};
-
-export type ActionMapGroup = {
-  id: string;
-  title: string;
-  side: 'left' | 'right' | 'bottom';
-  anchor?: [number, number];
-  rows: ActionMapRow[];
-};
-
-export type ActionMapData = {
-  title: string;
-  subtitle: string;
-  gyroSummary: string;
-  boundControls: Set<string>;
-  groups: ActionMapGroup[];
-  totalCount: number;
-};
+import type {Profile} from '../types';
+import {dualShockLabels} from './controller-layout';
+import {controllerShell, GENERIC_PATHS} from './controller-artwork';
+import {buildActionMapData, guideRows, type ActionMapCardLayout, type ActionMapCardOptions,
+  type ActionMapGroup, type ActionMapRow} from './action-map-data';
+export {buildActionMapData, type ActionMapCardLayout, type ActionMapCardOptions,
+  type ActionMapCardTheme} from './action-map-data';
 
 function esc(value: string): string {
   return value
@@ -81,254 +28,7 @@ function textMetrics(size: number, weight: number) {
     ctx.font = style;
     return ctx.measureText(text).width;
   };
-  const fit = (text: string, available: number) => {
-    if (width(text) <= available) return text;
-    const chars = Array.from(text);
-    let lo = 0, hi = chars.length;
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2);
-      if (width(chars.slice(0, mid).join('') + '…') <= available) lo = mid;
-      else hi = mid - 1;
-    }
-    return chars.slice(0, lo).join('').trimEnd() + '…';
-  };
-  return {width, fit};
-}
-
-function shortInputBadge(input: string, layout: ActionMapCardLayout, split: boolean): string {
-  const ps = layout === 'ps';
-  const map: Record<string, string> = {
-    south: ps ? dualShockLabels.south : 'A',
-    east: ps ? dualShockLabels.east : 'B',
-    west: ps ? dualShockLabels.west : 'X',
-    north: ps ? dualShockLabels.north : 'Y',
-    left_trigger: ps ? 'L2' : 'LT',
-    right_trigger: ps ? 'R2' : 'RT',
-    left_trigger_soft: (ps ? 'L2' : 'LT') + ' ' + t('轻拉'),
-    left_trigger_full: (ps ? 'L2' : 'LT') + ' ' + t('全拉'),
-    right_trigger_soft: (ps ? 'R2' : 'RT') + ' ' + t('轻拉'),
-    right_trigger_full: (ps ? 'R2' : 'RT') + ' ' + t('全拉'),
-    left_shoulder: ps ? 'L1' : 'LB',
-    right_shoulder: ps ? 'R1' : 'RB',
-    dpad_up: '↑',
-    dpad_down: '↓',
-    dpad_left: '←',
-    dpad_right: '→',
-    left_stick: ps ? 'L' : 'LS',
-    right_stick: ps ? 'R' : 'RS',
-    left_stick_click: ps ? 'L3' : 'LS↓',
-    right_stick_click: ps ? 'R3' : 'RS↓',
-    left_stick_up: 'LS ↑',
-    left_stick_down: 'LS ↓',
-    left_stick_left: 'LS ←',
-    left_stick_right: 'LS →',
-    right_stick_up: 'RS ↑',
-    right_stick_down: 'RS ↓',
-    right_stick_left: 'RS ←',
-    right_stick_right: 'RS →',
-    left_stick_inner: 'LS ' + t('内圈'),
-    left_stick_outer: 'LS ' + t('外圈'),
-    right_stick_inner: 'RS ' + t('内圈'),
-    right_stick_outer: 'RS ' + t('外圈'),
-    back: ps ? controllerInputLabel('back', layout) : 'View',
-    start: ps ? 'Options' : 'Menu',
-    guide: ps ? dualShockLabels.guide : 'Home',
-    touchpad: t('触摸板'),
-    touch1: t('接触 1'),
-    touch2: t('接触 2'),
-    touch_swipe_up: t('上滑'),
-    touch_swipe_down: t('下滑'),
-    touch_swipe_left: t('左滑'),
-    touch_swipe_right: t('右滑'),
-    left_paddle1: 'L4',
-    right_paddle1: 'R4',
-    left_paddle2: 'L5',
-    right_paddle2: 'R5',
-    misc1: 'M1',
-    misc2: 'M2',
-    misc3: 'M3',
-    misc4: 'M4',
-    misc5: 'M5',
-    misc6: 'M6',
-  };
-  return chordParts(input)
-    .map(part => {
-      const ring = /^(left|right)_stick_(inner|outer)_(up|down|left|right)$/.exec(part);
-      if (ring) return map[ring[1]+'_stick_'+ring[2]]+' '+map['dpad_'+ring[3]];
-      return map[part] ?? controllerInputLabel(part, layout, split);
-    })
-    .join('+');
-}
-
-function groupIdForControl(control: string): string {
-  if (control === 'left_trigger' || control === 'left_shoulder') return 'left_top';
-  if (control === 'left_stick') return 'left_stick';
-  if (control.startsWith('dpad_')) return 'dpad';
-  if (control === 'right_trigger' || control === 'right_shoulder') return 'right_top';
-  if (control === 'north' || control === 'west' || control === 'east' || control === 'south') return 'face';
-  if (control === 'right_stick') return 'right_stick';
-  if (control === 'back' || control === 'guide' || control === 'start' || control === 'touchpad') return 'center';
-  if ((extensionControls as readonly string[]).includes(control)) return 'extra';
-  return 'special';
-}
-
-export function buildActionMapData(profile: Profile, options: ActionMapCardOptions): ActionMapData {
-  const {layout, showOutputs, layerName, split = false} = options;
-  const ps = layout === 'ps';
-  const boundControls = new Set<string>();
-  const buckets = new Map<string, ActionMapRow[]>();
-  const pushRow = (groupId: string, row: ActionMapRow) => {
-    const list = buckets.get(groupId);
-    if (list) list.push(row);
-    else buckets.set(groupId, [row]);
-  };
-
-  // 1. Bound Actions
-  for (const action of profile.actions) {
-    const parts = chordParts(action.input);
-    if (!parts.length) continue;
-    for (const part of parts) boundControls.add(physicalControl(part));
-    const trigger = action.trigger ?? 'down';
-    const triggerTags: string[] = [];
-    if (trigger !== 'down') triggerTags.push(t(cardTriggerNames[trigger]));
-    if (action.toggle) triggerTags.push(t('输出保持'));
-    if (action.turbo_ms != null) triggerTags.push(t('连发'));
-    if (action.cycle) triggerTags.push(t('按次循环'));
-    const outText = showOutputs
-      ? actionOutputLabel(action.output, profile.virtual_gamepad, profile.layers, action.cycle)
-      : undefined;
-    const targetGroup = parts.length > 1 ? 'special' : groupIdForControl(physicalControl(parts[0]));
-    pushRow(targetGroup, {
-      badge: shortInputBadge(action.input, layout, split),
-      action: action.name.trim() || outText || t('新动作'),
-      triggerTag: triggerTags.join('·') || undefined,
-      output: outText,
-    });
-  }
-
-  // 2. Non-passthrough custom virtual gamepad remaps
-  if (profile.virtual_gamepad !== 'none' && profile.gamepad_bindings) {
-    for (const binding of profile.gamepad_bindings) {
-      const isDefaultPassthrough =
-        binding.input === binding.output &&
-        (isAnalogGamepadBinding(binding) || (binding.trigger ?? 'down') === 'down') &&
-        !binding.toggle &&
-        binding.turbo_ms == null &&
-        !binding.allow_simultaneous;
-      if (isDefaultPassthrough) continue;
-      const parts = chordParts(binding.input);
-      if (!parts.length) continue;
-      for (const part of parts) boundControls.add(physicalControl(part));
-      const trigger = binding.trigger ?? 'down';
-      const tags: string[] = [];
-      if (trigger !== 'down') tags.push(t(cardTriggerNames[trigger]));
-      if (binding.toggle) tags.push(t('输出保持'));
-      if (binding.turbo_ms != null) tags.push(t('连发'));
-      const outLabel = gamepadControlLabel(binding.output, profile.virtual_gamepad);
-      const targetGroup = parts.length > 1 ? 'special' : groupIdForControl(physicalControl(parts[0]));
-      pushRow(targetGroup, {
-        badge: shortInputBadge(binding.input, layout, split),
-        action: outLabel,
-        triggerTag: tags.join('·') || undefined,
-        output: showOutputs ? t('虚拟手柄') : undefined,
-      });
-    }
-  }
-
-  // 3. Stick Mouse & Flick Stick
-  if (profile.stick_mouse.enabled) {
-    const stickCtrl = profile.stick_mouse.stick + '_stick';
-    boundControls.add(stickCtrl);
-    pushRow(stickCtrl, {
-      badge: shortInputBadge(stickCtrl, layout, split),
-      action: t('摇杆鼠标'),
-      output: showOutputs ? t('移动鼠标') : undefined,
-    });
-  }
-  const flick = profile.gyro.motion.flick;
-  if (!isSensorOutput(profile.gyro.output) && (flick.enabled || flick.stick_aim)) {
-    const stickCtrl = flick.stick + '_stick';
-    boundControls.add(stickCtrl);
-    pushRow(stickCtrl, {
-      badge: shortInputBadge(stickCtrl, layout, split),
-      action: t(flick.stick_aim ? '连续瞄准' : '快速转向'),
-    });
-  }
-
-  // 4. Fixed Turns & Camera / Gyro bindings
-  for (const turn of profile.gyro.motion.turns) {
-    if (!turn.input) continue;
-    const ctrl = physicalControl(turn.input);
-    boundControls.add(ctrl);
-    pushRow(groupIdForControl(ctrl), {
-      badge: shortInputBadge(turn.input, layout, split),
-      action: turn.name || t('定角转身'),
-      triggerTag: `${turn.degrees > 0 ? '+' : ''}${turn.degrees}°`,
-    });
-  }
-  for (const [ctrl, camList] of cameraControlEntries(profile)) {
-    boundControls.add(ctrl);
-    for (const cam of camList) {
-      pushRow(groupIdForControl(ctrl), {
-        badge: shortInputBadge(cam.input, layout, split),
-        action: cam.label,
-      });
-    }
-  }
-
-  const leftTopAnchor: [number, number] = [270, 82];
-  const leftStickAnchor: [number, number] = ps ? [424, 450] : [292, 298];
-  const dpadAnchor: [number, number] = ps ? [292, 298] : [424, 456];
-  const rightTopAnchor: [number, number] = [855, 82];
-  const faceAnchor: [number, number] = [830, 298];
-  const rightStickAnchor: [number, number] = [698, 450];
-
-  const defs: Omit<ActionMapGroup, 'rows'>[] = [
-    {id: 'left_top', title: t('左肩键与扳机'), side: 'left', anchor: leftTopAnchor},
-    {id: 'left_stick', title: t('左摇杆'), side: 'left', anchor: leftStickAnchor},
-    {id: 'dpad', title: t('方向键'), side: 'left', anchor: dpadAnchor},
-    {id: 'right_top', title: t('右肩键与扳机'), side: 'right', anchor: rightTopAnchor},
-    {id: 'face', title: t('面部按键'), side: 'right', anchor: faceAnchor},
-    {id: 'right_stick', title: t('右摇杆'), side: 'right', anchor: rightStickAnchor},
-    {id: 'center', title: t('中央按键与触摸板'), side: 'bottom'},
-    {id: 'extra', title: t('背键与扩展键'), side: 'bottom'},
-    {id: 'special', title: t('组合键与特殊动作'), side: 'bottom'},
-  ];
-
-  // For PS layout, swap vertical order of left_stick & dpad on left column so leader lines never cross!
-  const orderedDefs = ps
-    ? [defs[0], defs[2], defs[1], defs[3], defs[4], defs[5], defs[6], defs[7], defs[8]]
-    : defs;
-
-  const groups: ActionMapGroup[] = orderedDefs.map(def => ({
-    ...def,
-    rows: buckets.get(def.id) ?? [],
-  }));
-
-  const g = profile.gyro;
-  const inputLabel = (v: string) => shortInputBadge(v, layout, split);
-  const gyroSummary = !g.enabled
-    ? t('体感已关闭')
-    : isSensorOutput(g.output)
-      ? sensorOutputLabel(g.output)
-      : `${t('体感瞄准')} · ${
-          g.activation === 'always'
-            ? t('始终开启')
-            : `${t(g.activation_mode === 'toggle' ? '切换' : '按住')} ${gyroInputLabel(g.activation, inputLabel)}`
-        }`;
-
-  const totalCount = groups.reduce((sum, item) => sum + item.rows.length, 0);
-
-  return {
-    title: profile.name || 'Motion Studio',
-    subtitle: [layerName ? `${t('配置层')} · ${layerName}` : '', t(cardGamepadNames[profile.virtual_gamepad])]
-      .filter(Boolean)
-      .join(' · '),
-    gyroSummary,
-    boundControls,
-    groups,
-    totalCount,
-  };
+  return width;
 }
 
 function controllerArtworkSvg(layout: ActionMapCardLayout, bound: Set<string>, palette: Record<string, string>): string {
@@ -337,21 +37,21 @@ function controllerArtworkSvg(layout: ActionMapCardLayout, bound: Set<string>, p
 
   const fillOf = (ctrl: string) => (bound.has(ctrl) ? palette.ctrlBoundFill : palette.ctrlFill);
   const strokeOf = (ctrl: string) => (bound.has(ctrl) ? palette.leader : palette.ctrlStroke);
-  const textOf = (ctrl: string) => (bound.has(ctrl) ? palette.leader : palette.ctrlLabel);
+  const textOf = (ctrl: string) => (bound.has(ctrl) ? palette.ctrlText : palette.ctrlLabel);
   const dpadTransform = ps ? ' transform="translate(-132 -158)"' : '';
   const lsX = ps ? 424 : 292;
   const lsY = ps ? 450 : 298;
 
   const shellPath = controllerShell[layout];
 
-  const bubble = (cx: number, cy: number, r: number, ctrl: string, label: string, fs = 24) => `
+  const bubble = (cx: number, cy: number, r: number, ctrl: string, label: string, fs = 32) => `
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="${fillOf(ctrl)}" stroke="${strokeOf(ctrl)}" stroke-width="4" />
     <text x="${cx}" y="${cy + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${textOf(ctrl)}">${esc(label)}</text>
   `;
 
   const stick = (cx: number, cy: number, ctrl: string, label: string) => `
     <circle cx="${cx}" cy="${cy}" r="76" fill="${palette.shellInner}" stroke="${strokeOf(ctrl)}" stroke-width="4" />
-    <circle cx="${cx}" cy="${cy}" r="54" fill="${fillOf(ctrl)}" stroke="${strokeOf(ctrl)}" stroke-width="4" />
+    <circle cx="${cx}" cy="${cy}" r="55" fill="${fillOf(ctrl)}" stroke="${strokeOf(ctrl)}" stroke-width="4" />
     <text x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="24" font-weight="700" fill="${textOf(ctrl)}">${esc(label)}</text>
   `;
 
@@ -369,7 +69,7 @@ function controllerArtworkSvg(layout: ActionMapCardLayout, bound: Set<string>, p
     <text x="864" y="64" text-anchor="middle" font-size="22" font-weight="700" fill="${textOf('right_trigger')}">${ps ? 'R2' : 'RT'}</text>
 
     <!-- Shell -->
-    <path d="${shellPath}" fill="${palette.shellFill}" stroke="${palette.shellStroke}" stroke-width="5" />
+    <path d="${shellPath}" fill="url(#shell)" stroke="${palette.shellStroke}" stroke-width="5" />
     <path d="${GENERIC_PATHS.leftGrip}" fill="none" stroke="${palette.shellDetail}" stroke-width="3" />
 
     <!-- Bumpers -->
@@ -380,7 +80,8 @@ function controllerArtworkSvg(layout: ActionMapCardLayout, bound: Set<string>, p
 
     <!-- D-Pad -->
     <g${dpadTransform}>
-      <circle cx="424" cy="456" r="76" fill="${palette.shellInner}" stroke="${palette.shellDetail}" stroke-width="3" />
+      <circle cx="424" cy="456" r="83" fill="${palette.shellDetail}" stroke="${palette.shellStroke}" stroke-width="3" />
+      <rect x="398" y="431" width="52" height="50" fill="${palette.ctrlFill}" />
       <path d="${GENERIC_PATHS.dpadUp}" fill="${fillOf('dpad_up')}" stroke="${strokeOf('dpad_up')}" stroke-width="3.5" />
       <path d="${GENERIC_PATHS.dpadDown}" fill="${fillOf('dpad_down')}" stroke="${strokeOf('dpad_down')}" stroke-width="3.5" />
       <path d="${GENERIC_PATHS.dpadLeft}" fill="${fillOf('dpad_left')}" stroke="${strokeOf('dpad_left')}" stroke-width="3.5" />
@@ -405,173 +106,233 @@ function controllerArtworkSvg(layout: ActionMapCardLayout, bound: Set<string>, p
   `;
 }
 
-export function buildActionMapSvg(profile: Profile, options: ActionMapCardOptions): string {
-  const data = buildActionMapData(profile, options);
-  const palette = {
-    bg: 'var(--bg-0)', bgGrad: 'var(--bg-1)', cardBg: 'var(--bg-2)', cardBorder: 'var(--border-1)',
-    textStrong: 'var(--text-strong)', textMid: 'var(--text-mid)', textMuted: 'var(--text-muted)',
-    accent: 'var(--accent)', accentSoft: 'var(--bg-btn-primary)', accentText: 'var(--accent)',
-    badgeBorder: 'var(--border-1)', outputBg: 'var(--bg-input)', shellFill: 'var(--bg-btn-hover)',
-    shellInner: 'var(--bg-input)', shellStroke: 'var(--border-strong)', shellDetail: 'var(--border-1)',
-    ctrlFill: 'var(--bg-btn)', ctrlStroke: 'var(--text-muted)', ctrlLabel: 'var(--text-mid)',
-    ctrlBoundFill: 'color-mix(in srgb, var(--telemetry-green) 16%, var(--bg-input))', leader: 'var(--telemetry-green)',
+// The same self-contained SVG is used in WebView previews, quick view and PNG export.
+// All positions are in logical pixels. Measure before placing a row so no interactive
+// tooltip or ellipsis is needed to recover a key, modifier or long action name.
+const themes = {
+  light: {paper:'#ffffff', ink:'#142039', sub:'#536680', rule:'#dfe7f2', tint:'#e9f1ff', wash:'#f6f9fe',
+    accent:'#225dce', key:'#205bc4', edge:'#bfd6fb', danger:'#b22b39', shell:'#c6d4e9', rubber:'#374760'},
+  dark: {paper:'#151e29', ink:'#eef6fb', sub:'#b8c6d2', rule:'#303e4a', tint:'#183b40', wash:'#101923',
+    accent:'#56e0cd', key:'#8cefdc', edge:'#33575b', danger:'#ff9fa9', shell:'#263445', rubber:'#0d141c'},
+};
+
+type Block = {svg:string; height:number};
+const at = (x:number, y:number, svg:string) => svg ? `<g transform="translate(${x} ${y})">${svg}</g>` : '';
+
+function wrap(value:string, max:number, width:(s:string) => number) {
+  const lines:string[] = [];
+  let current = '';
+  for (const word of value.trim().match(/[a-zA-Z0-9_.-]+|./gu) ?? []) {
+    if (current && width(current + word) > max) {
+      lines.push(current.trimEnd());
+      current = '';
+    }
+    if (!current && !word.trim()) continue;
+    if (width(word) <= max) current += word;
+    else for (const ch of word) {
+      if (width(current + ch) > max) { lines.push(current); current = ''; }
+      current += ch;
+    }
+  }
+  if (current) lines.push(current.trimEnd());
+  return lines;
+}
+
+export function buildActionMapSvg(profile: Profile, options: ActionMapCardOptions) {
+  const data = buildActionMapData(profile,options);
+  const spatial = options.style === 'controller';
+  const c = themes[options.theme];
+  const W = spatial ? 1240 : 720;
+  const pad = 32;
+  const inner = W - 2 * pad;
+  const art = controllerArtworkSvg(options.layout, data.boundControls, {
+    shellStroke:c.shell, shellDetail:c.shell, shellInner:c.rubber, ctrlStroke:c.rubber,
+    ctrlFill:options.theme === 'light' ? '#27374e' : '#0a1019',
+    ctrlLabel:'#eef6fb', ctrlText:options.theme === 'light' ? '#ffffff' : '#092324',
+    ctrlBoundFill:c.accent, leader:c.accent,
+  });
+  const controller = (x:number,y:number,w:number) => at(x,y,
+    `<g transform="scale(${w/1120})">${art}</g>`);
+  const text = (x:number, y:number, value:string, size:number, color=c.ink, weight=500, align='start') =>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${align}" fill="${color}">${esc(value)}</text>`;
+  const box = (x:number,y:number,w:number,h:number,fill:string,r=0,stroke='none') =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}"/>`;
+  const paragraph = (value:string, max:number, size:number, color=c.ink, weight=500):Block => {
+    const step = size + 7;
+    const lines = wrap(value.replace(/\s+/g,' '),max-3,textMetrics(size,weight));
+    return {height:lines.length*step,svg:lines.map((line,i) => text(0,i*step+size+1,line,size,color,weight)).join('')};
   };
-
-  const W = 1440;
-  const PAD_X = 36;
-  const HEADER_H = 98;
-  const COL_W = 392;
-  const ROW_H = 30;
-  const CARD_HEADER_H = 34;
-  const CARD_PAD_B = 12;
-  const CARD_GAP = 14;
-
-  const leftGroups = data.groups.filter(g => g.side === 'left');
-  const rightGroups = data.groups.filter(g => g.side === 'right');
-  const bottomGroups = data.groups.filter(g => g.side === 'bottom' && g.rows.length > 0);
-
-  const cardHeight = (rows: ActionMapRow[]) =>
-    CARD_HEADER_H + Math.max(1, rows.length) * ROW_H + CARD_PAD_B;
-
-  const layoutColumn = (groups: ActionMapGroup[], x: number) => {
-    let y = HEADER_H + 16;
-    return groups.map(group => {
-      const h = cardHeight(group.rows);
-      const box = {group, x, y, w: COL_W, h};
-      y += h + CARD_GAP;
-      return box;
-    });
-  };
-
-  const leftBoxes = layoutColumn(leftGroups, PAD_X);
-  const rightBoxes = layoutColumn(rightGroups, W - PAD_X - COL_W);
-
-  const leftBottom = leftBoxes.length ? leftBoxes[leftBoxes.length - 1].y + leftBoxes[leftBoxes.length - 1].h : HEADER_H + 400;
-  const rightBottom = rightBoxes.length ? rightBoxes[rightBoxes.length - 1].y + rightBoxes[rightBoxes.length - 1].h : HEADER_H + 400;
-  const mainBottom = Math.max(leftBottom, rightBottom, HEADER_H + 460);
-
-  // Center controller placement
-  const ctrlW = 524;
-  const ctrlH = (ctrlW * 700) / 1120;
-  const ctrlX = (W - ctrlW) / 2;
-  const ctrlY = HEADER_H + Math.max(44, (mainBottom - HEADER_H - ctrlH) / 2);
-  const ctrlScale = ctrlW / 1120;
-
-  // Bottom strip layout
-  let bottomEnd = mainBottom;
-  const bottomBoxes: {group: ActionMapGroup; x: number; y: number; w: number; h: number}[] = [];
-  if (bottomGroups.length) {
-    const startY = mainBottom + 18;
-    const totalW = W - PAD_X * 2;
-    const bw = (totalW - CARD_GAP * (bottomGroups.length - 1)) / bottomGroups.length;
-    const maxH = Math.max(...bottomGroups.map(g => cardHeight(g.rows)));
-    bottomGroups.forEach((group, idx) => {
-      bottomBoxes.push({
-        group,
-        x: PAD_X + idx * (bw + CARD_GAP),
-        y: startY,
-        w: bw,
-        h: maxH,
+  const keys = (rows:ActionMapRow[], max:number, size:number):Block => {
+    const height = size + 13;
+    const measure = textMetrics(size,600);
+    const measureLabel = textMetrics(size-1,500);
+    let x = 0, y = 0, svg = '';
+    const place = (w:number, content:string) => {
+      if (x > 0 && x+w > max) {x=0; y+=height+5;}
+      svg += at(x,y,content);
+      x += w+7;
+    };
+    const label = (value:string) => {
+      for (const part of wrap(value,max-2,measureLabel)) {
+        place(Math.ceil(measureLabel(part)),text(0,size+5,part,size-1,c.sub));
+      }
+    };
+    rows.forEach((row,i) => {
+      if (i) label(t('或'));
+      if (row.triggerTag) label(row.triggerTag);
+      row.keys.forEach((key,j) => {
+        if (j) label('+');
+        const face = ['south','east','north','west'].includes(row.controls[j]);
+        for (const part of wrap(key,max-21,measure)) {
+          const w = face ? height : Math.max(height,Math.ceil(measure(part))+18);
+          const chip = face ? box(0,0,w,height,c.accent,height/2) : box(0,0,w,height,c.tint,7,c.edge);
+          place(w,chip + text(w/2,size+5,part,size,face ? (options.theme === 'light' ? '#fff' : '#092324') : c.key,600,'middle'));
+        }
       });
     });
-    bottomEnd = startY + maxH;
+    return {height:y+height,svg};
+  };
+  const table = (rows:ActionMapRow[][], byKey = false, label = t('手柄按键')):Block => {
+    if (!rows.length) return {height:0,svg:''};
+    const outputs = options.showOutputs && rows.some(line => !!line[0].output);
+    const first = Math.round(inner * (byKey ? (outputs ? .40 : .49) : (outputs ? .26 : .34)));
+    const last = outputs ? Math.round(inner * .74) : inner+18;
+    const nameX = byKey ? first : 0, keyX = byKey ? 0 : first;
+    const nameW = (byKey ? last-first : first) - 18, keyW = (byKey ? first : last-first) - 18;
+    let svg = text(nameX,29,t('游戏动作'),16,c.sub) + text(keyX,29,label,16,c.sub);
+    if (outputs) svg += text(last,29,t('动作输出'),16,c.sub);
+    let y = 45;
+    for (const line of rows) {
+      const row = line[0];
+      const change = row.removed ? t('停用') : row.outputChanged ? t('输出已更改') : '';
+      const name = paragraph(change ? change + ' · ' + row.action : row.action, nameW,20,row.removed ? c.danger : c.ink,700);
+      const input = keys(line,keyW,17);
+      const output = outputs ? paragraph(row.output || '',inner-last,17,c.sub) : {svg:'',height:0};
+      const h = Math.max(name.height,input.height,output.height) + 22;
+      svg += box(0,y,inner,1,c.rule);
+      for (const [x,block] of [[nameX,name],[keyX,input],[last,output]] as const) {
+        svg += at(x,y+(h-block.height)/2,block.svg);
+      }
+      y += h;
+    }
+    return {svg,height:y};
+  };
+
+  const titleWidth = spatial ? inner : 370;
+  const title = paragraph(data.title,titleWidth,34,c.ink,750);
+  const sub = paragraph(data.subtitle,titleWidth,17,c.sub);
+  const gyro = paragraph(data.gyroSummary,titleWidth,17,c.accent,600);
+  const labelHeight = title.height + sub.height + gyro.height + 18;
+  const header = spatial ? labelHeight + 38 : Math.max(192,labelHeight + 48);
+  let svg = box(0,0,W,header,'url(#wash)');
+  if (!spatial) {
+    svg += `<g clip-path="url(#banner)"><circle cx="547" cy="${header/2}" r="129" fill="none" stroke="${c.accent}" stroke-opacity=".05" stroke-width="34"/>` +
+      `<g transform="rotate(-6 547 ${header/2})">${controller(418,header/2-81,260)}</g></g>`;
+  }
+  let y = (header-labelHeight)/2;
+  svg += at(pad,y,title.svg);
+  y += title.height + 4;
+  svg += at(pad,y,sub.svg);
+  y += sub.height + 14;
+  svg += at(pad,y,gyro.svg);
+  y = header;
+  function append(block:Block, gap=0) {
+    svg += at(pad,y+gap,block.svg);
+    y += gap+block.height;
+  }
+  if (data.hint) {
+    append(paragraph(data.hint,inner,18,c.accent,600),16);
+    y += 9;
   }
 
-  const H = Math.ceil(bottomEnd + 46);
-  const badge = textMetrics(12, 700);
-  const label = textMetrics(14, 600);
-  const output = textMetrics(12, 600);
+  function spatialGroup(group: ActionMapGroup, width:number):Block {
+    let svg = text(0,16,group.title,15,c.sub,600);
+    let y = 24;
+    const measure = textMetrics(16,600);
+    const keyW = Math.min(175, Math.max(48, ...group.rows.map(row =>
+      Math.ceil(measure(row.badge) + (row.triggerTag ? measure(row.triggerTag)+12 : 0))+24)));
+    for (const row of group.rows) {
+      const badge = keys([row],keyW,16);
+      const name = paragraph(row.action,width-keyW-12,19,c.ink,700);
+      const out = paragraph(row.output ?? '',width-keyW-12,15,c.sub);
+      const h = Math.max(badge.height,name.height+out.height);
+      svg += at(0,y+(h-badge.height)/2,badge.svg);
+      svg += at(keyW+12,y+(h-name.height-out.height)/2,name.svg + at(0,name.height,out.svg));
+      y += h+10;
+    }
+    return {height:y,svg};
+  }
 
-  const renderCard = (box: {group: ActionMapGroup; x: number; y: number; w: number; h: number}) => {
-    const {group, x, y, w, h} = box;
-    // Align the input and output columns within each group, including CJK labels.
-    const badgeW = Math.min(118, group.rows.reduce((w, row) =>
-      Math.max(w, Math.ceil(badge.width(row.badge)) + 18), 46));
-    const outW = Math.min(120, group.rows.reduce((w, row) =>
-      row.output ? Math.max(w, 42, Math.ceil(output.width(row.output)) + 18) : w, 0));
-    const actionW = w - 24 - badgeW - 12 - (outW ? outW + 12 : 0);
-    const rowsSvg = group.rows.length
-      ? group.rows
-          .map((row, idx) => {
-            const ry = y + CARD_HEADER_H + idx * ROW_H;
-            const badgeText = badge.fit(row.badge, badgeW - 14);
-            const outText = row.output ? output.fit(row.output, outW - 14) : '';
-            const labelText = label.fit(row.triggerTag ? row.triggerTag + ' · ' + row.action : row.action, actionW);
-            return `
-              <rect x="${x + 12}" y="${ry + 3}" width="${badgeW}" height="22" rx="6" fill="${palette.accentSoft}" stroke="${palette.accent}" stroke-opacity="0.45" stroke-width="1" />
-              <text x="${x + 12 + badgeW / 2}" y="${ry + 18}" text-anchor="middle" font-size="12" font-weight="700" fill="${palette.accentText}">${esc(badgeText)}</text>
-              <text x="${x + 12 + badgeW + 10}" y="${ry + 18.5}" font-size="14" font-weight="600" fill="${palette.textStrong}">${esc(labelText)}</text>
-              ${
-                outText
-                  ? `<rect x="${x + w - 12 - outW}" y="${ry + 3}" width="${outW}" height="22" rx="5" fill="${palette.outputBg}" stroke="${palette.badgeBorder}" stroke-width="1" />
-                     <text x="${x + w - 12 - outW / 2}" y="${ry + 17.5}" text-anchor="middle" font-size="12" font-weight="600" fill="${palette.textMid}">${esc(outText)}</text>`
-                  : ''
-              }
-            `;
-          })
-          .join('')
-      : `<text x="${x + 14}" y="${y + CARD_HEADER_H + 18}" font-size="12" fill="${palette.textMuted}">${esc(t('未设置映射'))}</text>`;
+  function spatialMap() {
+    const width = 340;
+    const artW = 458, artH = artW*700/1120;
+    const artX = (W-artW)/2;
+    const columns = (['left','right'] as const).map(side => {
+      const groups = data.groups.filter(g => g.side === side).map(group => ({group,block:spatialGroup(group,width)}));
+      const height = groups.reduce((sum,item) => sum+item.block.height+15,0);
+      return {side,groups,height};
+    });
+    const h = Math.max(artH+20,...columns.map(col => col.height));
+    const artY = (h-artH)/2;
+    let body = controller(artX,artY,artW);
+    for (const {side,groups,height} of columns) {
+      const left = side === 'left';
+      const x = left ? pad : W-pad-width;
+      const start = left ? x+width+8 : x-8;
+      let top = 0;
+      let remaining = height;
+      for (const {group,block} of groups) {
+        const [ax,ay] = group.anchor!;
+        // Terminate outside the cap so that the controller legends stay readable.
+        const margin = group.id.endsWith('_top') ? 74 : group.id === 'face' ? 116 : 86;
+        const ex = artX+(ax + (left ? -margin : margin))*artW/1120;
+        const ey = artY+ay*artW/1120;
+        // Keep the label endpoints in physical order when the two columns differ in height.
+        top = Math.max(top,Math.min(ey-block.height/2,h-remaining));
+        body += at(x,top,block.svg);
+        const fromY = top+Math.min(block.height/2,44);
+        const bend = left ? artX : artX+artW;
+        body += `<path d="M${start} ${fromY} L${bend} ${ey} H${ex}" fill="none" stroke="${c.accent}" stroke-width="1.8" opacity=".65"/>` +
+          `<circle cx="${ex}" cy="${ey}" r="5" fill="${c.accent}" stroke="${c.paper}" stroke-width="2"/>`;
+        top += block.height+15;
+        remaining -= block.height+15;
+      }
+    }
+    svg += at(0,y+20,body);
+    y += h+29;
+    for (const group of data.groups.filter(g => g.side === 'bottom')) {
+      svg += box(0,y,W,1,c.rule);
+      append(table(group.rows.map(row => [row]),true,group.title));
+      y += 8;
+    }
+  }
 
-    return `
-      <g>
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${palette.cardBg}" stroke="${palette.cardBorder}" stroke-width="1.2" />
-        <text x="${x + 14}" y="${y + 22}" font-size="12" font-weight="700" fill="${palette.textMid}">${esc(group.title)}</text>
-        <line x1="${x + 12}" y1="${y + 30}" x2="${x + w - 12}" y2="${y + 30}" stroke="${palette.cardBorder}" stroke-width="1" />
-        ${rowsSvg}
-      </g>
-    `;
-  };
-
-  const renderLeader = (box: {group: ActionMapGroup; x: number; y: number; w: number; h: number}) => {
-    if (!box.group.anchor || !box.group.rows.length) return '';
-    const isLeft = box.group.side === 'left';
-    const sx = isLeft ? box.x + box.w : box.x;
-    const sy = box.y + 20;
-    const ex = ctrlX + box.group.anchor[0] * ctrlScale;
-    const ey = ctrlY + box.group.anchor[1] * ctrlScale;
-    const mx = sx + (isLeft ? 22 : -22);
-    return `
-      <polyline points="${sx},${sy} ${mx},${sy} ${ex.toFixed(1)},${ey.toFixed(1)}" fill="none" stroke="${palette.leader}" stroke-width="1.6" stroke-opacity="0.65" stroke-dasharray="4 3" />
-      <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5" fill="${palette.leader}" />
-    `;
-  };
-
+  if (spatial) spatialMap();
+  else append(table(guideRows(data.rows.filter(row => !row.activation))));
+  if (data.rows.length === 0) append(paragraph(t('无自定义按键映射'),inner,18,c.sub),20);
+  for (const layer of data.layers) {
+    y += 16;
+    svg += box(0,y,W,1,c.rule);
+    append(paragraph(layer.name,inner,24,c.ink,700),19);
+    append(paragraph(layer.hint,inner,17,c.accent,600),6);
+    if (layer.gyroSummary) append(paragraph(layer.gyroSummary,inner,17,c.sub),5);
+    const changes = layer.rows.filter(row => !row.activation);
+    if (changes.length) append(table(guideRows(changes)));
+    else if (!layer.gyroSummary) append(paragraph(t('按键与基础层相同'),inner,17,c.sub),12);
+  }
+  y += 15;
+  const footer = options.showOutputs ? t('输出') + ' · ' + data.target : t('自定义键位');
+  svg += box(0,y,W,54,c.wash) + box(0,y,W,1,c.rule) + text(pad,y+33,'Motion Studio',17,c.ink,700) +
+    text(W-pad,y+33,footer,16,c.sub,500,'end');
+  const H = Math.ceil(y+54);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${font}" data-theme="${options.theme}">
-  <style><![CDATA[${studioTokens}]]></style>
-  <defs>
-    <linearGradient id="msCardBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="${palette.bg}" />
-      <stop offset="100%" stop-color="${palette.bgGrad}" />
-    </linearGradient>
-  </defs>
-  <rect width="${W}" height="${H}" fill="url(#msCardBg)" />
-
-  <!-- Header -->
-  <text x="${PAD_X}" y="46" font-size="28" font-weight="750" fill="${palette.textStrong}">${esc(textMetrics(28, 750).fit(data.title, W - PAD_X * 2 - 190))}</text>
-  <text x="${PAD_X}" y="72" font-size="13.5" font-weight="500" fill="${palette.textMid}">${esc(textMetrics(13.5, 500).fit(data.subtitle + ' · ' + data.gyroSummary, W - PAD_X * 2 - 190))}</text>
-  <rect x="${W - PAD_X - 166}" y="28" width="166" height="34" rx="17" fill="${palette.cardBg}" stroke="${palette.cardBorder}" stroke-width="1.2" />
-  <circle cx="${W - PAD_X - 146}" cy="45" r="5" fill="${palette.accent}" />
-  <text x="${W - PAD_X - 132}" y="50" font-size="13" font-weight="700" fill="${palette.textStrong}">Motion Studio</text>
-  <line x1="${PAD_X}" y1="${HEADER_H - 4}" x2="${W - PAD_X}" y2="${HEADER_H - 4}" stroke="${palette.cardBorder}" stroke-width="1" />
-
-  <!-- Leader Lines -->
-  ${[...leftBoxes, ...rightBoxes].map(renderLeader).join('')}
-
-  <!-- Center Controller Artwork -->
-  <g transform="translate(${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)}) scale(${ctrlScale.toFixed(4)})">
-    ${controllerArtworkSvg(options.layout, data.boundControls, palette)}
-  </g>
-
-  <!-- Callout Cards -->
-  ${leftBoxes.map(renderCard).join('')}
-  ${rightBoxes.map(renderCard).join('')}
-  ${bottomBoxes.map(renderCard).join('')}
-
-  <!-- Footer -->
-  <text x="${PAD_X}" y="${H - 16}" font-size="11.5" fill="${palette.textMuted}">${esc(t('手柄动作分布图 · 共 {0} 项配置').replace('{0}', String(data.totalCount)))}</text>
-  <text x="${W - PAD_X}" y="${H - 16}" text-anchor="end" font-size="11.5" fill="${palette.textMuted}">Motion Studio</text>
-</svg>`;
+<defs>
+  <linearGradient id="wash"><stop stop-color="${c.wash}"/><stop offset="1" stop-color="${c.tint}"/></linearGradient>
+  <linearGradient id="shell" x2="0" y2="1"><stop stop-color="${c.paper}"/><stop offset="1" stop-color="${c.shell}"/></linearGradient>
+  <clipPath id="banner">${box(0,0,W,header,c.wash)}</clipPath>
+</defs>
+${box(0,0,W,H,c.paper)}${svg}</svg>`;
 }
 
 // Standalone images in the packaged WebView must use img-src data:.
@@ -586,6 +347,8 @@ export async function renderActionMapPng(svgMarkup: string, scale = 2): Promise<
   const width = widthMatch ? Number(widthMatch[1]) : 1440;
   const height = heightMatch ? Number(heightMatch[1]) : 840;
 
+  // Keep large multi-layer images within WebView canvas dimension and memory limits.
+  scale = Math.min(scale, 32000 / height, Math.sqrt(32_000_000 / (width * height)));
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -597,8 +360,8 @@ export async function renderActionMapPng(svgMarkup: string, scale = 2): Promise<
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
-  ctx.scale(scale, scale);
-  ctx.drawImage(img, 0, 0, width, height);
+  // A capped scale is usually fractional. Paint through the final rounded pixel.
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Failed to encode PNG'))), 'image/png');
   });

@@ -1,5 +1,5 @@
 import {SegmentedControl} from './SegmentedControl';
-import {layerOps,type CueStrength,type LayerCue} from '../types';
+import {layerOps} from '../types';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel, type ControllerIdentity} from './controller-layout';
 import {useEffect,useRef,useState} from 'react';
@@ -9,24 +9,19 @@ import {controllerGroups} from './controller-catalog';
 import padLayout from '../virtual-gamepad-layout.json';
 import type {GamepadBindingRecording} from '../pad-capture';
 import {inputs} from '../types';
-import {triggerPeers,isAnalogGamepadBinding} from '../mapping-triggers';
+import {MAX_DELAY_MS,isAnalogGamepadBinding} from '../mapping-triggers';
 import {sameOutput,triggerOutput} from '../trigger-output';
 import {TriggerOutputFields} from './TriggerOutputFields';
 import type {Capture,CaptureKind} from './ActionMappings';
-import {ActionTriggerFields,InputCaptureButton,ControllerInputChoices} from './BindingFields';
+import {inputConflict,ControllerInputChoices} from './BindingFields';
+import {PadInputList,PadInputRow,PadInputValue} from './PadInputPicker';
 import {OptionPicker} from './OptionPicker';
 import {t} from '../i18n';
-import {outputChoices} from './binding-choices';
-import {MotionChoice} from './AdvancedMotion';
-import {Dialog,Range,Toggle} from './Controls';
+import {outputChoices,padChoices} from './binding-choices';
+import {CommandSettings} from './CommandGearDrawer';
+import {Dialog,Toggle} from './Controls';
 import styles from './ActionEditor.module.css';
 import {keyboardKeys,modifierOutputs as modifiers} from '../keyboard';
-
-const cueOptions = [['off','关闭'],['low','轻'],['medium','中'],['high','强']] as const;
-function CuePicker({label,value,onChange}:{label:string;value?:CueStrength;onChange:(strength:CueStrength)=>void}) {
-  return <MotionChoice label={label} value={value??'off'} options={cueOptions}
-    onChange={value=>onChange(value as CueStrength)}/>;
-}
 
 const primaryModifiers=['key:CTRL','key:ALT','key:SHIFT'];
 const keyboardRows=[['ESC',...keyboardKeys.filter(key=>key.group==='function'&&Number(key.name.slice(1))<=12).map(key=>key.name)],['GRAVE',...'1234567890','MINUS','EQUALS','BACKSPACE'],['TAB',...'QWERTYUIOP','LEFTBRACKET','RIGHTBRACKET','BACKSLASH'],['CAPSLOCK',...'ASDFGHJKL','SEMICOLON','APOSTROPHE','ENTER'],[...'ZXCVBNM','COMMA','PERIOD','SLASH'],['SPACE','LEFT','UP','DOWN','RIGHT','DELETE']];
@@ -62,7 +57,6 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
     previousCapture.current=capture?.kind;
   },[capture?.kind,action.output]);
   const input=chordParts(action.input),output=chordParts(action.output),locked=busy||!!capture||!!stickRecording;
-  const layerOutputs=output.filter(token=>token.startsWith('layer:'));
   const target=profile?.virtual_gamepad ?? 'none';
   const padButtons=virtualGamepadControls(target);
   const singleTrigger=output.length===1 ? triggerOutput(output[0]) : undefined;
@@ -72,11 +66,9 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
   const bindings=profile?.gamepad_bindings??padButtons.map(output=>({input:output,output}));
   const occupied=(control:string)=>bindings.some((binding,i)=>i!==previousPad&&binding.output===control&&isAnalogGamepadBinding(binding));
   const travel=stickOutput || (triggerPair && continuousTrigger && singleTrigger?.depth===100 && !occupied(padOutput));
-  const hasWheel=output.some(value=>wheelOutputs.includes(value));
-  const analog=input.some(value=>/^(left|right)_trigger$|_stick_(up|down|left|right)$/.test(value));
   const validMs=(value:number|undefined|null,min:number,max:number)=>value==null||Number.isInteger(value)&&value>=min&&value<=max;
   const invalidHold=output.some(v=>v.startsWith('layer:hold:'))&&((action.trigger??'down')!=='down'||!!action.toggle);
-  const ready=(!action.cycle||(output.length>=2&&!travel&&!action.toggle&&!action.turbo_ms&&!action.output.includes("layer:")))&&!invalidHold&&(!stickOutput||padLayout.sticks.includes(action.input))&&(!travel||!occupied(padOutput))&&(stickOutput||!padLayout.sticks.includes(action.input))&&(travel||!!action.name.trim())&&input.length>0&&input.length<=4&&output.length>0&&output.length<=4&&Number.isFinite(action.threshold)&&action.threshold>=0&&action.threshold<1&&validMs(action.trigger_ms,10,5000)&&validMs(action.turbo_ms,20,2000)&&validMs(action.repeat_ms,20,2000)&&validMs(action.chord_wait_ms,0,500);
+  const ready=(!action.cycle||(output.length>=2&&!travel&&!action.toggle&&!action.turbo_ms&&!action.output.includes("layer:")))&&!invalidHold&&(!stickOutput||padLayout.sticks.includes(action.input))&&(!travel||!occupied(padOutput))&&(stickOutput||!padLayout.sticks.includes(action.input))&&(travel||!!action.name.trim())&&input.length>0&&input.length<=4&&output.length>0&&output.length<=4&&Number.isFinite(action.threshold)&&action.threshold>=0&&action.threshold<1&&validMs(action.trigger_ms,10,5000)&&validMs(action.turbo_ms,20,2000)&&validMs(action.repeat_ms,20,2000)&&validMs(action.chord_wait_ms,0,500)&&validMs(action.start_delay_ms,0,MAX_DELAY_MS)&&validMs(action.end_delay_ms,0,MAX_DELAY_MS);
   const nextOutput=(value:string)=>{
     if(value.startsWith('pad:')&&padLayout.sticks.includes(value.slice(4)))return [value];
     if(!multi || stickOutput)return [value];
@@ -96,6 +88,9 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
   const inputPreview=capture?.kind==='pad'&&capture.preview?.length?capture.preview.join('+'):action.input;
   const outputPreview=capture?.kind==='key'&&capture.preview?.length?capture.preview.join('+'):action.output;
   const record=(kind:CaptureKind)=>capture?.kind===kind?onCancelCapture():onCapture(kind,false,!multi);
+  const allowedInputs=target==='none'?inputs:[...inputs,...padLayout.sticks];
+  const recordingInput=!!stickRecording||capture?.kind==='pad';
+  const combineInputs=!travel&&inputCombo;
   const showInputPicker = input.length === 0 || (!travel && inputCombo) || pickingInput || capture?.kind === 'pad' || !!stickRecording;
   const reusableActions = layerName && baseActions?.length
     ? baseActions.filter((item, idx, list) =>
@@ -131,35 +126,39 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
     <div className={styles.columns}>
       <section className={styles.panel} aria-label="手柄输入设置" data-pad-zone="binding-input">
         <div className={styles.heading}><h3>触发与按键</h3><span>1</span></div>
+        <div className={styles.selectedInputBar}>
+          <span>{input.length > 1 ? '当前组合键' : '当前按键'}</span>
+          {input.length > 0 && !inputCombo && (
+            <button type="button" className="ghost-btn" disabled={locked} onClick={()=>setPickingInput(current=>!current)}>
+              {pickingInput ? '收起按键选择' : '更换按键'}
+            </button>
+          )}
+        </div>
+        <PadInputRow recording={recordingInput} recordLabel="录入手柄" cancelLabel="取消手柄录入"
+          recordText={input.length ? '监听替换' : '监听添加'}
+          disabled={busy||!!capture&&capture.kind!=='pad'||stickOutput&&!stickRecording&&!canRecordStick}
+          onRecord={()=>stickRecording?onCancelCapture():stickOutput?onRecordStick(chooseInput):record('pad')}>
+          {recordingInput
+            ? <PadInputValue label="已选手柄输入" value={inputName(stickRecording?.preview?.join('+')||inputPreview)}/>
+            : <PadInputList label="已选手柄输入" parts={input} max={combineInputs ? 4 : 1}
+                disabled={locked} listen={false} placeholder={input.length ? '添加组合按键' : '选择手柄输入'}
+                choices={except=>padChoices(allowedInputs,allowedInputs.filter(key=>input.some((part,i)=>
+                  i!==except && (inputConflict(part,key)||padLayout.sticks.includes(key)||padLayout.sticks.includes(part)))),split,layout)}
+                onChange={next=>{
+                  chooseInput(next.join('+'));
+                  if (!next.length || !inputCombo) setPickingInput(!next.length);
+                }}/>}
+        </PadInputRow>
         <fieldset className={styles.manual} disabled={locked}>
-          <div className={styles.selectedInputBar}>
-            <div className={styles.selectedInputInfo}>
-              <span className={styles.selectedInputLabel}>{input.length > 1 ? '当前组合键' : '当前按键'}</span>
-              <div className={styles.parts} aria-label="已选手柄输入">
-                {input.length ? input.map(value=><button type="button" key={value} aria-label={'移除输入 '+inputName(value)} onClick={()=>{
-                  const next = input.filter(part=>part!==value);
-                  onChange({input:next.join('+')});
-                  if(next.length===0)setPickingInput(true);
-                }}>{inputName(value)} <span aria-hidden="true">×</span></button>) : <span className={styles.unassigned}>未选择按键</span>}
-              </div>
-            </div>
-            {input.length > 0 && !inputCombo && (
-              <button type="button" className="ghost-btn" onClick={()=>setPickingInput(current=>!current)}>
-                {pickingInput ? '收起按键选择' : '更换按键'}
-              </button>
-            )}
-          </div>
-
           {!travel && <Toggle label="组合键（同时按多个手柄按键）" value={inputCombo} onChange={enabled=>{
             setInputCombo(enabled);
             if (!enabled && input.length > 1) onChange({input: input[0]});
           }}/>}
 
           {showInputPicker && <div className={styles.inputPickerBox}>
-            <InputCaptureButton value={inputName(stickRecording?.preview?.join('+')||inputPreview)} recording={!!stickRecording||capture?.kind==='pad'}
-              disabled={busy||!!capture&&capture.kind!=='pad'||stickOutput&&!stickRecording&&!canRecordStick} onClick={()=>stickRecording?onCancelCapture():stickOutput?onRecordStick(chooseInput):record('pad')}
-              hint={capture?.outerRing ? '推到要录入的外圈方向，再松开摇杆。' : undefined}/>
-            <ControllerInputChoices layout={layout} split={split} value={action.input} combo={!travel&&inputCombo} allowed={target==='none'?inputs:[...inputs,...padLayout.sticks]} exclusive={padLayout.sticks}
+            <p className={styles.hint}>{capture?.outerRing ? '推到要录入的外圈方向，再松开摇杆。' :
+              recordingInput ? '全部松开后完成 · 点击取消' : '也可以选择下面的按键'}</p>
+            <ControllerInputChoices layout={layout} split={split} value={action.input} combo={combineInputs} allowed={allowedInputs} exclusive={padLayout.sticks}
               onChange={next=>{
                 chooseInput(next);
                 if(!inputCombo && next) setPickingInput(false);
@@ -168,10 +167,10 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
             {target!=='none'&&<button type="button" className="secondary-btn" disabled={!canRecordStick} onClick={()=>onRecordStick(chooseInput)}>监听摇杆</button>}
           </div>}
 
-          {!travel&&<><div className={styles.sectionHeading}>触发方式</div><ActionTriggerFields cycling={action.cycle} action={action} onChange={onChange} peers={triggerPeers(profile,previousPad===undefined?'action':'gamepad',previousPad??index)}/></>}
-          {!layerOutputs.length&&<CuePicker label="触发触觉强度" value={action.haptic} onChange={haptic=>onChange({haptic})}/>}
-          {travel&&action.haptic&&action.haptic!=='off'&&<Range label="触觉触发阈值" value={action.threshold} min={0} max={0.95} step={0.05} onChange={threshold=>onChange({threshold})}/>}
-          {analog&&!travel&&<Range label="触发阈值" value={action.threshold} min={0} max={0.95} step={0.05} onChange={threshold=>onChange({threshold})} help="扳机或摇杆推到这个比例时才算按下。"/>}
+          {!travel&&<div className={styles.sectionHeading}>触发方式</div>}
+          <CommandSettings value={action} output={action.output} analog={travel} profile={profile}
+            refTarget={{kind:previousPad===undefined?'action':'gamepad',index:previousPad??index??-1}}
+            selector="buttons" onChange={onChange}/>
         </fieldset>
       </section>
       <section className={styles.panel} aria-label={t("动作输出")} data-pad-zone="binding-output">
@@ -214,15 +213,6 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
             <option value="one">单个输出</option><option value="multi">组合输出</option>
             <option value="cycle" disabled={action.output.includes('layer:')}>按次循环</option>
           </select>}</div>
-          {layerOutputs.map(token=>{
-            const cue=action.layer_cues?.[token]??{haptic:action.haptic};
-            const patch=(update:LayerCue)=>onChange({layer_cues:{...action.layer_cues,[token]:{...cue,...update}}});
-            return <div className={styles.reuseBar} key={token}>
-              <span>{actionOutputLabel(token,target,profile?.layers)}</span>
-              <CuePicker label="切层震动" value={cue.haptic} onChange={haptic=>patch({haptic})}/>
-              <Toggle label="切换时显示层名" value={!!cue.show_name} onChange={show_name=>patch({show_name})}/>
-            </div>;
-          })}
           {invalidHold&&<p role="alert">按住启用层需要选择普通按压，并关闭输出保持。</p>}
           {tab==='layer'?<div className={styles.layerChoices}>
             <select aria-label="层操作" value={operation} onChange={e=>setOperation(e.target.value)}>
@@ -268,7 +258,6 @@ export function ActionEditor({action,isNew,profile,baseActions,index,previousPad
           {!padButtons.length&&<p className={styles.hint}>要添加手柄输出，请先在游戏配置页头选择虚拟手柄。</p>}
           {action.cycle&&<p className={styles.hint}>依次选择 2 到 4 个输出。每次触发只输出一项，最后一项之后回到第一项。</p>}
           {multi&&!action.cycle&&!travel&&<p className={styles.hint}>可组合最多 4 项。再次选择可移除，滚轮最多一个方向。</p>}
-          {hasWheel&&<><Toggle label={action.toggle?'保持期间连续滚动':'按住连续滚动'} value={action.repeat_ms!=null} onChange={enabled=>onChange({repeat_ms:enabled?100:null})}/>{action.repeat_ms!=null&&<Range label="滚动间隔" value={action.repeat_ms} min={20} max={2000} step={10} unit=" ms" onChange={repeat_ms=>onChange({repeat_ms})}/>}</>}
         </fieldset>
       </section>
     </div>

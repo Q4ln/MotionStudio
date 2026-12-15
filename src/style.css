@@ -120,6 +120,9 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .studio-shortcuts + .studio-shortcuts { margin-top:12px; }
 .studio-shortcuts legend { padding:10px 0; font-size:13px; font-weight:600; }
 #system-shortcuts [role=alert] { color:var(--danger-text); }
+.studio-pad-shortcut { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; min-width:0; }
+.studio-pad-shortcut > span { flex:1 0 7rem; }
+.studio-pad-shortcut > div { flex:1 1 21rem; }
 .studio-shortcut-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: center; }
 .studio-shortcut-row button { justify-self:end; width:min(100%,220px); min-height:34px; border-radius:8px; box-shadow:none; white-space: normal; overflow-wrap: anywhere; }
 .studio-toast {

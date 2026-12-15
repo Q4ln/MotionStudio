@@ -303,8 +303,8 @@ dialog>button{border:none;background:transparent;color:white;display:block;margi
 </div><div><ol><li><strong>先调基础层</strong><p>例如体感灵敏度为 2×。要比较按下前后的速度，可先用「始终开启」。需要游戏同时开镜，就在基础层配好开镜键。</p></li>
 <li><strong>新建「开镜层」</strong><p>选「按住按键启用」，监听 L2 / LT，点「创建并编辑」。进入这个层，把体感灵敏度改成 1×。</p></li>
 <li><strong>保存后按住试一试</strong><p>同样转动手腕，按住时转动幅度变小，松开就恢复。编辑器里点选某层只切换编辑对象。</p></li>
-</ol></div></div><h3>想换整套键位？用「自动切换」</h3><figure style="max-width:83%"><button class="zoom" aria-label="放大查看先选对应游戏，再给光标显示、隐藏或快捷键设置规则。"><img loading="lazy" decoding="async" src="images/autos.png" width="1934" height="761" alt="先选对应游戏，再给光标显示、隐藏或快捷键设置规则。"></button><figcaption>先选对应游戏，再给光标显示、隐藏或快捷键设置规则。</figcaption></figure>
-<p>临时改变几个参数用层。菜单和探索需要两套键位时，复制一份配置，分别命名为「菜单」「探索」。在「自动切换」里启用光标自动切换，显示时选菜单，隐藏时选恢复切换前的配置。游戏使用自绘光标时，可改用「添加切换规则」。</p><p class="minor">点「管理层」能查看覆盖了哪些参数，并恢复继承。示例的 2× 和 1× 用来对比差异，可以换成自己习惯的数值。</p></div>
+</ol></div></div><h3>想换整套键位？用「自动切换」</h3><figure style="max-width:83%"><button class="zoom" aria-label="放大查看光标切换和快捷键切换共用同一个规则范围。"><img loading="lazy" decoding="async" src="images/autos.png" width="1934" height="761" alt="光标切换和快捷键切换共用同一个规则范围。"></button><figcaption>光标切换和快捷键切换共用同一个规则范围。</figcaption></figure>
+<p>临时改变几个参数用层。菜单和探索需要两套键位时，复制一份配置，分别命名为「菜单」「探索」。在「自动切换 → 光标切换」中启用，显示时选菜单，隐藏时选恢复切换前的配置。游戏使用自绘光标时，可改用「快捷键切换」。</p><p class="minor">点「管理层」能查看覆盖了哪些参数，并恢复继承。示例的 2× 和 1× 用来对比差异，可以换成自己习惯的数值。</p></div>
 <footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 14 / 18</span></footer>
 </article>
 <article id="dualsense">
@@ -318,11 +318,11 @@ dialog>button{border:none;background:transparent;color:white;display:block;margi
 <footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 15 / 18</span></footer>
 </article>
 <article id="share">
-<header><b><em>16</em>分享与排查</b><span>配置编辑 → 游戏动作 → 分享分布图</span></header>
+<header><b><em>16</em>分享与排查</b><span>配置编辑 → 游戏动作 → 分享键位图</span></header>
 <h2>给朋友看图，还是让他直接用？</h2><p class="lead">朋友问“跳跃在哪个键”，发一张图就够了。想让他连灵敏度、摇杆手感和配置层一起拿到，发配置文件或配置码。</p>
-<div class="content"><figure style="max-width:86%"><button class="zoom" aria-label="放大查看分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。"><img loading="lazy" decoding="async" src="images/poster.png" width="2135" height="1208" alt="分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。"></button><figcaption>分享分布图 · 选主题和手柄布局，按需要显示输出键位，再复制图片或下载 PNG。</figcaption></figure>
+<div class="content"><figure style="max-width:68%"><button class="zoom" aria-label="放大查看分享键位图窗口"><img loading="lazy" decoding="async" src="images/poster.png" width="1530" height="1212" alt="动作速查图中，A 键或左摇杆外圈向左都能触发左探头。"></button><figcaption>按动作找按键用「动作速查图」，按位置查功能用「手柄分布图」。「或」表示任选一种按法，「+」表示同时按。选「全部层」会在基础层下方列出各层的进入方式和键位变化。可直接复制图片或保存 PNG，预览缩放不影响导出尺寸。</figcaption></figure>
 <div class="pair" style="--pair:1fr 3.15fr"><div><figure style="max-width:82%"><button class="zoom" aria-label="放大查看当前配置旁的「…」"><img loading="lazy" decoding="async" src="images/menu.png" width="169" height="215" alt="当前配置旁的「…」"></button><figcaption>当前配置旁的「…」</figcaption></figure>
-</div><div><h3>发一份，还是发整个游戏？</h3><p><b>单份</b>　点「当前配置」旁的「…」，选「分享配置」，设置有效期，点「生成分享码」再复制短码、链接或文案。持码人都能下载。也可以复制离线码或导出 .msconfig 文件。建议先保存，避免把尚未完成的草稿一起发出去。</p><p><b>整组</b>　到「配置列表」选中一个游戏，点「导出整组配置」。想发短码，点游戏旁的「… → 分享整组配置」。在「我的分享」可重新复制或撤销。</p></div></div><div class="pair" style="--pair:1.12fr 1fr"><div><h3>收到以后怎么用？</h3><p>把文件直接拖进主窗口，或点「配置列表 → 导入配置」。收到短码、链接、整段文案或旧版配置码就选「粘贴并预览」。滤波器请先启用滤波实验室，确认源码后只存入库。确认后导入，先核对输出方式和游戏键位。</p></div><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看粘贴分享码或文案，先预览再导入。"><img loading="lazy" decoding="async" src="images/import.png" width="640" height="332" alt="粘贴分享码或文案，先预览再导入。"></button><figcaption>粘贴分享码或文案，先预览再导入。</figcaption></figure>
+</div><div><h3>发一份，还是发整个游戏？</h3><p><b>单份</b>　点「当前配置」旁的「…」，选「分享配置」，设置有效期，点「生成分享码」再复制短码、链接或文案。持码人都能下载。也可以复制离线码或导出 .msconfig 文件。建议先保存，避免把尚未完成的草稿一起发出去。</p><p><b>整组</b>　到「游戏与配置」选中一个游戏，点「导出整组配置」。想发短码，点游戏旁的「… → 分享整组配置」。在「我的分享」可重新复制或撤销。</p></div></div><div class="pair" style="--pair:1.12fr 1fr"><div><h3>收到以后怎么用？</h3><p>把文件直接拖进主窗口，或点「游戏与配置 → 导入配置」。收到短码、链接、整段文案或旧版配置码就选「粘贴并预览」。滤波器请先启用滤波实验室，确认源码后只存入库。确认后导入，先核对输出方式和游戏键位。</p></div><div><figure style="max-width:100%"><button class="zoom" aria-label="放大查看粘贴分享码或文案，先预览再导入。"><img loading="lazy" decoding="async" src="images/import.png" width="640" height="332" alt="粘贴分享码或文案，先预览再导入。"></button><figcaption>粘贴分享码或文案，先预览再导入。</figcaption></figure>
 </div></div></div>
 <footer><a href="#cover">↑ 目录　/　Motion Studio</a><span>v0.22.0　 ·　 16 / 18</span></footer>
 </article>

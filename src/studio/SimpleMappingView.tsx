@@ -1,3 +1,4 @@
+import {hasDelay} from '../mapping-triggers';
 import {useStickZones} from './StickZones';
 import {useMemo, useState} from 'react';
 import {flickOutput} from '../motion-presets';
@@ -82,7 +83,7 @@ const touchpadSubInputs: readonly (readonly [string, string])[] = [
 ];
 
 function isPassthroughEntry(entry: OverviewEntry): boolean {
-  return entry.kind === 'gamepad' && entry.value.input === entry.value.output && (entry.value.trigger ?? 'down') === 'down' && !entry.value.toggle && entry.value.turbo_ms == null;
+  return entry.kind === 'gamepad' && entry.value.input === entry.value.output && (entry.value.trigger ?? 'down') === 'down' && !entry.value.toggle && !hasDelay(entry.value) && entry.value.turbo_ms == null;
 }
 
 function entryInputs(entry: OverviewEntry): string[] {

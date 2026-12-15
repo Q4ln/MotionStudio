@@ -1,4 +1,4 @@
-import {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {type KeyboardEvent as ReactKeyboardEvent, useLayoutEffect, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {t} from '../i18n';
 import type {CommunityProfile} from '../profile-sharing';
@@ -6,7 +6,7 @@ import {communityProfilesEnabled} from '../profile-sharing';
 import {CommunityProfiles} from './CommunityProfiles';
 import {Dialog, gamepadNames} from './Controls';
 import {StudioIcon} from './StudioIcon';
-import type {GamepadTarget, LibraryGame} from '../types';
+import type {GamepadTarget, LibraryGame, Snapshot} from '../types';
 import {gameOf, groupProfiles} from '../game-library';
 import styles from './CurrentProfilePicker.module.css';
 
@@ -20,58 +20,200 @@ export type PickerProfileItem = {
 
 type QuickDialog = 'rename' | 'duplicate' | 'community' | null;
 
-export function CurrentProfilePicker({
-  profiles,
-  games,
-  value,
-  activeId,
-  disabled,
-  onSelect,
-  onChooseCommunity,
-  onCreate,
-  onOpenLibrary,
-  onRenameCurrent,
-  onDuplicateCurrent,
-  onCopyCurrentCode,
-  onExportCurrent,
-  onImportConfig,
-}: {
+type PickerProps = {
   profiles: PickerProfileItem[];
   games: LibraryGame[];
   value: string;
   activeId?: string | null;
+  detectedGame?: Snapshot['detected_game'];
   disabled: boolean;
   onSelect: (id: string) => void;
   onChooseCommunity: (profile: CommunityProfile, gameId: string) => void;
   onCreate: (gameId: string) => void;
-  onOpenLibrary?: () => void;
+  onOpenLibrary?: (gameId: string) => void;
   onRenameCurrent?: (name: string) => void;
   onDuplicateCurrent?: (name: string) => Promise<void> | void;
   onCopyCurrentCode?: () => void;
   onExportCurrent?: () => void;
   onImportConfig: (gameId: string) => void;
-}) {
+};
+
+type BrowserProps = Pick<PickerProps, 'profiles' | 'games' | 'value' | 'activeId' | 'detectedGame' | 'disabled' | 'onSelect' | 'onCreate' | 'onImportConfig' | 'onOpenLibrary'> & {
+  anchor: HTMLButtonElement | null;
+  initialGame: string;
+  onClose: () => void;
+  onCommunity: (gameId: string) => void;
+};
+
+function ProfileBrowser({anchor, initialGame, profiles, games, value, activeId, detectedGame, disabled,
+  onSelect, onCreate, onImportConfig, onCommunity, onOpenLibrary, onClose}: BrowserProps) {
+  const [query, setQuery] = useState('');
+  const [browse, setBrowse] = useState(initialGame);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const groups = useRef<HTMLDivElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const byGame = useMemo(() => groupProfiles(profiles, games), [profiles, games]);
+  const sections = [...games, {id: '', name: t('桌面'), default_profile: null}];
+  const group = sections.find(game => game.id === browse) ?? sections[sections.length - 1];
+  const terms = query.trim().toLowerCase();
+  const split = games.length > 0 && !terms;
+  const matches = (terms ? sections : [group]).flatMap(game =>
+    (byGame.get(game.id) ?? []).filter(item => !terms || (game.name + ' ' + item.name).toLowerCase().includes(terms))
+      .map(item => ({game, item})));
+
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    function position() {
+      const rect = anchor?.getBoundingClientRect();
+      node.style.left = Math.max(12, Math.min(rect?.left ?? 12, window.innerWidth - node.offsetWidth - 12)) + 'px';
+      node.style.top = (rect?.bottom ?? 0) + 6 + 'px';
+    }
+    position();
+    window.addEventListener('resize', position);
+    search.current?.focus();
+    return () => {
+      window.removeEventListener('resize', position);
+      node.close();
+    };
+  }, [anchor]);
+
+  useLayoutEffect(() => {
+    groups.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: 'nearest'});
+    if (results.current) results.current.scrollTop = 0;
+    if (!terms) results.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+  }, [terms, group.id]);
+
+  function navigate(event: ReactKeyboardEvent<HTMLDialogElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || disabled) return;
+    const target = event.target as HTMLElement;
+    const inGames = groups.current?.contains(target);
+    const list = inGames ? groups.current : results.current;
+    const items = Array.from(list?.querySelectorAll('button') ?? []);
+    const index = items.findIndex(button => button === target);
+    if (target === search.current && event.key === 'Enter' && terms) {
+      event.preventDefault();
+      items[0]?.click();
+      return;
+    }
+    if (index < 0 && target !== search.current) return;
+    let next: HTMLElement | null | undefined;
+    if (event.key === 'ArrowDown') next = items[index + 1];
+    if (event.key === 'ArrowUp' && index >= 0) next = index === 0 ? search.current : items[index - 1];
+    if (event.key === 'ArrowLeft' && !inGames && index >= 0) next = groups.current?.querySelector('[aria-pressed="true"]');
+    if (event.key === 'ArrowRight' && inGames) {
+      target.click();
+      event.preventDefault();
+      requestAnimationFrame(() => results.current?.querySelector('button')?.focus());
+      return;
+    }
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  }
+
+  return (
+    <dialog className={styles.popover} ref={dialog} aria-label="切换配置" data-compact={!games.length || undefined}
+      onCancel={event => {event.preventDefault(); onClose();}} onKeyDown={navigate}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
+      }}>
+      <label className={styles.searchRow} data-pad-zone="profile-search">
+        <StudioIcon name="search" size={16} />
+        <input ref={search} type="search" aria-label="搜索游戏或配置" placeholder="搜索配置或游戏…"
+          value={query} onChange={event => setQuery(event.currentTarget.value)} />
+      </label>
+      <div className={styles.columns} data-split={split || undefined}>
+        {split && <section className={styles.gameColumn} data-pad-zone="profile-games">
+          <div className={styles.heading}>游戏</div>
+          <div ref={groups} className={styles.list}>
+            {sections.map(game => (
+              <button type="button" key={game.id} className={styles.game} aria-pressed={group.id === game.id}
+                onClick={() => setBrowse(game.id)}>
+                <StudioIcon name={game.id ? 'games' : 'monitor'} size={16} />
+                <span className={styles.name} translate="no" title={game.name}>{game.name}</span>
+                {detectedGame?.id === game.id
+                  ? <span className={styles.live}>{detectedGame.foreground ? '前台' : '已识别'}</span>
+                  : <span className={styles.count}>{byGame.get(game.id)?.length}</span>}
+              </button>
+            ))}
+          </div>
+        </section>}
+        <section className={styles.profileColumn} data-pad-zone="dialog-body">
+          <div className={styles.heading}>
+            <span className={styles.name} translate="no">{terms ? t('搜索结果') : group.name}</span>
+            <span>{t('{0} 个配置').replace('{0}', String(matches.length))}</span>
+          </div>
+          <div ref={results} className={styles.list}>
+            {matches.map(({item, game}) => (
+              <button type="button" key={item.id} className={styles.item} aria-current={item.id === value || undefined}
+                disabled={disabled} onClick={() => {onClose(); onSelect(item.id);}}>
+                <span className={styles.details}>
+                  <span className={styles.itemMain}>
+                    <span className={styles.name} translate="no" title={item.name}>{item.name}</span>
+                    {game.default_profile === item.id && <span className={styles.defaultLabel}>默认</span>}
+                  </span>
+                  <span className={styles.itemMeta}>
+                    {terms && games.length > 0 && <span translate="no" title={game.name}>{game.name} · </span>}
+                    {t(gamepadNames[item.virtual_gamepad])}{item.gyroEnabled && <span> · {t('体感')}</span>}
+                  </span>
+                </span>
+                {item.unboundCount > 0 && <span className={styles.pending}>
+                  {t('{0} 待绑').replace('{0}', String(item.unboundCount))}
+                </span>}
+                {item.id === activeId && <span className={styles.live}>运行中</span>}
+                {item.id === value && <StudioIcon name="check" size={17} />}
+              </button>
+            ))}
+            {!matches.length && <p className={styles.empty}>
+              {terms ? '没有匹配的配置。' : '还没有配置，点下方新建一份吧。'}
+            </p>}
+          </div>
+        </section>
+      </div>
+      <div className={styles.popoverFoot} data-pad-zone="profile-actions">
+        {terms && games.length > 0 && <span className={styles.destination}>
+          {t('新建和导入到')} <b translate="no">{group.name}</b>
+        </span>}
+        <button type="button" disabled={disabled} onClick={() => {onClose(); onCreate(group.id);}}>
+          <StudioIcon name="add" size={15} />新建配置
+        </button>
+        <button type="button" disabled={disabled} onClick={() => {onClose(); onImportConfig(group.id);}}>导入配置</button>
+        {communityProfilesEnabled && <button type="button" disabled={disabled}
+          onClick={() => {onClose(); onCommunity(group.id);}}>社区配置</button>}
+        {onOpenLibrary && <button type="button" className={styles.library} onClick={() => {onClose(); onOpenLibrary(group.id);}}>
+          游戏与配置<StudioIcon name="arrow" size={14} />
+        </button>}
+      </div>
+    </dialog>
+  );
+}
+
+export function CurrentProfilePicker(props: PickerProps) {
+  const {profiles, games, value, activeId, disabled, onChooseCommunity, onCreate, onOpenLibrary,
+    onRenameCurrent, onDuplicateCurrent, onCopyCurrentCode, onExportCurrent} = props;
   const [openMenu, setOpenMenu] = useState<'list' | 'actions' | null>(null);
   const [dialog, setDialog] = useState<QuickDialog>(null);
-  const [query, setQuery] = useState('');
+  const [communityGame, setCommunityGame] = useState('');
   const [draftName, setDraftName] = useState('');
   const [dialogError, setDialogError] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const valueId = useId();
 
   const currentProfile = profiles.find(profile => profile.id === value);
   const currentGame = gameOf(games, value);
   const name = currentProfile?.name ?? t('选择配置');
-  const shown = currentGame ? `${currentGame.name} / ${name}` : name;
+  const gameName = games.length ? currentGame?.name ?? t('桌面') : '';
+  const shown = gameName ? gameName + ' / ' + name : name;
   const isCurrentRunning = !!value && activeId === value;
 
   useEffect(() => {
-    if (!openMenu) return;
-    if (openMenu === 'list') {
-      requestAnimationFrame(() => searchRef.current?.focus());
-    }
+    if (openMenu !== 'actions') return;
     const onPointerDown = (event: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
         setOpenMenu(null);
@@ -91,28 +233,6 @@ export function CurrentProfilePicker({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [openMenu]);
-
-  const byGame = useMemo(() => groupProfiles(profiles, games), [profiles, games]);
-  const sections = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const order = ['', ...games.map(game => game.id)];
-    const result: {id: string; label?: string; localizeLabel?: boolean; items: PickerProfileItem[]}[] = [];
-    for (const id of order) {
-      const gameName = id ? games.find(g => g.id === id)?.name : t('桌面');
-      const list = (byGame.get(id) ?? []).filter(item => {
-        if (!q) return true;
-        return item.name.toLowerCase().includes(q) || (gameName?.toLowerCase().includes(q) ?? false);
-      });
-      if (!list.length) continue;
-      result.push({
-        id,
-        label: id ? gameName : '桌面',
-        localizeLabel: !id,
-        items: list,
-      });
-    }
-    return result;
-  }, [byGame, games, query]);
 
   const destination = currentGame?.id ?? '';
 
@@ -135,19 +255,21 @@ export function CurrentProfilePicker({
         className={styles.trigger}
         aria-label="当前配置"
         aria-describedby={valueId}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={openMenu === 'list'}
         disabled={disabled}
-        onClick={() => {
-          setQuery('');
-          setOpenMenu(current => (current === 'list' ? null : 'list'));
-        }}
+        onClick={() => setOpenMenu('list')}
       >
-        {isCurrentRunning && <span className={styles.liveDot} aria-hidden="true" />}
-        <span id={valueId} className={styles.triggerLabel} title={shown} translate="no">
-          {shown}
+        <span className={styles.icon} data-live={isCurrentRunning || undefined}>
+          <StudioIcon name={currentGame ? 'games' : 'monitor'} size={17} />
         </span>
-        <span className={styles.caret} aria-hidden="true">▾</span>
+        <span id={valueId} className={styles.triggerLabel} title={shown} translate="no">
+          {gameName && <><span className={styles.gameName}>{gameName}</span><span className={styles.slash}>/</span></>}
+          <span className={styles.name}>{name}</span>
+        </span>
+        <svg className={styles.caret} width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
 
       {currentProfile && (onRenameCurrent || onDuplicateCurrent || onExportCurrent || onCopyCurrentCode) && (
@@ -166,119 +288,8 @@ export function CurrentProfilePicker({
       )}
 
       {openMenu === 'list' && (
-        <div className={styles.popover} role="dialog" aria-label="切换配置">
-          <div className={styles.searchRow}>
-            <StudioIcon name="search" size={14} />
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label="搜索配置名称"
-              placeholder={t('搜索配置或游戏…')}
-              value={query}
-              onChange={event => setQuery(event.currentTarget.value)}
-            />
-          </div>
-
-          <div className={styles.list}>
-            {sections.length > 0 ? (
-              sections.map(section => (
-                <div key={section.id || '__ungrouped'} className={styles.group}>
-                  {section.label && (
-                    <div
-                      className={styles.groupLabel}
-                      translate={section.localizeLabel ? undefined : 'no'}
-                    >
-                      {section.localizeLabel ? t(section.label) : section.label}
-                    </div>
-                  )}
-                  {section.items.map(item => {
-                    const selected = item.id === value;
-                    const running = item.id === activeId;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={styles.item}
-                        data-selected={selected || undefined}
-                        disabled={disabled}
-                        onClick={() => {
-                          setOpenMenu(null);
-                          onSelect(item.id);
-                        }}
-                      >
-                        <div className={styles.itemMain}>
-                          <span className={styles.itemName} translate="no">{item.name}</span>
-                          <div className={styles.itemBadges}>
-                            {running && <span className={styles.runningBadge}>运行中</span>}
-                            {selected && !running && <span className={styles.currentBadge}>当前</span>}
-                            {item.unboundCount > 0 && (
-                              <span className={styles.pendingBadge}>
-                                {t('{0} 待绑').replace('{0}', String(item.unboundCount))}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div className={styles.itemMeta}>
-                          <span>{t(gamepadNames[item.virtual_gamepad])}</span>
-                          {item.gyroEnabled && <span>· {t('体感')}</span>}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))
-            ) : (
-              <p className={styles.empty}>
-                {profiles.length ? '没有匹配的配置。' : '还没有配置，点下方新建一份吧。'}
-              </p>
-            )}
-          </div>
-
-          <div className={styles.popoverFoot}>
-            <button
-              type="button"
-              className="primary-btn"
-              disabled={disabled}
-              onClick={() => {
-                setOpenMenu(null);
-                onCreate(destination);
-              }}
-            >
-              ＋ 新建配置
-            </button>
-            <div className={styles.footRight}>
-              <button type="button" className="ghost-btn" disabled={disabled}
-                onClick={() => { setOpenMenu(null); onImportConfig(destination); }}>
-                导入配置
-              </button>
-              {communityProfilesEnabled && (
-                <button
-                  type="button"
-                  className="ghost-btn"
-                  disabled={disabled}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setDialog('community');
-                  }}
-                >
-                  社区配置
-                </button>
-              )}
-              {onOpenLibrary && (
-                <button
-                  type="button"
-                  className="ghost-btn"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onOpenLibrary();
-                  }}
-                >
-                  配置列表
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <ProfileBrowser {...props} anchor={triggerRef.current} initialGame={destination} onClose={() => setOpenMenu(null)}
+          onCommunity={id => {setCommunityGame(id); setDialog('community');}} />
       )}
 
       {openMenu === 'actions' && (
@@ -330,10 +341,10 @@ export function CurrentProfilePicker({
               role="menuitem"
               onClick={() => {
                 setOpenMenu(null);
-                onOpenLibrary();
+                onOpenLibrary(destination);
               }}
             >
-              配置列表
+              游戏与配置
             </button>
           )}
         </div>
@@ -356,7 +367,7 @@ export function CurrentProfilePicker({
               blocked={disabled}
               onChoose={profile => {
                 setDialog(null);
-                onChooseCommunity(profile, destination);
+                onChooseCommunity(profile, communityGame);
               }}
             />
           </Dialog>,

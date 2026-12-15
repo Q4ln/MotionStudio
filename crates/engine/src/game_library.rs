@@ -144,6 +144,7 @@ impl Settings {
 
     pub fn forget_profile(&mut self, id: &str) {
         self.device_profiles.retain(|_, profile| profile != id);
+        self.game_detection.forget_desktop(id);
         let mut replacement = None;
         if let Some(game) = self.games.iter_mut().find(|game| game.contains(id)) {
             game.remove(id);
@@ -156,6 +157,7 @@ impl Settings {
         if self.selected_profile == id {
             self.selected_profile = replacement.unwrap_or_default();
         }
+        self.prune_game_detection();
         for target in [&mut self.cursor_shown, &mut self.cursor_hidden] {
             if matches!(target, SwitchTarget::Profile(profile) if profile == id) {
                 *target = SwitchTarget::None;

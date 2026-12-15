@@ -31,6 +31,7 @@ const {
   applyOutputToCommand,
   cameraBindingsForInput,
   cameraControlEntries,
+  groupGameActions,
   patchCommand,
   removeCameraBinding,
   suggestedNextTrigger,
@@ -149,6 +150,39 @@ test('game action assignment consumes pending rows and copies bound outputs with
   assert.equal(p.actions[1].output, 'key:SPACE');
   assert.equal(p.actions[1].trigger, 'long');
   assert.equal(p.gamepad_bindings.length, 1);
+});
+
+test('reusing an action groups all bindings without changing their indices, IDs or triggers', () => {
+  const p = makeProfile('xbox_360');
+  const output = 'pad:dpad_up+pad:dpad_left';
+  p.actions.push(
+    {name:'左探头', id:'lean', input:'south', output, threshold:0.5},
+    {name:'右探头', input:'east', output:'pad:dpad_up+pad:dpad_right', threshold:0.5},
+  );
+  applyGameAction(p, {kind:'new', input:'left_stick_outer_left', trigger:'long'}, 0);
+  const groups = () => groupGameActions(p.actions.map((value, index) => ({value, index})));
+  const before = structuredClone(p);
+  assert.deepEqual(groups().map(group => group.map(entry => entry.index)), [[0, 2], [1]]);
+  assert.deepEqual(p, before);
+  assert.equal(p.actions[2].trigger, 'long');
+  patchCommand(p, {kind:'action', index:2}, {input:'west+east', start_delay_ms:120});
+  assert.equal(groups().length, 2);
+  patchCommand(p, {kind:'action', index:2}, {name:'另一动作'});
+  assert.equal(groups().length, 3);
+  assert.equal(p.actions[0].name, '左探头');
+  assert.equal(p.actions[0].id, 'lean');
+});
+
+test('game action grouping respects output semantics and keeps pending and layer rows separate', () => {
+  const row = {name:'Test', input:'south', output:'key:A+key:B', threshold:0.5};
+  const values = [
+    row, {...row, input:'east', cycle:false, repeat_ms:null}, {...row, cycle:true},
+    {...row, output:'key:B+key:A'}, {...row, output:'wheel:up', repeat_ms:50},
+    {...row, output:'wheel:up', repeat_ms:100}, {...row, input:''}, {...row, input:''},
+    {...row, output:'layer:hold:aim'}, {...row, output:'layer:hold:aim'},
+  ];
+  const groups = groupGameActions(values.map((value,index) => ({value,index})));
+  assert.deepEqual(groups.map(group => group.map(entry => entry.index)), [[0,1],[2],[3],[4],[5],[6],[7],[8],[9]]);
 });
 
 test('game action replacement keeps the target chord, activation and identity', () => {
@@ -336,4 +370,143 @@ test('action-map share card groups actions, chords, and gyro controls into a val
   assert.ok(svgPs.includes('×'));
   assert.ok(svgPs.includes('data-theme="light"'));
   assert.ok(!svgPs.includes('>空格<'));
+});
+
+const guideOptions = {layout:'xbox', theme:'light', style:'guide', showOutputs:false};
+
+test('share guide merges alternate inputs and keeps chords, tags and destinations distinct', () => {
+  const p = makeProfile('xbox_360');
+  const lean = {name:'左探头', input:'south', output:'pad:dpad_up+pad:dpad_left'};
+  p.actions = [lean, {...lean,input:'left_stick_outer_left',trigger:'long'},
+    {name:'切换任务',input:'misc2+misc3',output:'key:TAB',trigger:'double'},
+    {name:'未绑定动作',input:'',output:'key:Q'}];
+  const before = structuredClone(p);
+  const guide = buildActionMapSvg(p,guideOptions);
+  assert.equal(guide.match(/>左探头</g)?.length,1);
+  for (const label of ['或','左摇杆外圈 ←','长按','扩展键 2','+','扩展键 3','双击']) assert.ok(guide.includes('>'+label+'<'),label);
+  assert.doesNotMatch(guide,/未绑定动作|方向键 ↑|未设置映射|动作输出/);
+  const spatial = buildActionMapSvg(p,{...guideOptions,style:'controller'});
+  assert.equal(spatial.match(/>左探头</g)?.length,2);
+  assert.doesNotMatch(spatial,/右摇杆|未设置映射/);
+  assert.deepEqual(p,before);
+  p.actions.push({...lean,input:'east',output:'pad:south'});
+  const data = buildActionMapData(p,{...guideOptions,layout:'ps',showOutputs:true});
+  assert.equal(data.rows[0].badge,'×');
+  assert.equal(data.rows[0].output,'方向键 ↑ + 方向键 ←');
+  assert.equal(data.rows.at(-1).output,'A');
+  assert.equal(buildActionMapSvg(p,guideOptions).match(/>左探头</g)?.length,2);
+});
+
+test('all layers include only differences, command entry, exit and disabled inputs', () => {
+  const p = makeProfile('xbox_360');
+  p.actions = [{name:'菜单',id:'keep',input:'start',output:'key:TAB'},
+    {name:'进入瞄准',id:'open',input:'left_shoulder+east',trigger:'double',output:'layer:toggle:aim'},
+    {name:'跳',id:'jump',input:'south',output:'key:SPACE'},
+    {name:'蹲',id:'crouch',input:'west',output:'key:C'}];
+  p.layer_reset_input = 'guide';
+  Object.assign(p.layers[0], {exit_input:'back',patch:{removed:['crouch'],removed_pad:['east:down:east'],pad:[]},
+    actions:[{...p.actions[2], name:'翻滚',output:'key:R'}],settings:{gyro:{enabled:true, activation:'left_trigger'}}});
+  const before = structuredClone(p);
+  const current = buildActionMapData(p,{...guideOptions,layerId:'aim'});
+  assert.deepEqual(current.rows.map(r=>r.action),['菜单','进入瞄准','翻滚','按住启用体感']);
+  assert.ok(current.hint.includes('双击 LB + B'));
+  assert.match(current.hint,/退出层 View/);
+  assert.match(current.hint,/返回基础层 Home/);
+  const all = buildActionMapData(p,{...guideOptions,layerId:'aim',scope:'all'});
+  assert.ok(all.subtitle.includes('基础层'));
+  assert.equal(all.layers.length,1);
+  assert.match(all.layers[0].gyroSummary,/按住 LT/);
+  assert.deepEqual(all.layers[0].rows.filter(r=>r.removed).map(r=>r.action),['跳','蹲','虚拟手柄 · B']);
+  assert.deepEqual(all.layers[0].rows.filter(r=>!r.removed).map(r=>r.action),['翻滚','按住启用体感']);
+  for (const style of ['guide','controller']) {
+    const svg = buildActionMapSvg(p,{...guideOptions,style,scope:'all'});
+    assert.equal(svg.match(/>菜单</g)?.length,1);
+    assert.match(svg,/停用 · 跳/);
+    assert.match(svg,/翻滚/);
+  }
+  assert.deepEqual(p,before);
+});
+
+test('an output-only layer override keeps identical siblings and produces one change', () => {
+  const p = makeProfile();
+  const a = {name:'跳', input:'south', output:'key:J'};
+  p.actions = [a,{...a,output:'key:SPACE'}];
+  p.layers[0].actions = [{...a,output:'key:K'},a];
+  for (const showOutputs of [false,true]) {
+    const options = {...guideOptions,scope:'all',showOutputs};
+    const changes = buildActionMapData(p,options).layers[0].rows;
+    assert.equal(changes.length,1);
+    assert.equal(changes[0].outputChanged,true);
+    assert.equal(changes[0].output,showOutputs ? 'K' : undefined);
+    const svg = buildActionMapSvg(p,options);
+    assert.match(svg,/输出已更改/);
+    assert.doesNotMatch(svg,/停用/);
+  }
+});
+
+test('legacy layer guide resolves action conditions, overrides and inherited rows', () => {
+  const p = makeProfile();
+  p.actions = [{id:'aimButton',name:'开镜',input:'left_trigger',output:'mouse:right'},
+    {name:'跳',input:'south',output:'key:SPACE'}, {name:'蹲',input:'east',output:'key:C'}];
+  Object.assign(p.layers[0], {input:'action:aimButton|left_shoulder', disabled_inputs:['east'],
+    actions:[{name:'翻滚',input:'south',output:'key:R'}]});
+  const current = buildActionMapData(p,{...guideOptions,layerId:'aim',layout:'ps'});
+  assert.deepEqual(current.rows.map(row=>row.action),['开镜','翻滚']);
+  assert.equal(current.hint,'按住启用 L2 或 L1');
+  assert.deepEqual(current.layers,[]);
+});
+
+test('guide wraps and escapes long names and handles two touchpads, gyro chords and delayed passthrough', () => {
+  const p = makeProfile('dualsense');
+  p.name = '<test & demo>';
+  p.actions = [{input:'misc2',name:'很长的名字'.repeat(9)+'尾',output:'key:J'}];
+  p.gyro.enabled = true;
+  p.gyro.activation = 'left_shoulder+right_shoulder';
+  p.gyro.pause_input = 'south|west';
+  p.gamepad_bindings = [{input:'north',output:'north',end_delay_ms:144}];
+  const opts = {...guideOptions,split:true};
+  const data = buildActionMapData(p,opts);
+  assert.equal(data.rows[0].badge,'触摸板 2 按下');
+  assert.ok(data.boundControls.has('touchpad'));
+  assert.equal(data.rows.filter(r=>r.activation).length,1);
+  assert.ok(data.gyroSummary.includes('LB + RB'));
+  const svg = buildActionMapSvg(p,opts);
+  assert.ok(svg.includes('&lt;test &amp; demo&gt;'));
+  assert.doesNotMatch(svg,/…|NaN|undefined|<test/);
+  assert.match(svg,/尾</);
+  assert.match(svg,/延迟松开 144 ms/);
+  assert.equal(svg.match(/>按住暂停体感</g)?.length,1);
+});
+
+test('timing stays with a digital pad binding when it becomes a grouped action', () => {
+  const p = makeProfile('xbox_360');
+  p.gamepad_bindings = [{input:'south',output:'south'}];
+  const ref = {kind:'gamepad',index:0};
+  patchCommand(p,ref,{start_delay_ms:50,end_delay_ms:144});
+  applyOutputToCommand(p,ref,'pad:south+pad:west');
+  assert.equal(p.actions.length,1);
+  assert.equal(p.actions[0].start_delay_ms,50);
+  assert.equal(p.actions[0].end_delay_ms,144);
+});
+
+test('command timing preview and bar edits preserve independent release times', async () => {
+  const bundle=await build({
+    absWorkingDir:fileURLToPath(new URL('../',import.meta.url)),
+    entryPoints:['src/studio/command-timing.ts'],bundle:true,write:false,format:'esm',platform:'node',
+    plugins:[{name:'timing',setup(b){
+      b.onResolve({filter:/\/i18n$/},()=>({path:'i18n',namespace:'test'}));
+      b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const t = value => value;'}));
+    }}],
+  });
+  const {previewWindow,dragTiming}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+  const v={start_delay_ms:50,end_delay_ms:144};
+  assert.deepEqual(previewWindow(v,200),{start:50,end:344,skipped:false,open:false});
+  assert.equal(previewWindow(v,20).end,214);
+  assert.equal(previewWindow({...v,trigger:'on_release',trigger_ms:75},200).end,469);
+  assert.equal(previewWindow({...v,trigger:'long'},200).skipped,true);
+  assert.equal(previewWindow({...v,trigger:'short'},300).skipped,true);
+  assert.deepEqual(dragTiming(v,200,'move',20,[],0),{start_delay_ms:70,end_delay_ms:164});
+  assert.deepEqual(dragTiming(v,200,'start',52,[100],3),{start_delay_ms:100});
+  assert.deepEqual(dragTiming(v,200,'end',2000,[],0),{end_delay_ms:1000});
+  assert.deepEqual(dragTiming({...v,trigger:'on_press'},200,'move',20,[],0),{start_delay_ms:70,end_delay_ms:144});
 });

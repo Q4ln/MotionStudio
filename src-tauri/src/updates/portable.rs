@@ -12,6 +12,7 @@ const EXE: &str = "Motion Studio.exe";
 const REQUIRED: &[&str] = &[
     EXE,
     "portable.flag",
+    portable_launcher::RUNTIME,
     "resources/motion-engine.exe",
     "resources/SDL3.dll",
     "resources/runtime-manifest.json",
@@ -61,6 +62,8 @@ pub(super) fn stage(bytes: &[u8], parent: &Path) -> Result<TempDir> {
         .prefix(".motion-studio-update-")
         .tempdir_in(parent)?;
     zip.extract(staging.path())?;
+    // The fixed entry is already installed. Only the runtime belongs in a slot.
+    fs::remove_file(staging.path().join(EXE))?;
     Ok(staging)
 }
 
@@ -118,10 +121,11 @@ mod tests {
         fs::create_dir(&existing).unwrap();
         fs::write(existing.join(EXE), "previous").unwrap();
         let staged = stage(&zip(None, false), parent.path()).unwrap();
-        let executable = publish(staged).unwrap().join(EXE);
+        let executable = publish(staged).unwrap().join(portable_launcher::RUNTIME);
+        assert!(!executable.with_file_name(EXE).exists());
         assert_eq!(fs::read_to_string(existing.join(EXE)).unwrap(), "previous");
         assert_ne!(executable, existing.join(EXE));
-        assert_eq!(fs::read_to_string(&executable).unwrap(), EXE);
+        assert_eq!(fs::read_to_string(&executable).unwrap(), portable_launcher::RUNTIME);
         assert!(executable.parent().unwrap().join(REQUIRED[1]).is_file());
         assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 2);
     }

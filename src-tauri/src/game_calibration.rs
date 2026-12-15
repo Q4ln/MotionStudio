@@ -258,6 +258,7 @@ pub async fn open_calibration_window(
     profile_id: String,
     theme: String,
     curve_mode: Option<bool>,
+    verification: Option<motion_core::protocol::LinearityTest>,
     flick_mode: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != "main" {
@@ -269,6 +270,7 @@ pub async fn open_calibration_window(
             return Err("请先关闭另一份配置的校准悬浮窗。".into());
         }
         if curve_mode.is_some_and(|curve| curve != session.curve.is_some())
+            || (curve_mode == Some(true) && verification.is_some() != session.curve.as_ref().is_some_and(|c| c.verification.is_some()))
             || flick_mode.is_some_and(|flick| flick != session.flick_mode)
         {
             return Err("请先关闭当前校准悬浮窗，再切换测量方式。".into());
@@ -279,6 +281,9 @@ pub async fn open_calibration_window(
     let state = state.inner().clone();
     let owner = state.clone();
     let curve_mode = curve_mode.unwrap_or(false);
+    if verification.is_some_and(|t| !curve_mode || t.seconds(360.).is_none()) {
+        return Err("请检查测试速度和次数。".into());
+    }
     let (id, language) = background(move || {
         let _lock = owner.operations.lock().map_err(text)?;
         if owner.game_calibration.is_open() {
@@ -328,7 +333,7 @@ pub async fn open_calibration_window(
                 && snapshot.status.device.as_ref().is_some_and(|d| d.gyro),
             original_scale: scale,
             draft_scale: scale,
-            curve: curve_mode.then(|| CurveDraft::new(gyro)),
+            curve: curve_mode.then(|| CurveDraft::with_test(gyro,verification)),
             result: None,
             saved: None,
             action_error: None,
@@ -351,6 +356,8 @@ pub async fn open_calibration_window(
     .await?;
 
     let title = match (language, curve_mode) {
+        (Language::En, true) if verification.is_some() => "Motion Studio · Linearity test",
+        (_, true) if verification.is_some() => "Motion Studio · 线性验证",
         (Language::En, true) => "Motion Studio · In-game curve calibration",
         (_, true) => "Motion Studio · 游戏内曲线校准",
         (Language::En, false) => "Motion Studio · Game angle calibration",
@@ -436,8 +443,15 @@ fn close_session(state: &AppState, id: Uuid) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum CalibrationAction {
+    VerifyStart,
+    VerifyReverse,
+    VerifyRaw,
+    VerifyPrev,
+    VerifyNext,
+    VerifyFewer,
+    VerifyMore,
     CurveStart { push: u64 },
     CurveCancel,
     CurveShort,
@@ -529,6 +543,9 @@ fn perform_action(
             }
         }
         match action {
+            CalibrationAction::VerifyStart | CalibrationAction::VerifyReverse
+            | CalibrationAction::VerifyRaw | CalibrationAction::VerifyPrev | CalibrationAction::VerifyNext
+            | CalibrationAction::VerifyFewer | CalibrationAction::VerifyMore |
             CalibrationAction::CurveStart { .. } | CalibrationAction::CurveCancel
             | CalibrationAction::CurveShort | CalibrationAction::CurveOver | CalibrationAction::CurveConfirm
             | CalibrationAction::CurveAlign | CalibrationAction::CurveReview | CalibrationAction::CurveReturn

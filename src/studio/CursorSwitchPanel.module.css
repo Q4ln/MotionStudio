@@ -1,12 +1,21 @@
-.panel { min-width: 0; max-inline-size: var(--page-max-width); margin: 0 auto var(--section-gap); border: 1px solid var(--panel-border); border-radius: var(--panel-radius); padding: var(--panel-padding); background: var(--bg-2); box-shadow: var(--panel-shadow); }
-.gamePills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 8px; }
-.gamePill { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--panel-border); border-radius: 999px; background: var(--bg-1); color: var(--text-mid); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; }
-.gamePill:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
-.gamePill[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-1)); color: var(--accent); }
-.gamePill small { color: var(--text-muted); font-size: 11px; font-weight: 500; }
-.runningTag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-mid); white-space: nowrap; }
-.liveDot { width: 7px; height: 7px; border-radius: 50%; background: var(--live-input); flex-shrink: 0; }
-.activeRuleDot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.scope { padding:0 0 14px; margin-bottom:18px; border-bottom:1px solid var(--panel-border); color:var(--text-strong); font-size:13px; }
+.scopeBar, .scopeField, .scopeNote, .runningTag { display:flex; align-items:center; }
+.scopeBar { flex-wrap:wrap; gap:4px 22px; }
+.scopeBar > [data-setting-label] { flex:0 1 230px; }
+.scopeField { gap:9px; min-width:0; font-weight:550; }
+.scopeField svg { color:var(--accent); flex:none; }
+.scopeField > span { white-space:nowrap; }
+.scopeField select { width:clamp(165px,23vw,260px); min-width:0; min-height:34px; padding:6px 10px; color:var(--text-strong); background-color:var(--bg-input); border:1px solid var(--panel-border); border-radius:var(--control-radius); font:inherit; font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+/* Keep the native ellipsis and arrow visible for long game names. */
+.scopeField select:not([multiple]), .scopeField select:not([multiple])::picker(select) { appearance:auto; }
+.scopeField select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.scopeNote { flex-wrap:wrap; gap:4px 12px; margin-top:5px; color:var(--text-muted); font-size:12px; line-height:1.65; }
+.scopeNote > button { padding:2px 0; min-height:24px; color:var(--accent); font:inherit; }
+.runningTag { gap:6px; min-width:0; margin-inline-start:auto; font-size:12px; color:var(--text-mid); }
+.runningTag span { white-space:nowrap; }
+.runningTag strong { font-weight:550; overflow-wrap:anywhere; }
+.liveDot { width:7px; height:7px; border-radius:50%; background:var(--live-input); flex-shrink:0; }
+.panel { min-width:0; }
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .heading > div { min-width: 0; }
 .heading h4 { margin: 0 0 5px; font-size: 15px; font-weight: 600; color: var(--text-strong); }
@@ -43,6 +52,9 @@
 .delayInput span { font-size: 12px; color: var(--text-muted); }
 .controls select:focus-visible, .controls > label > input:focus-visible, .delayInput input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) {
+  .scopeField { width:100%; }
+  .scopeField select { flex:1; }
+  .runningTag { margin-inline-start:0; }
   .heading { flex-wrap: wrap; gap: 10px; }
   .card { padding: 14px; }
   .rule { grid-template-columns: minmax(0,1fr) auto; }

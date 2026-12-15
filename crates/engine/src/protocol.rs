@@ -99,6 +99,12 @@ pub enum Command {
         laps: u8,
         align: bool,
     },
+    StartLinearityTest {
+        session_id: CalibrationSessionId,
+        expected_revision: u64,
+        push: u64,
+        test: LinearityTest,
+    },
     CancelCurveProbe { session_id: CalibrationSessionId },
     SetStopOnDisconnect { enabled: bool },
     BluetoothAudio { device_id: u32, session: u64, action: crate::haptics::bt_audio::Action },
@@ -534,6 +540,29 @@ pub fn curve_turn_seconds(full_dps: f32, percent: u8, laps: u8) -> f64 {
     360. * f64::from(laps) * 100. / (f64::from(full_dps) * f64::from(percent))
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LinearityTest {
+    pub speeds: [u8; 2],
+    pub repeats: u8,
+    pub compensated: bool,
+    pub reverse: bool,
+}
+
+impl LinearityTest {
+    // Keep both legs proportional, even if the full-stick estimate is inaccurate.
+    pub fn seconds(self, full_dps: f32) -> Option<[f64; 2]> {
+        let [a, b] = self.speeds;
+        if !(10..=100).contains(&a) || !(10..=100).contains(&b)
+            || !matches!(self.repeats, 1 | 3 | 5) || !full_dps.is_finite() || full_dps <= 0.
+        {
+            return None;
+        }
+        let area = (9000. / f64::from(full_dps))
+            .clamp(0.18 * f64::from(a.max(b)), 2.5 * f64::from(a.min(b)));
+        Some([area / f64::from(a), area / f64::from(b)])
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct CurveProbeStatus {
     pub session_id: CalibrationSessionId,
@@ -541,6 +570,8 @@ pub struct CurveProbeStatus {
     pub push: u64,
     pub centered: bool,
     pub phase: CurveProbePhase,
+    #[serde(default)]
+    pub round: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

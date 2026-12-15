@@ -18,7 +18,7 @@ function initMotionGuide(prefix = "#") {
     curve: '线性补偿 贝塞尔 分段曲线 游戏内曲线校准',
     layers: '开镜 配置层 自动切换 灵敏度切换',
     dualsense: 'DS5 PS5 蓝牙 震动 触觉 触摸板 飞智 八爪鱼6Pro 86p',
-    share: '分享分布图 导出配置 导入配置 配置码 分享码 短码 我的分享 撤销分享 滤波器',
+    share: '分享键位图 动作速查图 手柄分布图 分享分布图 导出配置 导入配置 配置码 分享码 短码 我的分享 撤销分享 滤波器',
     plugins: '训练场 OBS 实验室 直播 录屏',
     troubleshooting: '断触 卡顿 故障 诊断日志 无法启动'
   };

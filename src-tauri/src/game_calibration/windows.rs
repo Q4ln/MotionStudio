@@ -156,6 +156,14 @@ impl Button {
                 Cancel if view.measuring.as_deref() == Some("trial") => "停止试转",
                 Cancel if view.measuring.is_some() => "取消测量",
                 Cancel => "重新测量",
+                VerifyStart => "开始测试",
+                VerifyReverse => "反向测试",
+                VerifyRaw if view.curve.as_ref().and_then(|c| c.verification).is_some_and(|v| v.test.compensated) => "切到原始",
+                VerifyRaw => "切到补偿",
+                VerifyPrev => "上一区间",
+                VerifyNext => "下一区间",
+                VerifyMore => "增加次数",
+                VerifyFewer => "减少次数",
                 CurveStart { .. } => "推住右摇杆试转",
                 CurveCancel => "立即停止",
                 CurveShort => "没转够",
@@ -510,7 +518,7 @@ impl Context {
                 action,
                 CalibrationAction::Trial
                     | CalibrationAction::Start { .. }
-                    | CalibrationAction::CurveStart { .. }
+                    | CalibrationAction::CurveStart { .. } | CalibrationAction::VerifyStart | CalibrationAction::VerifyReverse
             );
             if starts_output {
                 let foreground = GetForegroundWindow();
@@ -544,7 +552,7 @@ impl Context {
                     self.updates.request();
                     return;
                 }
-                if matches!(action, CalibrationAction::CurveStart { .. }) {
+                if matches!(action, CalibrationAction::CurveStart { .. } | CalibrationAction::VerifyStart | CalibrationAction::VerifyReverse) {
                     self.curve_game.set(if foreground == parent {
                         self.game_window.get()
                     } else {
@@ -601,6 +609,42 @@ impl Panel {
         use CalibrationAction::*;
         let tr = |value| translated(language, value);
         let turning = matches!(curve.phase, CurvePhase::Turning(_));
+        if let Some(v) = curve.verification.filter(|_| !curve.aligning) {
+            let t = v.test;
+            let [a,b] = t.speeds;
+            let [out,back] = t.seconds(scale).unwrap_or_default();
+            self.heading = match curve.phase {
+                CurvePhase::Turning(_) => "正在往返测试",
+                CurvePhase::Feedback => "往返完成",
+                CurvePhase::Interrupted => "测试已中止",
+                _ if a == b => "同速基准",
+                _ => "线性验证",
+            };
+            let (first,second) = if t.reverse && (turning || curve.phase == CurvePhase::Feedback) {
+                ("←","→")
+            } else { ("→","←") };
+            self.readout = format!("{first} {a}%   {second} {b}%");
+            let mode = tr(if t.compensated { "当前补偿" } else { "原始响应" });
+            let n = if turning {format!("{}/{}",v.round,t.repeats)} else {t.repeats.to_string()};
+            self.detail = format!("{mode} · {n} × ({out:.2}s + {back:.2}s)\r\n");
+            self.detail.push_str(tr(if turning {
+                "请保持静止，等待镜头自动停下。"
+            } else if !curve.centered {
+                "请让右摇杆回中后再开始测试。"
+            } else if curve.phase == CurvePhase::Feedback {
+                "观察是否回到起点。若持续偏移，先做同速基准，再反向复测。"
+            } else {
+                "左摇杆直通。松杆站稳，对准固定参照物后开始。"
+            }));
+            if turning {
+                self.actions[0] = Some(CurveCancel);
+                self.actions[1] = Some(Close);
+            } else {
+                self.actions = [Some(VerifyStart),Some(VerifyReverse),Some(VerifyRaw),Some(Close),Some(VerifyPrev),Some(VerifyNext)];
+                self.extra = [Some(VerifyMore),Some(VerifyFewer),Some(CurveAlign),None];
+            }
+            return;
+        }
         let review = curve.phase == CurvePhase::Review;
         let full = curve.target == 100;
         let (heading, instruction) = match curve.phase {
@@ -615,7 +659,7 @@ impl Panel {
                 "正在试转", "保持右摇杆向同一侧倾斜，到时自动停止。提前松开会中止本次试转。",
             ),
             _ if !curve.centered => (
-                "请松开右摇杆", "输出已停止。摇杆回中后才能继续。",
+                "请松开右摇杆", "试转已停止。右摇杆回中后才能继续。",
             ),
             _ if curve.aligning => (
                 "慢速对齐", "左右推住右摇杆，准星对准参照物后松开。",
@@ -636,7 +680,7 @@ impl Panel {
                 "三个基础档已确认", "可预览并保存曲线，也可切换到 25% 和 75% 继续校准。",
             ),
             _ => (
-                "向左或向右推住右摇杆", "对准参照物后推杆，力度不限。自动停止后松手，判断是否回到原位。",
+                "向左或向右推住右摇杆", "轻推左摇杆可切换手柄输入。松开左摇杆，对准参照物后试转。",
             ),
         };
         self.heading = heading;

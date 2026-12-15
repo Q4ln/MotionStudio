@@ -1209,6 +1209,8 @@ fn convert_files(files: &[JsmFile]) -> Result<JsmImport> {
             allow_simultaneous: false,
             haptic: Default::default(), layer_cues: Default::default(),
             chord_wait_ms: crate::profile::default_chord_wait_ms(),
+            start_delay_ms: 0,
+            end_delay_ms: 0,
             toggle: false,
         });
         let note = if full_disabled {

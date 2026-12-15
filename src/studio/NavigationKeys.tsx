@@ -1,6 +1,7 @@
-import {useRef,useState,type ComponentPropsWithoutRef} from 'react';
+import {useContext,useRef,useState,type ComponentPropsWithoutRef} from 'react';
 import {OptionDialog} from './OptionPicker';
 import {inputConflict} from './BindingFields';
+import {PadInputCaptureContext,PadInputList} from './PadInputPicker';
 import {buttonNames,inputLabel,type UiBindings} from '../types';
 import {t} from '../i18n';
 
@@ -16,11 +17,11 @@ export function ShortcutRow({label,children,...button}:KeyRowProps) {
 export function MappingShortcuts({value,onChange,disabled}:{value:UiBindings;onChange:(next:UiBindings)=>void;disabled:boolean}) {
   type Choice = {label:string;value:number;options:string[];choose:(index:number)=>void};
   type PadKey = 'start_pad'|'stop_pad';
-  const [pad,setPad]=useState<{key:PadKey;label:string;first?:number}|null>(null);
+  const recording = !!useContext(PadInputCaptureContext)?.recording;
+  const [pending, setPending] = useState<Partial<Record<PadKey,string>>>({});
   const [choice,setChoice]=useState<Choice|null>(null);
   const opener=useRef<HTMLButtonElement|null>(null);
   function close() {
-    setPad(null);
     setChoice(null);
     requestAnimationFrame(()=>opener.current?.focus());
   }
@@ -31,12 +32,25 @@ export function MappingShortcuts({value,onChange,disabled}:{value:UiBindings;onC
   }
   const buttonLabel=(i:number)=>inputLabel(buttonNames[i]);
   function padRow(key:PadKey,label:string) {
-    return <ShortcutRow label={label} disabled={disabled} aria-haspopup="dialog"
-      onClick={e=>{opener.current=e.currentTarget;setPad({key,label});}}>
-      {value[key]?.map(buttonLabel).join(' + ') || t('未绑定')}
-    </ShortcutRow>;
+    const pair = value[key];
+    const first = pending[key];
+    const parts = pair?.map(i => buttonNames[i]) ?? (first ? [first] : []);
+    return <div className="studio-pad-shortcut">
+      <span>{t(label)}</span>
+      <PadInputList label={label} parts={parts} min={pair ? 2 : 0} max={2} disabled={disabled}
+        placeholder={parts.length ? '添加组合按键' : '选择第一个按键'}
+        choices={except => [{options:buttonNames.map((name,i) => ({
+          label:buttonLabel(i), value:name, localize:false,
+          disabled:parts.some((part,j) => j !== except && inputConflict(part,name)),
+        }))}]}
+        onChange={next => {
+          setPending(previous => ({...previous, [key]:next.length === 1 ? next[0] : undefined}));
+          if (next.length === 2) onChange({...value,[key]:next.map(part => buttonNames.findIndex(name => name === part))});
+        }}/>
+      {pair && <button type="button" className="ghost-btn" disabled={recording} onClick={()=>onChange({...value,[key]:null})}>清除手柄快捷键</button>}
+    </div>;
   }
-  return <><fieldset className="studio-shortcuts" disabled={disabled}>
+  return <><fieldset className="studio-shortcuts" disabled={disabled || recording}>
     <legend>映射控制</legend>
     {row({label:'启动映射',value:value.start_function??0,options:[t('未绑定'),...functionKeys],
       choose:index=>onChange({...value,start_function:index})})}
@@ -53,18 +67,5 @@ export function MappingShortcuts({value,onChange,disabled}:{value:UiBindings;onC
     {padRow('stop_pad','关闭映射')}
     <p>依次选择两个按键，使用时同时按下。开启和关闭设为同一组即可来回切换。</p>
     <p>{t('暂停映射并进入手柄操控')} · {value.gesture.map(buttonLabel).join(' + ')}</p>
-    {pad&&<OptionDialog key={pad.first??'first'} title={t(pad.label)+' · '+(pad.first===undefined?t('选择第一个按键'):buttonLabel(pad.first)+' + …')}
-      value={String(value[pad.key]?.[pad.first===undefined?0:1]??'none')} onClose={close}
-      groups={[{options:[
-        ...(pad.first===undefined?[{label:t('未绑定'),value:'none',localize:false as const}]:[]),
-        ...buttonNames.flatMap((name,i)=>pad.first!==undefined&&inputConflict(buttonNames[pad.first],name)
-          ? [] : [{label:buttonLabel(i),value:String(i),localize:false as const}])
-      ]}]}
-      onChoose={id=>{
-        if(disabled)return;
-        if(id!=='none'&&pad.first===undefined){setPad({...pad,first:Number(id)});return;}
-        onChange({...value,[pad.key]:id==='none'?null:[pad.first,Number(id)]});
-        close();
-      }}/>}
   </fieldset></>;
 }

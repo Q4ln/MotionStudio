@@ -1,7 +1,9 @@
-import {useContext, useEffect, useId, useRef, useState} from 'react';
+import {hasDelay} from '../mapping-triggers';
+import {useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {actionUsers} from '../layers';
 import {modifierOutputs} from '../keyboard';
 import {isAnalogGamepadBinding} from '../mapping-triggers';
+import {padOutputLabel} from '../trigger-output';
 import {t} from '../i18n';
 import {
   chordParts,
@@ -15,8 +17,7 @@ import {
 import padLayout from '../virtual-gamepad-layout.json';
 import {ActionMapShareDialog} from './ActionMapShareDialog';
 import {actionTemplates, type PresetAction} from './action-templates';
-import {padChoices} from './binding-choices';
-import {inputConflict, triggerNames} from './BindingFields';
+import {ChordModifiers, inputConflict, triggerNames} from './BindingFields';
 import {CommandGearDrawer} from './CommandGearDrawer';
 import {useControllerLayout} from './ControllerLayoutPicker';
 import {controllerInputLabel} from './controller-layout';
@@ -30,14 +31,15 @@ import {
   applyCameraSelection,
   applyOutputToCommand,
   autoActionName,
+  groupGameActions,
   isAutoNamed,
   patchCommand,
   type CameraSelection,
   type CommandRef,
 } from './mapping-commands';
-import {OptionPicker} from './OptionPicker';
 import {OutputPickerDialog} from './OutputPickerDialog';
-import {PadInputCaptureContext} from './PadInputPicker';
+import {PadInputCaptureContext, PadInputList, PadInputPicker, PadInputRow} from './PadInputPicker';
+import {padChoices} from './binding-choices';
 import {StudioIcon} from './StudioIcon';
 import type {Capture, CaptureKind} from './ActionMappings';
 import styles from './GameActionsView.module.css';
@@ -61,7 +63,6 @@ type Props = {
   profile: Profile;
   baseProfile: Profile;
   layerId: string;
-  layerName?: string;
   device?: Device | null;
   blocked: boolean;
   canAdd: boolean;
@@ -85,7 +86,6 @@ export function GameActionsView({
   profile,
   baseProfile,
   layerId,
-  layerName,
   device,
   blocked,
   canAdd,
@@ -105,7 +105,6 @@ export function GameActionsView({
   const layout = useControllerLayout(device);
   const split = (device?.touchpads ?? 0) >= 2;
   const padCapture = useContext(PadInputCaptureContext);
-  const quickPadId = useId();
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState('');
@@ -136,7 +135,6 @@ export function GameActionsView({
   const padButtonOutputs = gamepadOutputs.filter(control => control !== 'left_stick' && control !== 'right_stick');
   const gamepadBindings: GamepadBinding[] =
     profile.gamepad_bindings ?? gamepadOutputs.map(output => ({input: output, output}));
-  const recordingQuickPad = padCapture?.recording?.controlId === quickPadId;
   const recordingQuickKey = capturingOutputTarget === 'quick' && capture?.kind === 'key' && capture.index === null;
   const recordingRowKey =
     capturingOutputTarget && capturingOutputTarget !== 'quick' && capture?.kind === 'key' && capture.index === null
@@ -150,19 +148,28 @@ export function GameActionsView({
   const search = query.trim().toLowerCase();
   const matches = (...values: string[]) => !search || values.some(value => value.toLowerCase().includes(search));
 
+  function rowOutput(value: Action) {
+    const parts = chordParts(value.output);
+    if (parts.length > 1 && parts.every(part => part.startsWith('pad:'))) {
+      const labels = parts.map(part => padOutputLabel(part, control => gamepadControlLabel(control, profile.virtual_gamepad)));
+      return t('虚拟手柄') + ' · ' + labels.join(value.cycle ? ' → ' : ' + ');
+    }
+    return actionOutputLabel(value.output, profile.virtual_gamepad, profile.layers, value.cycle);
+  }
+
   const actionEntries = profile.actions
     .map((value, index) => ({value, index}))
-    .filter(({value}) => {
-      const parts = chordParts(value.input);
-      if (touchOnly && !parts.some(touches)) return false;
-      const inText = parts.length ? inputLabel(parts) : t('待绑定手柄');
-      const outText = actionOutputLabel(value.output, profile.virtual_gamepad, profile.layers, value.cycle);
-      const tag = triggerNames[value.trigger ?? 'down'];
-      return matches(value.name, inText, value.input, outText, tag, t(tag));
-    });
-
-  const unassignedActions = actionEntries.filter(item => !item.value.input.trim());
-  const boundActions = actionEntries.filter(item => !!item.value.input.trim());
+    .filter(({value}) => !touchOnly || chordParts(value.input).some(touches));
+  const actionGroups = groupGameActions(actionEntries).filter(group => !search || group.some(({value}) => {
+    const parts = chordParts(value.input);
+    const inText = parts.length ? inputLabel(parts) : t('待绑定手柄');
+    const outText = rowOutput(value);
+    const tag = triggerNames[value.trigger ?? 'down'];
+    return matches(value.name, inText, value.input, outText, tag, t(tag));
+  }));
+  const unassignedActions = actionGroups.filter(group => !group[0].value.input.trim()).flat();
+  const boundActions = actionGroups.filter(group => group[0].value.input.trim());
+  const canSwap = boundActions.length > 1 || boundActions[0]?.length > 1;
 
   const customGamepadRows = virtual
     ? gamepadBindings
@@ -173,7 +180,7 @@ export function GameActionsView({
             value.input === value.output &&
             (isAnalogGamepadBinding(value) || (value.trigger ?? 'down') === 'down') &&
             !value.toggle &&
-            value.turbo_ms == null &&
+            !hasDelay(value) && value.turbo_ms == null &&
             !value.allow_simultaneous;
           if (isDefaultPassthrough) return false;
           const parts = chordParts(value.input);
@@ -248,35 +255,6 @@ export function GameActionsView({
       },
       virtual && padButtonOutputs.length ? padButtonOutputs : undefined,
     );
-  }
-
-  function startQuickPadCapture() {
-    if (!padCapture) return;
-    if (recordingQuickPad) {
-      padCapture.cancel(quickPadId);
-      return;
-    }
-    if (locked || !padCapture.available) return;
-    padCapture.start({
-      controlId: quickPadId,
-      allowedInputs: inputs,
-      onGamepadInput: input => setDraftInput(input),
-    });
-  }
-
-  function startGamepadRowInputCapture(index: number) {
-    if (!padCapture || !padCapture.available || locked) return;
-    const binding = gamepadBindings[index];
-    if (!binding || padLayout.sticks.includes(binding.output)) return;
-    padCapture.start({
-      controlId: 'gamepad-row:' + index,
-      allowedInputs: inputs,
-      onGamepadInput: nextInput => {
-        onUpdate(draft => {
-          patchCommand(draft, {kind: 'gamepad', index}, {input: nextInput});
-        });
-      },
-    });
   }
 
   function addPreset(item: PresetAction) {
@@ -359,16 +337,18 @@ export function GameActionsView({
     capture?.kind === 'key' && capture.preview?.length
       ? actionOutputLabel(capture.preview.join('+'), profile.virtual_gamepad, profile.layers)
       : '';
-  const quickPadPreview =
-    recordingQuickPad && padCapture?.recording?.preview?.length
-      ? inputLabel(padCapture.recording.preview)
-      : '';
+  const buttonGroups = useMemo(() => padChoices(inputs, [], split, layout), [split, layout]);
+  function primaryChoices(parts: string[]) {
+    if (parts.length <= 1) return buttonGroups;
+    const modifiers = parts.slice(1);
+    return padChoices(inputs, inputs.filter(key => modifiers.some(part => inputConflict(part, key))), split, layout);
+  }
 
-  function renderActionRow({value, index}: {value: Action; index: number}) {
+  function renderActionRow({value, index}: {value: Action; index: number}, grouped = false) {
     const parts = chordParts(value.input);
+    const recordingInput = capture?.kind === 'pad' && capture.index === index;
     const inText = parts.length ? inputLabel(parts) : '';
-    const outputParts = chordParts(value.output);
-    const outText = actionOutputLabel(value.output, profile.virtual_gamepad, profile.layers, value.cycle);
+    const outText = rowOutput(value);
     const trigger = value.trigger ?? 'down';
     const usedBy = layerId ? '' : actionUsers(baseProfile, value).map(item => item.name).join(' / ');
     const isRenaming = renamingIndex === index;
@@ -379,9 +359,6 @@ export function GameActionsView({
     const isChord = parts.length > 1;
     const editingChord = chordEditRow === rowKey || isChord;
     const recordingThisRow = recordingRowKey === rowKey;
-    const blockedChordInputs = inputs.filter(
-      candidate => parts.includes(candidate) || parts.some(part => inputConflict(part, candidate)),
-    );
     const customName = !isAutoNamed(value, profile.virtual_gamepad, profile.layers) ? value.name.trim() : '';
 
     return (
@@ -415,7 +392,7 @@ export function GameActionsView({
             ) : (
               <button
                 type="button"
-                className={styles.nameBtn}
+                className={grouped ? styles.renameBinding : styles.actionName}
                 translate="no"
                 title={t('点击修改动作名称')}
                 disabled={locked}
@@ -424,11 +401,11 @@ export function GameActionsView({
                   setRenameText(value.name);
                 }}
               >
-                {value.name}
+                {grouped ? t('重命名') : value.name}
               </button>
             )}
             <div className={styles.badges}>
-              {trigger !== 'down' && <span className={styles.triggerBadge}>{triggerNames[trigger]}</span>}
+              {(grouped || trigger !== 'down') && <span className={styles.triggerBadge}>{triggerNames[trigger]}</span>}
               {isChord && <span className={styles.badge}>组合键</span>}
               {value.cycle && <span className={styles.badge}>按次循环</span>}
               {value.turbo_ms != null && <span className={styles.badge}>连发</span>}
@@ -443,20 +420,6 @@ export function GameActionsView({
             )}
           </div>
 
-          {/* 2. Gamepad Input */}
-          <div className={styles.padCell}>
-            <button
-              type="button"
-              className={inText ? styles.padPill : styles.padUnassigned}
-              disabled={locked}
-              aria-label={'录入手柄 ' + value.name}
-              onClick={() => onCapture('pad', index)}
-            >
-              {inText || '点击绑手柄键'}
-            </button>
-          </div>
-
-          {/* 3. Output Picker Pill + 1-click live record */}
           <div className={styles.keyCell}>
             <div className={styles.outputAnchor}>
               <button
@@ -479,11 +442,11 @@ export function GameActionsView({
                   })
                 }
               >
-                <kbd>
+                <span className={styles.outputText}>
                   {recordingThisRow
                     ? liveOutputPreview || (canListenPadOutput ? t('请按键盘 / 鼠标 / 手柄键…') : t('请按键盘或鼠标…'))
                     : outText || t('未设置输出')}
-                </kbd>
+                </span>
                 {!recordingThisRow && value.repeat_ms != null && <small> · {value.repeat_ms} ms</small>}
               </button>
               <button
@@ -499,6 +462,20 @@ export function GameActionsView({
                 <StudioIcon name="keybinds" size={15} />
               </button>
             </div>
+          </div>
+
+          {/* The action recorder can capture a whole chord. Manual edits keep its modifiers. */}
+          <div className={styles.padCell}>
+            <PadInputRow recording={recordingInput}
+              recordLabel={t('监听手柄输入：{0}').replace('{0}', value.name)}
+              recordText={inText ? '监听替换' : '监听添加'}
+              disabled={!recordingInput && (locked || !padCapture?.available)}
+              onRecord={() => recordingInput ? onCancelCapture() : onCapture('pad', index)}>
+              <PadInputList label={t('手柄按键') + ' · ' + value.name} parts={parts.slice(0, 1)}
+                min={isChord ? 1 : 0} max={1} listen={false} disabled={locked}
+                choices={() => primaryChoices(parts)} placeholder="点击绑手柄键"
+                onChange={next => onUpdate(draft => patchCommand(draft, ref, {input: [...next, ...parts.slice(1)].join('+')}))}/>
+            </PadInputRow>
           </div>
 
           {/* 4. Operations: Swap + Inline Gear + Delete */}
@@ -543,7 +520,7 @@ export function GameActionsView({
               )
             ) : (
               <>
-                {inText && boundActions.length >= 2 && (
+                {inText && canSwap && (
                   <button
                     type="button"
                     className="ghost-btn"
@@ -580,74 +557,15 @@ export function GameActionsView({
           </div>
         </div>
 
-        {/* Inline chord bar, sub-outputs, or Gear Settings Drawer */}
-        {(editingChord || outputParts.length > 1 || expanded) && (
+        {(editingChord || expanded) && (
           <div className={styles.rowExtra}>
             {editingChord && parts.length >= 1 && (
-              <div className={cmdStyles.chordBar}>
-                <span>{t('组合修饰键')}:</span>
-                {parts.slice(1).map(part => (
-                  <button
-                    key={part}
-                    type="button"
-                    className={cmdStyles.chordChip}
-                    disabled={locked}
-                    onClick={() => {
-                      const next = parts.filter(p => p !== part);
-                      onUpdate(draft => patchCommand(draft, ref, {input: next.join('+')}));
-                      if (next.length <= 1) setChordEditRow(null);
-                    }}
-                  >
-                    <span>+ {controllerInputLabel(part, layout, split)}</span>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                ))}
-                {parts.length < 4 && (
-                  <div className={cmdStyles.chordPickerWrap}>
-                    <OptionPicker
-                      label="添加修饰键"
-                      placeholder={parts.length > 1 ? '+ 添加修饰键' : '选择要同时按住的键…'}
-                      value={null}
-                      groups={padChoices(inputs, blockedChordInputs, split, layout, profile.actions)}
-                      onChange={nextKey =>
-                        onUpdate(draft => patchCommand(draft, ref, {input: [...parts, nextKey].join('+')}))
-                      }
-                    />
-                  </div>
-                )}
-                {parts.length <= 1 && (
-                  <button type="button" className="ghost-btn" onClick={() => setChordEditRow(null)}>
-                    取消
-                  </button>
-                )}
-              </div>
-            )}
-
-            {outputParts.length > 1 && (
-              <div className={cmdStyles.subOutputs}>
-                <span className={cmdStyles.subOutputLabel}>{value.cycle ? t('循环') : t('同时输出')}:</span>
-                {outputParts.map((part, step) => (
-                  <button
-                    key={part}
-                    type="button"
-                    className={cmdStyles.subChip}
-                    disabled={locked}
-                    onClick={() => {
-                      const remaining = outputParts.filter(p => p !== part);
-                      if (!remaining.length) return;
-                      onUpdate(draft =>
-                        applyOutputToCommand(draft, ref, remaining.join('+'), {
-                          cycle: !!value.cycle && remaining.length >= 2,
-                        }),
-                      );
-                    }}
-                  >
-                    {value.cycle && <b>{step + 1}.</b>}
-                    <span>{actionOutputLabel(part, profile.virtual_gamepad, profile.layers)}</span>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                ))}
-              </div>
+              <ChordModifiers parts={parts} fixedInput={parts[0]} disabled={locked}
+                split={split} layout={layout} actions={profile.actions} onCancel={() => setChordEditRow(null)}
+                onChange={next => {
+                  onUpdate(draft => patchCommand(draft, ref, {input: next.join('+')}));
+                  if (next.length <= 1) setChordEditRow(null);
+                }}/>
             )}
 
             {expanded && (
@@ -723,7 +641,7 @@ export function GameActionsView({
             disabled={locked}
             onClick={() => setSharingImage(true)}
           >
-            分享分布图
+            分享键位图
           </button>
           <button
             type="button"
@@ -862,21 +780,10 @@ export function GameActionsView({
             映射 Esc
           </button>
         )}
-        <button
-          type="button"
-          className={styles.quickCaptureBtn}
-          data-cancel-capture
-          aria-pressed={recordingQuickPad}
-          disabled={(!recordingQuickPad && (locked || !padCapture?.available)) || !canAdd}
-          title={padCapture?.available ? t('可选：录入手柄触发按键') : t('连接手柄后可直接录入，也可先留空')}
-          onClick={startQuickPadCapture}
-        >
-          {recordingQuickPad
-            ? quickPadPreview || '请按手柄键…'
-            : draftInput
-              ? inputLabel(chordParts(draftInput))
-              : '手柄键（可先留空）'}
-        </button>
+        <div className={styles.quickPad}>
+          <PadInputPicker label="手柄按键" placeholder="手柄键（可先留空）" clearable
+            disabled={locked || !canAdd} value={draftInput} groups={buttonGroups} onChange={setDraftInput}/>
+        </div>
         <button type="submit" className="primary-btn" disabled={locked || !canAdd || !draftOutput}>
           ＋ 添加
         </button>
@@ -938,8 +845,8 @@ export function GameActionsView({
       {(unassignedActions.length > 0 || boundActions.length > 0 || customGamepadRows.length > 0) && (
         <div className={styles.listHeader} aria-hidden="true">
           <span>动作名称</span>
-          <span>手柄按键</span>
           <span>动作输出</span>
+          <span>手柄按键</span>
           <span>操作</span>
         </div>
       )}
@@ -962,7 +869,7 @@ export function GameActionsView({
               )}
             </div>
           </div>
-          <div className={styles.rowList}>{unassignedActions.map(renderActionRow)}</div>
+          <div className={styles.rowList}>{unassignedActions.map(item => renderActionRow(item))}</div>
         </div>
       )}
 
@@ -1001,7 +908,28 @@ export function GameActionsView({
               )}
             </div>
           </div>
-          <div className={styles.rowList}>{boundActions.map(renderActionRow)}</div>
+          <div className={styles.rowList}>
+            {boundActions.map(group => {
+              if (group.length === 1) return renderActionRow(group[0]);
+              const {value, index} = group[0];
+              const labels = [...new Set(group.map(item => inputLabel(chordParts(item.value.input))))];
+              return <details className={styles.sharedAction} key={'group:' + index}>
+                <summary className={styles.actionRow}>
+                  <strong className={styles.actionName} translate="no">{value.name}</strong>
+                  <span translate="no">
+                    {rowOutput(value)}
+                    {value.repeat_ms != null && ` · ${value.repeat_ms} ms`}
+                  </span>
+                  <span className={styles.boundInputs}>
+                    {labels.map(label => <span key={label} translate="no">{label}</span>)}
+                  </span>
+                  <span className={styles.bindingCount}>{t('{0} 个绑定').replace('{0}', String(group.length))}</span>
+                </summary>
+                <p className={styles.bindingHint}>每行对应一个绑定。修改或删除只影响该行。</p>
+                {group.map(item => renderActionRow(item, true))}
+              </details>;
+            })}
+          </div>
         </div>
       )}
 
@@ -1026,9 +954,6 @@ export function GameActionsView({
               const editingChord = chordEditRow === rowKey || isChord;
               const wholeStick = padLayout.sticks.includes(value.output);
               const recordingThisRow = recordingRowKey === rowKey;
-              const blockedChordInputs = inputs.filter(
-                candidate => parts.includes(candidate) || parts.some(part => inputConflict(part, candidate)),
-              );
 
               return (
                 <div key={rowKey} className={styles.rowCard} data-expanded={expanded || undefined}>
@@ -1042,18 +967,6 @@ export function GameActionsView({
                         {value.toggle && <span className={styles.badge}>输出保持</span>}
                         {value.allow_simultaneous && <span className={styles.badge}>叠加生效</span>}
                       </div>
-                    </div>
-
-                    <div className={styles.padCell}>
-                      <button
-                        type="button"
-                        className={styles.padPill}
-                        disabled={locked || wholeStick || !padCapture?.available}
-                        title={!wholeStick && padCapture?.available ? t('点击录入手柄按键') : undefined}
-                        onClick={() => startGamepadRowInputCapture(index)}
-                      >
-                        {inText}
-                      </button>
                     </div>
 
                     <div className={styles.keyCell}>
@@ -1076,11 +989,11 @@ export function GameActionsView({
                             })
                           }
                         >
-                          <kbd>
+                          <span className={styles.outputText}>
                             {recordingThisRow
                               ? liveOutputPreview || t('请按键盘或鼠标…')
                               : outText}
-                          </kbd>
+                          </span>
                         </button>
                         {!wholeStick && (
                           <button
@@ -1096,6 +1009,13 @@ export function GameActionsView({
                           </button>
                         )}
                       </div>
+                    </div>
+
+                    <div className={styles.padCell}>
+                      {wholeStick ? <span className={styles.plainValue}>{inText}</span> :
+                        <PadInputPicker label={t('手柄按键') + ' · ' + outText} disabled={locked}
+                          value={parts[0]} groups={primaryChoices(parts)}
+                          onChange={input => onUpdate(draft => patchCommand(draft, ref, {input: [input, ...parts.slice(1)].join('+')}))}/>}
                     </div>
 
                     <div className={styles.opsCell}>
@@ -1150,43 +1070,12 @@ export function GameActionsView({
                   {(editingChord || expanded) && (
                     <div className={styles.rowExtra}>
                       {editingChord && !wholeStick && (
-                        <div className={cmdStyles.chordBar}>
-                          <span>{t('组合修饰键')}:</span>
-                          {parts.slice(1).map(part => (
-                            <button
-                              key={part}
-                              type="button"
-                              className={cmdStyles.chordChip}
-                              disabled={locked}
-                              onClick={() => {
-                                const next = parts.filter(p => p !== part);
-                                onUpdate(draft => patchCommand(draft, ref, {input: next.join('+')}));
-                                if (next.length <= 1) setChordEditRow(null);
-                              }}
-                            >
-                              <span>+ {controllerInputLabel(part, layout, split)}</span>
-                              <span aria-hidden="true">×</span>
-                            </button>
-                          ))}
-                          {parts.length < 4 && (
-                            <div className={cmdStyles.chordPickerWrap}>
-                              <OptionPicker
-                                label="添加修饰键"
-                                placeholder={parts.length > 1 ? '+ 添加修饰键' : '选择要同时按住的键…'}
-                                value={null}
-                                groups={padChoices(inputs, blockedChordInputs, split, layout, profile.actions)}
-                                onChange={nextKey =>
-                                  onUpdate(draft => patchCommand(draft, ref, {input: [...parts, nextKey].join('+')}))
-                                }
-                              />
-                            </div>
-                          )}
-                          {parts.length <= 1 && (
-                            <button type="button" className="ghost-btn" onClick={() => setChordEditRow(null)}>
-                              取消
-                            </button>
-                          )}
-                        </div>
+                        <ChordModifiers parts={parts} fixedInput={parts[0]} disabled={locked}
+                          split={split} layout={layout} actions={profile.actions} onCancel={() => setChordEditRow(null)}
+                          onChange={next => {
+                            onUpdate(draft => patchCommand(draft, ref, {input: next.join('+')}));
+                            if (next.length <= 1) setChordEditRow(null);
+                          }}/>
                       )}
 
                       {expanded && (
@@ -1324,8 +1213,8 @@ export function GameActionsView({
 
       {sharingImage && (
         <ActionMapShareDialog
-          profile={profile}
-          layerName={layerName}
+          profile={baseProfile}
+          layerId={layerId}
           initialLayout={layout}
           split={split}
           onClose={() => setSharingImage(false)}

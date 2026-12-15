@@ -1,5 +1,19 @@
 # Studio interaction over FlexInput
 
+## Foreground game associations
+
+Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, unchanged.
+`crates/virtual/src/display_clock.rs::foreground_monitor` uses the foreground
+window to choose a display clock. It does not expose an executable matcher,
+process lifetime or game profile policy. Studio tracks these in
+`src-tauri/src/game_windows.rs` and `game_policy.rs` and keeps associations
+in local Settings. The policy reuses the existing Start, Apply and Stop
+commands and the host's output release, calibration and reconnect paths.
+The profile picker reads the same verified game identity and foreground state
+from the client snapshot. Browsing a game or a rule scope is local UI state
+and sends no mapping command.
+There are no changes to FlexInput, SDL, input processing or output algorithms.
+
 ## Per-stick deadzone shape and virtual stick boundary
 
 Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, unchanged.
@@ -95,11 +109,13 @@ The optional `gyro.right_stick_curve.linearize_gyro` defaults to true for existi
 
 FlexInput commit `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` provides `crates/engine/src/eval/modules/jsm/pad.rs::Pad::tick_with_response`. Studio asks the running profile's mixer for initial right-stick positions at 10%, 25%, 50%, 75% and 90% of full-stick speed. A fresh analog state isolates this query from physical stick input. The existing mixer applies the game's deadzones and exponent or its configured segmented or Bézier response. The 100% check uses full travel. Studio uses `crates/devices/src/identification.rs::ControllerKind::detect` on the physical device to label the native overlay buttons.
 
+Linearity verification reuses FlexInput commit `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` and `crates/engine/src/eval/modules/jsm/pad.rs::Pad::tick_with_response` through `Engine::compensated_right_travel` for each leg. Raw comparison sends the requested fractions directly. The mixer has no paired trial controller. Studio schedules equal speed-time products, neutral gaps, reverse starts and bounded repeats with the existing output deadline and left-stick passthrough. Players judge displacement. No game camera data, profile writes or vendor changes are involved.
+
 The pinned `crates/engine/src/eval/modules/jsm/cal.rs::drive` supports angle calibration. These modules have no game camera telemetry or workflow for refining individual response points from a player's visual feedback. Studio uses horizontal push and release edges from `crates/devices/src/sdl_raw.rs` to start and cancel fixed trials. The host validates the edge token, holds a signed horizontal axis through the selected output dispatcher and bounds the existing `crates/virtual/src/io_schedule.rs` wait by a monotonic stop deadline. One turn lasts 360 divided by the requested angular speed. Closing while tilted waits for neutral before resynchronizing mapping.
 
 Studio uses the player's short / on-target / overshoot feedback to narrow one travel interval at a time. The draft enforces increasing travel, preserves accepted neighbors and saves a piecewise response through the existing profile writer only after explicit review. The full-stick calibration, original physical-stick correction switch and upstream sources and hashes are unchanged.
 
-With the live scheduler at FlexInput revision `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, Studio's curve probe publishes a neutral pad state on each mapping pass between trials and while waiting for recentering. This keeps Studio's 100 ms publication watchdog active during those waits and uses the existing `crates/engine/src/headless_schedule.rs::EngineWait` handoff and `crates/virtual/src/io_schedule.rs` output cadence. The probe publishes a deflected state only during an active trial.
+At FlexInput revision `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, the probe uses `crates/devices/src/sdl_raw.rs` physical left axes and Studio's existing pad quantization, reversing SDL Y for the virtual pad. The normal profile can remap either stick, so Studio forwards the left axes directly in the isolated calibration frame to let games switch to controller input. Only a trial or alignment drives right X. Closing or resynchronizing sends a neutral pad. The existing `crates/engine/src/headless_schedule.rs::EngineWait` handoff and `crates/virtual/src/io_schedule.rs` cadence keep the 100 ms publication watchdog active between trials.
 
 ## Protocol 39 and driver management
 
@@ -267,6 +283,8 @@ After the input/output integration, the pinned implementation was reviewed for p
 | Physical controller hiding | `hidmaestro/src/hidhide.rs`; `devices/src/devnode.rs` | Original native control and topology queries; Studio owns checked policy, exact output-node protection, write-ahead journal and recovery lease |
 
 The activator port includes one behavior correction: once the second double press has been recognized, its held state is no longer cancelled by the recognition window expiring. Recognition still expires before the second press. The original SHA-256 for `activation.rs` is `df3820738330d9e85339b0e5e4a032dd9b296fa5b73102dd6263df0e4118aa85`; for `device_cal.rs` it is `0a7f3810f3150c47012dc0ddaed26324b83af28015baf46272022727973e53fe`. The vendor manifest retains the original hashes and Git blobs, current hashes and patch notes.
+
+Command timing uses FlexInput commit `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/activation.rs::PressGate::sample_at`, `OutputHoldBack` and `SwitchLatch`. The upstream `crates/engine/src/eval/compute.rs::compute_delay` buffers floating-point samples using wall time and one common delay. It cannot schedule separate digital down and up edges on the controller input clock. Studio's `crates/engine/src/engine/output_delay.rs` schedules only those recognized edges after chord arbitration and latching, before upstream turbo. The same path serves layer actions and digital gamepad bindings. Continuous axes bypass this adapter. The editor projects individual intervals without running input recognition or sending output. No vendor files or hashes changed.
 
 Mixed game actions use one FlexInput `engine/src/eval/activation.rs::PressGate` (commit `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`) for the entire output chord. Studio routes the resulting activation to the existing keyboard, mouse, wheel and virtual gamepad sinks and retains held outputs across profile handoff. Continuous stick and trigger travel still use the analog graph.
 

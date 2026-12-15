@@ -56,7 +56,6 @@ export function LayerPanel({profile, selected, onSelect, onBind, onUpdate, block
     [layout, split, language],
   );
   const changes = useMemo(() => profile.layers?.map(item => changeRows(profile, item, inputLabel)) ?? [], [profile, inputLabel]);
-  const optionalGroups = [{options: [{value: '', label: '不设置'}]}, ...padChoices(undefined, [], split, layout, profile.actions)];
 
   const patch: PatchLayer = change =>
     onUpdate(next => {
@@ -203,7 +202,8 @@ export function LayerPanel({profile, selected, onSelect, onBind, onUpdate, block
               <PadInputPicker
                 label="一键返回基础层"
                 value={profile.layer_reset_input ?? ''}
-                groups={optionalGroups}
+                clearable
+                groups={padChoices(undefined, [], split, layout, profile.actions)}
                 onChange={input =>
                   onUpdate(p => {
                     p.layer_reset_input = input || null;
@@ -305,7 +305,6 @@ export function LayerPanel({profile, selected, onSelect, onBind, onUpdate, block
                   <PadInputPicker
                     label="触发按键"
                     placeholder="选择或录入手柄按键"
-                    recordText="监听按键"
                     value={layer.input.trim()}
                     groups={padChoices(undefined, [], split, layout, profile.actions)}
                     disabled={blocked}

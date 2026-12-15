@@ -9,7 +9,7 @@ import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'reac
 import {ActionMappings, type ActionMappingsProps} from './ActionMappings';
 import {isSensorOutput,profileUsesSensorOutput,setGamepadTarget} from '../sensor-passthrough';
 import {FeedbackSettings, TouchpadSettings} from './PeripheralSettings';
-import type {GamepadTarget,Profile,ProfileLayer} from '../types';
+import type {GamepadTarget,Profile,ProfileLayer,LinearityTest} from '../types';
 import {GameCurveCompensation} from './GameCurveCompensation';
 import {flickOutput} from '../motion-presets';
 import {hasGameCurveCorrection} from '../stick-response';
@@ -110,7 +110,7 @@ type Props = Omit<ActionMappingsProps, 'view' | 'touchOnly' | 'onClearTouch'> & 
   onObserve: () => void;
   onOpenCalibration: () => void;
   onFlickCalibration: () => void;
-  onCalibrateCurve?: () => void;
+  onCalibrateCurve?: (test?:LinearityTest) => void;
   measuring: boolean;
   onTab: (tab: GameTab) => void;
   onEditBase: () => void;

@@ -7,7 +7,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { StudioIcon, type StudioIconName } from './StudioIcon';
 import { Dialog } from './Controls';
 import {CurrentProfilePicker, type PickerProfileItem} from './CurrentProfilePicker';
-import type {LibraryGame} from '../types';
+import type {LibraryGame, Snapshot} from '../types';
+import {gameOf} from '../game-library';
 import type {CommunityProfile} from '../profile-sharing';
 import {gameTabs, type GameTab} from './game-tabs';
 import styles from './StudioShell.module.css';
@@ -25,7 +26,7 @@ const pages = {
   ...pluginLabels,
   games: { label: '配置编辑', description: '集中调整按键、摇杆、扳机、触摸板和体感手感。', icon: 'editProfile' },
   controllerStatus: { label: '设备输入', description: '测试手柄按键、摇杆，校准陀螺仪和漂移。', icon: 'controllerStatus' },
-  profiles: { label: '配置列表', description: '管理不同游戏的配置，支持导入导出和恢复。', icon: 'profiles' },
+  profiles: { label: '游戏与配置', description: '管理不同游戏的配置，支持导入导出和恢复。', icon: 'profiles' },
   switching: { label: '自动切换', description: '切进游戏自动换配置，也支持快捷键手动切换。', icon: 'refresh' },
   output: { label: '全局输出', description: '轮询频率、输出频率与显示同步', icon: 'keybinds' },
   ...systemSections,
@@ -62,6 +63,8 @@ type Props = {
   editingActive: boolean;
   profiles: PickerProfileItem[];
   games: LibraryGame[];
+  detectedGame?: Snapshot['detected_game'];
+  onOpenLibrary?: (gameId: string) => void;
   onSelectProfile: (id: string) => void;
   onChooseCommunity: (profile: CommunityProfile, gameId:string) => void;
   onNewProfile: (gameId?:string) => void;
@@ -245,10 +248,10 @@ export function StudioShell(props: Props) {
   const allCommands: Command[] = searchOpen ? [
     {...pages.controllerStatus,keywords:pages.controllerStatus.description,run:()=>props.onNavigate('controllerStatus')},
     ...primaryPages.map(page=>{
-      const alias=({games:'游戏配置',output:'输出设置',profiles:'配置库',switching:''})[page];
+      const aliases=({games:['游戏配置'],output:['输出设置'],profiles:['配置库','配置列表'],switching:[]})[page];
       const description=pages[page].description;
       const group=page==='profiles'||page==='switching'?'配置管理':'';
-      return {...pages[page],keywords:[description,t(description),alias,t(alias),group,t(group)].join(' '),run:()=>props.onNavigate(page)};
+      return {...pages[page],keywords:[description,...aliases,group].flatMap(label=>[label,t(label)]).join(' '),run:()=>props.onNavigate(page)};
     }),
     {...sidebar.system,run:openSettings},
     {label:toggleLabel,icon:'panel',run:layout.toggle},
@@ -287,6 +290,9 @@ export function StudioShell(props: Props) {
   const outputLabel = props.faulted ? '映射异常' : props.preparing ? '正在准备输出' : props.waiting ? '等待手柄连接' : props.outputOn ? '映射运行中'
     : props.calibrating || props.capturing ? '输出已暂停' : '映射已停止';
   const stopAction = props.outputOn || props.waiting;
+  const running = props.outputOn && props.activeProfileId !== props.profileId
+    ? props.profiles.find(item => item.id === props.activeProfileId) : undefined;
+  const runningPath = running && [gameOf(props.games, running.id)?.name ?? t('桌面'), running.name].join(' / ');
   const actionLabel = props.preparing ? '取消启动' : props.waiting ? '取消等待' : stopAction ? '停止映射' : props.faulted ? '重试映射' : '启动映射';
   const calibration = props.stationaryCalibration;
   const calibrationHint = props.calibrating ? props.status
@@ -373,17 +379,17 @@ export function StudioShell(props: Props) {
           <div className={styles.profileTools}>
             <h1 className={styles.srOnly}>{heading.label}</h1>
             <div className={styles.profileSelect} data-profile-picker>
-              <StudioIcon name="profiles" size={18} />
               <CurrentProfilePicker
                 value={props.profileId}
-                activeId={props.activeProfileId}
+                activeId={props.outputOn ? props.activeProfileId : null}
+                detectedGame={props.detectedGame}
                 profiles={props.profiles}
                 games={props.games}
                 disabled={blocked}
                 onSelect={props.onSelectProfile}
                 onChooseCommunity={props.onChooseCommunity}
                 onCreate={props.onNewProfile}
-                onOpenLibrary={() => props.onNavigate('profiles')}
+                onOpenLibrary={props.onOpenLibrary ?? (() => props.onNavigate('profiles'))}
                 onRenameCurrent={props.onRenameCurrent}
                 onDuplicateCurrent={props.onDuplicateCurrent}
                 onCopyCurrentCode={props.onCopyCurrentCode}
@@ -475,6 +481,7 @@ export function StudioShell(props: Props) {
               <span className={styles.outputStatus} data-running={props.outputOn} data-faulted={props.faulted}>
                 <span className={styles.statusDot} aria-hidden="true" />{outputLabel}
               </span>
+              {runningPath && <span className={styles.runningPath} title={runningPath} translate="no">{runningPath}</span>}
               {calibration.progress !== undefined && <progress className={styles.calibrationProgress}
                 aria-label="传感器校准进度" max={1} value={calibration.progress} />}
               <span className={styles.statusMessage} title={props.status}>{props.status}</span>

@@ -1,6 +1,7 @@
-export type StudioIconName = 'eye' | 'listen' | 'hidden' | 'bell' | 'power' | 'panel' | 'add' | 'editProfile' | 'book' | 'pin' | 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
+export type StudioIconName = 'monitor' | 'eye' | 'listen' | 'hidden' | 'bell' | 'power' | 'panel' | 'add' | 'editProfile' | 'book' | 'pin' | 'overview' | 'flick' | 'curve' | 'games' | 'controllerStatus' | 'gyro' | 'keybinds' | 'touchpad' | 'feedback' | 'profiles' | 'communityProfiles' | 'settings' | 'help' | 'search' | 'code' | 'folder' | 'refresh' | 'arrow' | 'more' | 'check' | 'close' | 'play' | 'stop' | 'heart' | 'alert'
 
 const paths: Record<StudioIconName, string> = {
+  monitor: 'M3 4h18v13H3z M12 17v4 M8 21h8',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   listen: 'M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14',
   hidden: 'M3 3l18 18 M9 5.5a10 10 0 0 1 3-.5c6 0 10 7 10 7s-1 2-3.5 4.1 M6 7C3.5 9 2 12 2 12s4 7 10 7c1.7 0 3.1-.4 4.4-1 M10 10a3 3 0 0 0 4 4',

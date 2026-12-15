@@ -6,7 +6,7 @@ import {outerRingNeutral, padInputNeutral, padBindingCandidates} from '../pad-ca
 import {chordParts, inputs, type Status} from '../types';
 import {InputChordFields, inputConflict} from './BindingFields';
 import {padInputLabel} from './binding-choices';
-import {PadInputRow, PadInputValue} from './PadInputPicker';
+import {PadInputRow} from './PadInputPicker';
 import styles from './CursorSwitchPanel.module.css';
 
 const modes = [['controls', '按键与方向'], ['regions', '摇杆内外圈'], ['inner', '四向内圈'], ['outer', '四向外圈']] as const;
@@ -164,16 +164,14 @@ export function PadShortcutSettings({input, status, busy, onChange, onPrepare, o
     </div>
     <p className={styles.hint}>支持手柄单键、触摸、摇杆方向与内外圈，最多可组合 4 个输入。</p>
     <button type="button" className="secondary-btn" disabled={locked} onClick={() => changeDraft('left_stick_outer')}>使用左摇杆外圈</button>
-    <fieldset disabled={locked} aria-label="手柄快捷键输入">
-      <InputChordFields value={input} split={split} onChange={changeDraft} showHint={false} listen={false}/>
-    </fieldset>
     <SegmentedControl value={mode} aria-label="手柄录入方式">
       {modes.map(([id, name]) => <button key={id} type="button" disabled={locked}
         aria-pressed={mode === id} onClick={() => setMode(id)}>{name}</button>)}
     </SegmentedControl>
-    <PadInputRow recording={recording} starting={starting} disabled={!recording && locked}
+    <PadInputRow recordText={input ? "监听替换" : "监听添加"} recording={recording} starting={starting} disabled={!recording && locked}
       recordLabel="录入手柄切换快捷键" onRecord={() => { if (recording) { cancel(); setError(null); } else void record(); }}>
-      <PadInputValue label="手柄快捷键输入" value={label(candidate.length ? candidate : chordParts(input))}/>
+      <InputChordFields parts={chordParts(input)} split={split} disabled={locked}
+        onChange={parts => changeDraft(parts.join('+'))}/>
     </PadInputRow>
     {!recording && <div className={styles.shortcutActions}>
       <button type="button" className="ghost-btn" disabled={locked || !input}

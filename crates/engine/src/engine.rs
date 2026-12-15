@@ -1,3 +1,4 @@
+mod output_delay;
 mod handoff;
 pub(crate) mod layer_actions;
 pub(crate) mod jsm;
@@ -816,6 +817,7 @@ struct BindingState {
 }
 #[derive(Default)]
 struct ActionState {
+    delay: Option<Box<output_delay::OutputDelay>>,
     cycle_step: Option<u32>,
     raw: bool,
     active: bool,
@@ -833,6 +835,10 @@ struct ActionState {
     pending_scroll: [i32; 2],
 }
 impl ActionState {
+    fn output_serial(&self) -> u64 {
+        self.delay.as_ref().map_or_else(|| self.gate.activation_serial(), |d| d.serial)
+    }
+
     // Both output bindings and layer observers use exactly the same recognizer.
     fn recognize(
         &mut self,
@@ -844,6 +850,7 @@ impl ActionState {
         now_ns: u64,
     ) -> bool {
         if disposition.consumed {
+            self.delay = None;
             self.gate = Default::default();
             self.hold_back = Default::default();
             self.latch = Default::default();
@@ -860,8 +867,9 @@ impl ActionState {
             self.raw = raw;
             return false;
         }
+        let delayed = action.start_delay_ms != 0 || action.end_delay_ms != 0;
         let immediate =
-            !action.cycle && !action.toggle && action.trigger == Trigger::Down && self.competition.is_empty();
+            !delayed && !action.cycle && !action.toggle && action.trigger == Trigger::Down && self.competition.is_empty();
         if !immediate && raw && (!allow_toggle || !condition) {
             self.blocked = true;
         }
@@ -879,7 +887,7 @@ impl ActionState {
                 action.trigger.as_str(),
                 action.trigger_ms,
                 action.toggle || action.sustain,
-                if action.toggle { None } else { action.turbo_ms },
+                if action.toggle || delayed { None } else { action.turbo_ms },
                 self.competition,
                 now_ns,
             )
@@ -892,9 +900,24 @@ impl ActionState {
                 self.latch.sample(true);
                 self.latch_serial = serial;
             }
-            let latched = self.latch.active();
+            self.latch.active()
+        } else {
+            active
+        };
+        let active = if delayed {
+            if !allow_toggle || self.blocked {
+                self.delay = None;
+                false
+            } else {
+                self.delay.get_or_insert_with(Default::default)
+                    .sample(action, active, self.gate.activation_serial(), now_ns)
+            }
+        } else {
+            active
+        };
+        let active = if action.toggle || (delayed && action.turbo_ms.is_some()) {
             self.turbo_gate.sample_at(
-                latched,
+                active,
                 "down",
                 action.trigger_ms,
                 true,
@@ -909,6 +932,10 @@ impl ActionState {
             "blocked"
         } else if disposition.waiting {
             "waiting_chord"
+        } else if self.delay.as_ref().is_some_and(|d| d.waiting()) {
+            "waiting_start"
+        } else if self.delay.as_ref().is_some_and(|d| d.releasing()) {
+            "waiting_end"
         } else if action.toggle && self.latch.active() {
             "latched"
         } else if active {
@@ -1200,6 +1227,7 @@ impl Engine {
                             raw: true,
                             active: true,
                             blocked: action.toggle || action.trigger != Trigger::Down
+                                || action.start_delay_ms != 0 || action.end_delay_ms != 0
                                 || action.turbo_ms.is_some()
                                 || !competition.is_empty()
                                 || previous.is_some_and(|i| {
@@ -1895,9 +1923,9 @@ impl Engine {
             let condition = get(&pins.condition) && !disposition.rejected;
             let raw = get(&pins.raw);
             let was_active = state.active;
-            let serial = state.gate.activation_serial();
+            let serial = state.output_serial();
             let active = state.recognize(action, condition, raw, disposition, allow_toggle, self.action_time_ns);
-            let recognized = state.gate.activation_serial();
+            let recognized = state.output_serial();
             if recognized != state.cue_serial && (active || action.toggle) && !disposition.waiting {
                 if allow_toggle && !action.haptic.off() && !action.output.contains("layer:") {
                     self.pending_haptic = self.pending_haptic.max(action.haptic);
@@ -1905,7 +1933,7 @@ impl Engine {
                 state.cue_serial = recognized;
             }
             let advance = action.cycle && active && allow_toggle
-                && (!was_active || serial != state.gate.activation_serial());
+                && (!was_active || serial != state.output_serial());
             if advance {
                 state.cycle_step = flexinput_core::menu::cycle_step(
                     &[0, 1, 2, 3][..pins.steps.len()], state.cycle_step, 1);

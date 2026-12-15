@@ -1,7 +1,60 @@
-.field { min-width: 0; }
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; width: 100%; }
-.row > :first-child { flex: 1 1 8rem; min-width: 0; }
-.row > button, .row > input { box-sizing: border-box; height: 36px; min-height: 36px; margin: 0; }
-.row > button:last-child { max-inline-size: 100%; height: auto; }
-.value { width: 100%; min-width: 0; padding: 7px 11px; border: 1px solid var(--border-1); border-radius: var(--control-radius); color: var(--text-strong); background: var(--bg-input); font: inherit; font-size: 12px; text-overflow: ellipsis; }
-.hint { margin: 8px 0 0; color: var(--text-muted); font-size: 11px; line-height: 1.6; }
+.field { min-width:0; }
+.row {
+  container:pad-row / inline-size; display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 12px; min-width:0; width:100%;
+}
+.row > :first-child { flex:1 1 120px; min-width:0; }
+.box {
+  position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0;
+  box-sizing:border-box; min-height:40px; padding:4px 12px;
+  border:1px solid var(--border-1); border-radius:8px;
+  background:var(--motion-input,var(--bg-input)); color:var(--motion-placeholder,var(--text-muted));
+}
+.box[data-single] button[aria-haspopup=dialog]::after { content:""; position:absolute; inset:0; }
+.box[data-single] .key button:global(.ghost-btn) { position:relative; z-index:1; }
+.box > svg { flex:none; margin-right:2px; }
+.box button[aria-haspopup=dialog] {
+  background:none; border:0; padding:0; min-height:28px; height:auto; font-size:14px;
+  color:inherit; box-shadow:none; flex:1 1 auto;
+}
+.box button[aria-haspopup=dialog] svg { display:none; }
+.box > button[aria-haspopup=dialog] { width:auto; flex-basis:min(98px, calc(100% - 24px)); }
+.box:hover { border-color:var(--motion-placeholder,var(--text-muted)); }
+.box:focus-within,.row:has([aria-pressed=true]) .box {
+  border-color:var(--accent); box-shadow:0 0 0 3px var(--motion-ring,color-mix(in srgb,var(--accent) 16%,transparent));
+}
+.box > button:focus-visible { outline:none; }
+.key {
+  display:inline-flex; align-items:center; padding:0 6px 0 9px; max-width:100%; gap:5px;
+  box-sizing:border-box; min-width:0; border:1px solid var(--border-1); border-bottom-width:2px; border-radius:6px;
+  color:var(--text-strong); background:var(--motion-track,var(--bg-1));
+}
+.box .key button { min-height:24px; padding:0; height:auto; font-size:12px; font-weight:600; }
+.box .key button:global(.ghost-btn) { flex:none; width:16px; font-size:15px; color:var(--text-muted); }
+.box .key button:global(.ghost-btn):hover { color:var(--danger-accent); }
+.row > button:global(.secondary-btn) {
+  margin:0; max-width:100%; min-height:40px; height:auto; padding:0 16px; gap:7px;
+  border:1px solid color-mix(in srgb,var(--accent) 24%,var(--bg-2)); border-radius:8px;
+  background:var(--motion-soft,color-mix(in srgb,var(--accent) 9%,var(--bg-2)));
+  color:var(--accent); font-size:13px; font-weight:600; box-shadow:none;
+}
+.row > button:enabled:hover { background:color-mix(in srgb,var(--accent) 16%,var(--bg-2)); }
+.row > button[aria-pressed=true] { background:var(--accent); color:var(--btn-primary-text); }
+@container pad-row (width < 290px) {
+  .row > button:global(.secondary-btn) { padding:0; min-width:40px; width:40px; }
+  .row > button span { display:none; }
+  .row > :first-child { flex-basis:90px; }
+  .row .box { padding-inline:7px; }
+  .row .box > svg { display:none; }
+  .row .box > button[aria-haspopup=dialog] { font-size:12px; }
+  .row .box .key button[aria-haspopup=dialog] span { white-space:normal; overflow-wrap:anywhere; }
+}
+.value { flex:1; min-width:0; padding:0; border:0; color:var(--text-strong); background:none; font:inherit; font-size:14px; text-overflow:ellipsis; }
+.hint { margin:8px 0 0; color:var(--text-muted); font-size:11px; line-height:1.6; }
+@media (prefers-reduced-motion:no-preference) {
+  .box,.row > button { transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s; }
+  .row > button[aria-pressed=true] { animation:listenPulse 1.5s infinite; }
+}
+@keyframes listenPulse {
+  from { box-shadow:0 0 0 0 var(--motion-ring,color-mix(in srgb,var(--accent) 16%,transparent)); }
+  70%,to { box-shadow:0 0 0 6px transparent; }
+}

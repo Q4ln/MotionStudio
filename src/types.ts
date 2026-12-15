@@ -2,7 +2,7 @@ import {padOutputLabel} from './trigger-output';
 import {t} from './i18n';
 import {keyboardKeys} from './keyboard';
 export {keyNames} from './keyboard';
-export type TriggerSettings = {toggle?:boolean;trigger?:'down'|'short'|'long'|'double'|'on_press'|'on_release';trigger_ms?:number;sustain?:boolean;turbo_ms?:number|null;allow_simultaneous?:boolean;chord_wait_ms?:number};
+export type TriggerSettings = {toggle?:boolean;trigger?:'down'|'short'|'long'|'double'|'on_press'|'on_release';trigger_ms?:number;sustain?:boolean;turbo_ms?:number|null;allow_simultaneous?:boolean;chord_wait_ms?:number;start_delay_ms?:number;end_delay_ms?:number};
 export type CueStrength = 'off'|'low'|'medium'|'high';
 export type LayerCue = {haptic?:CueStrength;show_name?:boolean};
 export type Action = TriggerSettings & {haptic?:CueStrength;layer_cues?:Record<string,LayerCue>;cycle?:boolean;id?:string;name:string;input:string;output:string;threshold:number;repeat_ms?:number|null};
@@ -96,6 +96,11 @@ export type Target = {kind:'none'|'restore'}|{kind:'profile';profile_id:string};
 export type Shortcut={key:string;ctrl:boolean;alt:boolean;shift:boolean};
 export type ShortcutRule={trigger:{kind:'keyboard';key:Shortcut}|{kind:'gamepad';input:string};target:string;return_on_repeat?:boolean};
 export type GameSwitching = {cursor_enabled:boolean; cursor_debounce_ms:number; cursor_shown:Target; cursor_hidden:Target; shortcut_rules:ShortcutRule[]};
+export type GameLink = {game_id:string; executables:string[]; entry:'default'|'last'|'specific'; profile_id:string};
+export type GameDetection = {
+  enabled:boolean; auto_start:boolean; on_blur:'keep'|'desktop'|'pause';
+  on_exit:'restore'|'desktop'|'stop'|'keep'; desktop_profile:string; links:GameLink[];
+};
 export type LibraryGame = {id:string; name:string; profile_ids:string[]; default_profile:string|null; last_profile:string|null; use_game_rules:boolean; switching:GameSwitching|null};
 export type GameEdit =
   | {kind:'rename'; id:string; name:string}
@@ -136,7 +141,7 @@ export type UpdateSource = 'sealos' | 'github';
 export type UiBindings = {buttons:number[];swap_sticks:boolean;gesture:number[];start_pad?:number[]|null;stop_pad?:number[]|null;start_function?:number;stop_function:number};
 export type ControllerLights={mode:'game'|'solid'|'breathe'|'battery'|'layer'|'rainbow'|'pressure';period_secs:number;player_battery:boolean;color:number[];brightness:number;player:number|null;mic_led:number|null};
 export type Notifications = {mapping:boolean;profile:boolean;fault:boolean;battery:boolean;connection:boolean;saved:boolean;software:boolean;plugins:boolean;monitor:string|null};
-export type Settings = {auto_start_mapping?:boolean;map_on_connect?:boolean;stop_on_disconnect?:boolean;notifications?:Notifications;close_to_tray?:boolean;battery_threshold?:number;dualsense_lights?:ControllerLights;quick_panels?:boolean;ui_bindings?:UiBindings;onboarding_pending?:boolean;games?:LibraryGame[];controller_overlay?:ControllerOverlayConfig;mouse_display_sync?:boolean;io_rates?:IoRates;language?:'zh-CN'|'en';update_source?:UpdateSource|null;hide_targets?:Record<string,string>;auto_hide:boolean;overlay_enabled:boolean;overlay_duration_ms:number;overlay_position:'top_left'|'top_right'|'bottom_left'|'bottom_right';version:number;selected_profile:string;device_path:string;device_profiles?:Record<string,string>;cursor_enabled:boolean;cursor_debounce_ms?:number;cursor_shown:Target;cursor_hidden:Target;shortcut_profile:string|null;shortcut_key:Shortcut|null;shortcut_pad?:string|null;shortcut_rules?:ShortcutRule[]|null;calibrations:Record<string,number[]>;motion_calibrations:Record<string,SensorCalibration>};
+export type Settings = {game_detection?:GameDetection;auto_start_mapping?:boolean;map_on_connect?:boolean;stop_on_disconnect?:boolean;notifications?:Notifications;close_to_tray?:boolean;battery_threshold?:number;dualsense_lights?:ControllerLights;quick_panels?:boolean;ui_bindings?:UiBindings;onboarding_pending?:boolean;games?:LibraryGame[];controller_overlay?:ControllerOverlayConfig;mouse_display_sync?:boolean;io_rates?:IoRates;language?:'zh-CN'|'en';update_source?:UpdateSource|null;hide_targets?:Record<string,string>;auto_hide:boolean;overlay_enabled:boolean;overlay_duration_ms:number;overlay_position:'top_left'|'top_right'|'bottom_left'|'bottom_right';version:number;selected_profile:string;device_path:string;device_profiles?:Record<string,string>;cursor_enabled:boolean;cursor_debounce_ms?:number;cursor_shown:Target;cursor_hidden:Target;shortcut_profile:string|null;shortcut_key:Shortcut|null;shortcut_pad?:string|null;shortcut_rules?:ShortcutRule[]|null;calibrations:Record<string,number[]>;motion_calibrations:Record<string,SensorCalibration>};
 export type Device = {touchpads?:number;rumble?:boolean;lightbar?:boolean;id:number;name:string;vendor:number;product:number;path:string;origin:'physical'|'virtual'|'unknown';gyro:boolean;gamepad:boolean;accelerometer:boolean;buttons:string[];open_error?:string};
 export type NavCommand='up'|'down'|'left'|'right'|'confirm'|'back'|'edit'|'save'|'sidebar'|'menu'|'previous_zone'|'next_zone';
 export type MappingStatus={name:string;input:string;output:string;trigger:NonNullable<TriggerSettings['trigger']>;active:boolean;latched:boolean;reason:string};
@@ -150,12 +155,19 @@ export type SignalPreview = {
   gyro:[number,number,number,number,number,number][];
   rumble:[number,number,number][];
 };
+export type LinearityTest = {
+  speeds: [number, number];
+  repeats: number;
+  compensated: boolean;
+  reverse: boolean;
+};
+
 export type Status = {
   bt_audio?:{session:number;listening:boolean;recording:boolean;muted:boolean;headset:boolean;level:number;peak:number;clip_ms:number;playing:'speaker'|'headphones'|null;error:string|null};
   light_error?:boolean;
   power?:{connection:'wired'|'wireless'|'bluetooth'|null;percent:number|null;charging:boolean;charged:boolean};
   signal_preview?:SignalPreview;
-  curve_probe?: {session_id:string;seeds:number[];push:number;centered:boolean;phase:'ready'|'turning'|'finished'|'interrupted'|'returning'} | null;
+  curve_probe?: {session_id:string;seeds:number[];push:number;round?:number;centered:boolean;phase:'ready'|'turning'|'finished'|'interrupted'|'returning'} | null;
   mapping?:MappingStatus[];
   mouse_display_sync?:{live:boolean;frame_hz:number;reports_per_frame:number;vrr?:boolean;fallback_hz?:number};
   output_preview?: OutputPreviewStatus | null;
@@ -164,7 +176,7 @@ export type Status = {
   state:string;message:string;profile_id:string|null;profile_name:string|null;device:Device|null;emitting:boolean;binding_capture?:boolean;active_layers?:string[];visibility?:{requested:boolean;active:boolean;hidden_paths:string[];error:string|null};output_backend?:OutputBackend|null;output_gamepad?:GamepadStatus|null;haptic_probe?:HapticProbe|null;feedback?:{active:boolean;awaiting_new_command:boolean;rumble:number[];lightbar:number[]|null;forwarded:number;haptics?:HapticStatus|null};touches?:TouchContact[][];revision:number;reconnects:number;reload_error:string|null;buttons:boolean[];axes:number[];processed_axes?:number[];gyro:number[];calibration_progress:number;motion:MotionTelemetry;input_serial:number;stick_regions?:StickRegion[];pad_region_capture?:{serial:number;chord:string[]};pad_shortcuts?:{input:string;target:string}[];pad_shortcut_events?:{serial:number;index:number}[];pad_shortcut_serial?:number;pad_shortcut_baseline?:number;last_input:string|null;input_chord?:string[];ui_navigation?:boolean;navigation_serial?:number;navigation_events?:{serial:number;command:NavCommand}[];navigation_held?:NavCommand[];stats:{performance_window?:{elapsed_ms:number;poll_hz:number;events_hz:number;output_hz:number};sdl_polls?:number;input_events?:number;recovery?:RecoveryStats;gyro_quality?:GyroQuality;gyro_events:number;gyro_hz:number;stale_events:number;invalid_timestamps:number;gaps:number;process_p99_us:number;queue_p99_us:number;queue_max_us?:number;gyro_host_gap_max_us?:number;sdl_poll_max_us?:number;capture?:CaptureStats;feedback_tick_max_us?:number;input_full_batches?:number;input_budget_yields?:number;output_intervals?:number;output_long_intervals?:number;output_interval_max_us?:number;output_flush_max_us?:number;output_overrun_p99_us?:number;mouse_counts:number[];output?:{hid_ack?:[HidAckStats,HidAckStats];paced_motion?:number;trimmed_motion?:number;interruptions?:number;pad_submit_max_us?:number;pad_reports?:number;usb_queue?:{depth:number;peak_depth:number;peak_wait_us:number};queued:number;coalesced_motion:number;mouse_reports:number;keyboard_reports:number;wait_total_us:number;wait_max_us:number;queue_max_us:number}};
 };
 export type JsmReport={profile:Profile;lines:{file:string;line:number;source:string;status:'converted'|'approximate'|'skipped'|'ignored'|'overridden'|'included';message:string}[];warnings:string[];converted:number;approximate:number;skipped:number};
-export type Snapshot = {devices_ready?:boolean;status:Status;devices:Device[];restart_count:number;engine_ready:boolean;policy_error:string|null;logs:string[]};
+export type Snapshot = {detected_game?:{id:string;foreground:boolean};game_selection?:[number,string];game_start_blocked?:boolean;devices_ready?:boolean;status:Status;devices:Device[];restart_count:number;engine_ready:boolean;policy_error:string|null;logs:string[]};
 export type Workspace = {profiles:Entry[];settings:Settings;snapshot:Snapshot;warnings:string[];data_dir:string};
 export type ComponentKind = 'hidmaestro' | 'hidhide' | 'vigem' | 'usbip';
 export type RemovalMethod = 'direct' | 'uninstaller' | 'driver' | 'windows';

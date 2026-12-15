@@ -35,7 +35,7 @@ export default function QuickPanel({map}:{map:boolean}){
   useEffect(()=>{
     if(!map||!data)return;
     const svg=buildActionMapSvg(data.entry.profile,{layout:data.sony?'ps':'xbox',theme:'dark',
-      showOutputs:true,layerName:data.layers.join(' · ')});
+      style:'controller',showOutputs:true,layerName:data.layers.join(' · ')});
     // The Studio image policy allows inline SVG data, but blocks blob URLs.
     setUrl(actionMapImageUrl(svg));
   },[map,data]);

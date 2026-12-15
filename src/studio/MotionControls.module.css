@@ -103,6 +103,8 @@
 .compensationTargets p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .curveCalibration { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-top: 10px; }
 .curveCalibration > :first-child { flex: 0 1 22rem; min-inline-size: min(100%, 15rem); }
+.testToolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.testFields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px 24px; }
 .calibrateScale { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
 .calibrateScale > :first-child { flex:0 1 12rem; }
 .calibrateScale button { min-height:36px; }
@@ -110,7 +112,40 @@
 .responseCurve { margin: 4px 0 0; min-width: 0; }
 .responseCurve figcaption { margin-bottom: 8px; color: var(--text-strong); font-size: 13px; font-weight: 600; }
 .responseCurve svg { display: block; box-sizing: border-box; width: 100%; height: 112px; border: 1px solid var(--panel-border); border-radius: var(--section-radius); background: var(--bg-2); }
-.smoothingPair .responseCurve svg { height: 170px; }
+.filterPresets { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; }
+.filterPresets [role=group] { min-width:0; max-width:100%; box-sizing:border-box; }
+.filterPair, .guardGrid {
+  display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items:start; gap:22px 32px;
+}
+.filterGroup, .filterStack, .filterStage, .filterPreview, .guardList {
+  display:grid; min-width:0; gap:16px; align-content:start;
+}
+.filterGroup { padding-top:22px; border-top:1px solid var(--motion-line); gap:22px; }
+.filterStage { container: filter-fields / inline-size; }
+.filterStage + .filterStage { border-top:1px solid var(--motion-line); padding-top:16px; }
+.filterFields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 24px; align-items:start; }
+.filterFields > :only-child { grid-column:1/-1; }
+.filterValues, .filterPair > * { min-width:0; }
+.filterStage > .subGroupTitle, .filterStage .hint, .filterPreview .hint { margin:0; }
+.filterStage > button { justify-self:start; }
+.filterPreview { gap:10px; }
+.filterPreview .responseCurve svg { height:150px; }
+.filterStack [data-setting-label] :global(.studio-toggle-row), .filterGroup [data-setting-label] :global(.studio-toggle-row) { padding-block:0; }
+.guardGrid { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); }
+.guardList { gap:10px; margin-top:10px; }
+.guardAdvanced summary { cursor:pointer; color:var(--text-mid); font-size:13px; }
+.guardAdvanced[open] summary { margin-bottom:12px; }
+@container (max-width: 850px) {
+  .filterPair, .guardGrid { grid-template-columns:minmax(0,1fr); }
+}
+@container filter-fields (max-width: 465px) {
+  .filterFields { grid-template-columns:minmax(0,1fr); gap:14px; }
+}
+@container (max-width: 540px) {
+  .filterPresets [role=group] { width:100%; }
+  .filterPresets [role=group] > button { flex:1 0 auto; padding-inline:6px; }
+}
 .curveAxis { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; margin: 4px 0; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .curveAxis:last-child { text-align: center; }
 .curveGrid, .curveProcessed, .curveReference { fill: none; vector-effect: non-scaling-stroke; }
@@ -141,50 +176,12 @@
 .group summary { cursor: pointer; font-size: 13px; color: var(--text-mid); }
 .group > button { margin-top: 10px; }
 .gyroBinding { display:grid; gap:10px; min-width:0; }
-.bindingHeader,.gyroKeys,.bindingBox { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
-.bindingHeader { justify-content:space-between; }
+.bindingHeader { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; justify-content:space-between; }
 .bindingControls { display:grid; min-width:0; gap:8px; }
-.bindingControls [data-pad-input-row] { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:stretch; }
-.bindingControls .bindingBox {
-  min-height:40px; padding:4px 12px; border:1px solid var(--border-1); border-radius:8px;
-  background:var(--motion-input); color:var(--motion-placeholder);
-}
-.bindingBox > svg { flex:none; margin-right:2px; }
-.bindingBox button[aria-haspopup=dialog] {
-  background:none; border:0; padding:0; min-height:28px; height:auto; font-size:14px;
-  color:inherit; box-shadow:none; flex:1 1 120px;
-}
-.bindingBox button[aria-haspopup=dialog] svg { display:none; }
-.bindingBox > button[aria-haspopup=dialog] { width:auto; }
-.bindingBox:hover { border-color:var(--motion-placeholder); }
-.bindingBox:focus-within,.bindingControls [data-pad-input-row]:has([aria-pressed=true]) .bindingBox {
-  border-color:var(--accent); box-shadow:0 0 0 3px var(--motion-ring);
-}
-.bindingBox > button:focus-visible { outline:none; }
-.gyroKey {
-  display:inline-flex; align-items:center; padding:0 6px 0 9px; max-width:100%; gap:5px;
-  border:1px solid var(--border-1); border-bottom-width:2px; border-radius:6px;
-  color:var(--text-strong); background:var(--motion-track);
-}
-.gyroKeys .gyroKey button { min-height:24px; padding:0; height:auto; font-size:12px; font-weight:600; }
-.gyroKeys .gyroKey button:global(.ghost-btn) { flex:none; width:16px; font-size:15px; color:var(--text-muted); }
-.gyroKeys .gyroKey button:global(.ghost-btn):hover { color:var(--danger-accent); }
-.bindingControls [data-pad-input-row] > button:global(.secondary-btn) {
-  min-height:40px; padding:0 16px; border:1px solid color-mix(in srgb,var(--accent) 24%,var(--bg-2));
-  border-radius:8px; background:var(--motion-soft); color:var(--accent);
-  font-size:13px; font-weight:600; box-shadow:none; gap:7px;
-}
-.bindingControls [data-pad-input-row] > button:enabled:hover { background:color-mix(in srgb,var(--accent) 16%,var(--bg-2)); }
-.bindingControls [data-pad-input-row] > button[aria-pressed=true] { background:var(--accent); color:var(--btn-primary-text); }
-@container profile (width < 680px) {
-  .bindingControls [data-pad-input-row] { grid-template-columns:minmax(0,1fr); }
-}
 @media (prefers-reduced-motion:no-preference) {
   .motionBody { transition:opacity .22s; }
-  .gyroPrimaryCard :is(button,select,.bindingBox) { transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s; }
-  .bindingControls [data-pad-input-row] > button[aria-pressed=true] { animation:listenPulse 1.5s infinite; }
+  .gyroPrimaryCard :is(button,select) { transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s; }
 }
-@keyframes listenPulse { from { box-shadow:0 0 0 0 var(--motion-ring); } 70%,to { box-shadow:0 0 0 6px transparent; } }
 .freeCurve, .parameterChart { min-width: 0; }
 .thumbCurves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 24px 28px; }
 .thumbCurves > div { min-width: 0; }
