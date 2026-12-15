@@ -1,0 +1,150 @@
+---
+import Layout from '../Layout.astro';
+import { releases, github } from '../data';
+import Chevron from '@lucide/astro/icons/chevron-down';
+---
+
+<Layout title="更新日志">
+  <div class="wrap page">
+    <div class="head">
+      <div class="eyebrow">Changelog</div>
+      <h1>更新日志</h1>
+      <p>
+        按版本查看新功能、使用方法和修复记录。
+        <a class="link" href={github + '/releases'}>
+          GitHub 历史版本 ↗
+        </a>
+      </p>
+    </div>
+    <div class="split">
+      <input aria-label="筛选版本" placeholder="搜索版本或功能，如扳机、0.26…" type="search" id="changes" />
+      <small role="status">{releases.length} 份版本说明</small>
+    </div>
+    <div id="live-notes" hidden>
+      <a class="link" href={github + '/releases/latest'} data-file="notes">
+        最新发布 · <span data-ver></span> ↗
+      </a>
+      <p style="white-space:pre-wrap;margin:20px 0"></p>
+    </div>
+    {releases.map((r, i) => (
+      <details id={r.id} open={i === 0}>
+        <summary>
+          <b>{r.id}</b>
+          <span>{r.title}</span>
+          <Chevron size={19} />
+        </summary>
+        <div class="body">
+          <div set:html={r.html} />
+          <div class="row">
+            <a href={github + '/releases/tag/' + r.id}>查看 GitHub 发布页 ↗</a>
+            <button data-copy={new URL('/changelog/#' + r.id, Astro.site).href}>复制链接</button>
+          </div>
+        </div>
+      </details>
+    ))}
+  </div>
+</Layout>
+<script>
+  const q = document.querySelector<HTMLInputElement>('#changes')!,
+    rows = [...document.querySelectorAll('details')];
+  q.oninput = () => {
+    const s = q.value.trim().toLowerCase();
+    rows.forEach((r) => {
+      r.hidden = !r.textContent!.toLowerCase().includes(s);
+      r.open = !r.hidden && (!!s || r === rows[0]);
+    });
+    const total = rows.filter((r) => !r.hidden).length;
+    document.querySelector('[role=status]')!.textContent = total
+      ? total + ' 份版本说明'
+      : '没有匹配的版本或功能';
+  };
+  function reveal() {
+    const row = rows.find((r) => r.id === location.hash.slice(1));
+    if (row) {
+      q.value = '';
+      q.dispatchEvent(new Event('input'));
+      row.open = true;
+      row.scrollIntoView();
+    }
+  }
+  addEventListener('hashchange', reveal);
+  reveal();
+</script>
+<style>
+  .page {
+    max-width: 900px;
+  }
+  .split {
+    margin-bottom: 30px;
+  }
+  #changes {
+    width: min(100%, 460px);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 12px 18px;
+    border-radius: 10px;
+  }
+  details {
+    border-top: 1px solid var(--line);
+  }
+  summary {
+    cursor: pointer;
+    display: grid;
+    grid-template-columns: 100px 1fr 20px;
+    align-items: center;
+    padding: 22px 0;
+    gap: 14px;
+    font-size: 18px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover,
+  summary b,
+  .body :global(a),
+  button {
+    color: var(--accent);
+  }
+  summary b {
+    font: 600 17px monospace;
+  }
+  details[open] svg {
+    transform: rotate(180deg);
+  }
+  .body {
+    padding: 6px 0 34px 114px;
+    overflow-wrap: anywhere;
+  }
+  .body :global(h2),
+  .body :global(h3) {
+    font-size: 19px;
+    margin: 24px 0 10px;
+  }
+  .body :global(ul) {
+    padding-left: 20px;
+  }
+  .body :global(li) {
+    margin: 10px 0;
+    color: var(--sub);
+  }
+  .body :global(strong) {
+    color: var(--text);
+  }
+  .body .row {
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  @media (max-width: 680px) {
+    summary {
+      font-size: 16px;
+      grid-template-columns: 74px 1fr 18px;
+      gap: 8px;
+    }
+    summary b {
+      font-size: 14px;
+    }
+    .body {
+      padding-left: 0;
+    }
+  }
+</style>

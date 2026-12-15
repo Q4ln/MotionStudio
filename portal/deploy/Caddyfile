@@ -1,0 +1,22 @@
+http://ms.hotuns.me, https://ms.hotuns.me {
+    @plain {
+        protocol http
+        not header X-Forwarded-Proto https
+    }
+    redir @plain https://ms.hotuns.me{uri} 308
+    root * /site/current
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options SAMEORIGIN
+        Cache-Control "public, max-age=0, must-revalidate"
+    }
+    @hashed path /_astro/*
+    header @hashed Cache-Control "public, max-age=31536000, immutable"
+    file_server
+    handle_errors {
+        rewrite * /404.html
+        file_server
+    }
+}

@@ -1,0 +1,410 @@
+.reader {
+  display: grid;
+  grid-template-columns: 202px minmax(0, 1fr) 176px;
+  gap: 4%;
+  width: min(92%, 1380px);
+  padding: 42px 0 78px;
+}
+.contents,
+.toc {
+  position: sticky;
+  top: calc(var(--top) + 28px);
+  align-self: start;
+  overflow: auto;
+  max-height: calc(100vh - var(--top) - 44px);
+  font-size: 14px;
+  scrollbar-width: thin;
+}
+.contents a,
+.toc a,
+.contents b,
+.toc b {
+  display: block;
+  padding: 6px 12px;
+  color: var(--sub);
+  border-radius: 7px;
+}
+.contents b,
+.toc b {
+  color: var(--text);
+  margin-top: 16px;
+}
+.toc b:first-child {
+  margin-top: 0;
+}
+.contents a:hover,
+.toc a:hover,
+.contents [aria-current] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.contents button {
+  gap: 6px;
+  width: 96%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--sub);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  margin-bottom: 15px;
+}
+.reader article {
+  min-width: 0;
+}
+.reader h1 {
+  font-size: clamp(32px, 3.3vw, 44px);
+  margin: 22px 0 8px;
+}
+.crumb {
+  color: var(--accent);
+  font-size: 14px;
+}
+.intro {
+  margin: 22px 0;
+  font-size: 18px;
+  line-height: 1.85;
+}
+.prose,
+.note p {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.prose p {
+  margin: 10px 0;
+  color: color-mix(in srgb, var(--text) 86%, var(--sub));
+}
+.prose a,
+.pager a,
+.contents .link {
+  color: var(--accent);
+}
+.prose code {
+  padding: 3px 6px;
+  background: var(--raised);
+  border-radius: 5px;
+  font-size: 0.9em;
+}
+.prose ol {
+  padding-left: 25px;
+  margin: 22px 0;
+}
+.prose li {
+  margin: 20px 0;
+}
+.prose li::marker,
+.prose li strong {
+  font-weight: bold;
+  font-size: 18px;
+}
+.prose li::marker {
+  color: var(--accent);
+}
+.prose table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  margin: 24px 0;
+  font-size: 15px;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--line);
+  padding: 11px;
+  vertical-align: top;
+}
+.prose th {
+  background: var(--raised);
+}
+.prose td:first-child {
+  min-width: 5em;
+}
+.prose figure {
+  margin: 24px auto;
+}
+.prose .zoom {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.prose .zoom img {
+  max-height: 480px;
+  width: auto;
+}
+.prose figcaption,
+.prose .minor {
+  font-size: 14px;
+  color: var(--sub);
+  margin-top: 9px;
+}
+.prose figcaption {
+  text-align: center;
+}
+.note,
+.prose aside,
+.demo,
+.pressDemo,
+.flow,
+.angles,
+.landings {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 14px;
+  margin: 24px 0;
+}
+.note,
+.prose aside {
+  background: var(--wash);
+  border: 0;
+}
+.note b,
+.prose aside b {
+  color: var(--accent);
+}
+.note p,
+.prose aside p {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 15px;
+}
+.pressDemo,
+.flow,
+.angles,
+.landings,
+.pair,
+.demo > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+}
+.flow,
+.angles,
+.pressDemo {
+  flex-wrap: wrap;
+}
+.pair > div,
+.landings > div {
+  flex: 1;
+  min-width: 0;
+}
+.pair figure {
+  margin: 8px auto;
+}
+.angles div,
+.landings div {
+  text-align: center;
+}
+.angles b,
+.angles strong,
+.pressDemo small {
+  display: block;
+}
+.angles b {
+  font-size: 28px;
+  color: var(--accent);
+}
+.landings svg {
+  width: 100%;
+  background: #eef8f6;
+  border-radius: 10px;
+}
+#tap,
+#turn button {
+  background: var(--accent);
+  color: var(--ink);
+  padding: 12px 18px;
+  touch-action: none;
+  border-radius: 8px;
+  font-weight: bold;
+  user-select: none;
+}
+#tap:active {
+  filter: brightness(0.7);
+}
+.demo output,
+.flow span {
+  color: var(--accent);
+}
+.demo input {
+  width: 100%;
+  margin: 10px 0;
+}
+.demo .meter {
+  display: grid;
+  grid-template-columns: 12fr 28fr 45fr 15fr;
+  gap: 3px;
+  margin-top: 18px;
+}
+.meter em {
+  height: 11px;
+  background: #617082;
+}
+.meter em:nth-child(2) {
+  background: #479edf;
+}
+.meter em:nth-child(3) {
+  background: #3cb498;
+}
+.meter em:last-child {
+  background: #e79748;
+}
+#turn .row {
+  justify-content: start;
+}
+#turn button[aria-pressed='false'] {
+  color: var(--text);
+  background: var(--raised);
+}
+#turn span {
+  font-size: 36px;
+  color: var(--accent);
+  transform: rotate(90deg);
+  transition: transform 0.2s;
+}
+.hint {
+  margin-top: 34px;
+}
+.pager {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+}
+@media (max-width: 1160px) {
+  .reader {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+  .toc {
+    display: none;
+  }
+}
+@media (max-width: 830px) {
+  .reader {
+    display: block;
+    max-width: 720px;
+    padding: 24px 0 52px;
+  }
+  .contents {
+    display: none;
+  }
+  .prose .pair {
+    display: block;
+  }
+  .pair figure {
+    margin: 14px auto;
+  }
+  .prose th,
+  .prose td {
+    padding: 8px;
+  }
+  .prose table {
+    font-size: 14px;
+  }
+  .landings,
+  .angles,
+  .flow,
+  .demo,
+  .pressDemo {
+    padding: 14px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .landings p {
+    font-size: 12px;
+  }
+  .pager {
+    font-size: 14px;
+  }
+  .angles div {
+    width: 45%;
+  }
+  .prose .zoom img {
+    max-height: none;
+  }
+}
+@media print {
+  .top,
+  .foot,
+  .contents,
+  .toc,
+  .pager,
+  .reader article > .split,
+  .pressDemo,
+  .demo,
+  .skip {
+    display: none !important;
+  }
+  .reader {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
+  .reader article {
+    break-before: page;
+  }
+  .reader article:first-child {
+    break-before: auto;
+  }
+  .prose figure,
+  .prose tr,
+  .prose li,
+  .note,
+  .prose aside {
+    break-inside: avoid;
+  }
+  .prose .zoom img {
+    max-height: 320px;
+  }
+  .prose,
+  .intro,
+  .prose li strong,
+  .prose table,
+  .prose p,
+  .note p {
+    font-size: 10pt;
+    line-height: 1.55;
+  }
+  .prose figure,
+  .prose li,
+  .note,
+  .prose aside,
+  .intro,
+  .prose table {
+    margin: 10px 0;
+  }
+  .prose figure {
+    margin-inline: auto;
+  }
+  .note,
+  .prose aside {
+    padding: 12px;
+  }
+  .reader h1 {
+    font-size: 22pt;
+  }
+}
+.prose pre {
+  padding: 16px;
+  background: var(--raised);
+  border-radius: 12px;
+  overflow: auto;
+  font-size: 14px;
+}
+.prose pre code {
+  padding: 0;
+}
+.prose h2 {
+  margin: 34px 0 18px;
+  font-size: 24px;
+}
+.prose h3 {
+  margin: 22px 0 12px;
+}
+.prose li li {
+  margin: 6px 0;
+}
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}

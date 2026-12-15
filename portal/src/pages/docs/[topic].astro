@@ -1,0 +1,172 @@
+---
+import Layout from '../../Layout.astro';
+import { chapters } from '../../data';
+import Search from '@lucide/astro/icons/search';
+import Arrow from '@lucide/astro/icons/arrow-right';
+import './guide.css';
+export function getStaticPaths() {
+  return chapters.map((c, i) => ({ params: { topic: c.id }, props: { c, i } }));
+}
+const { c, i } = Astro.props;
+const prev = chapters[i - 1],
+  next = chapters[i + 1];
+---
+
+<Layout title={c.name + ' · 使用文档'} desc={c.intro}>
+  <div class="reader wrap">
+    <aside class="contents">
+      <button class="split" data-search>
+        <Search size={16} /> 搜索文档 <kbd>Ctrl K</kbd>
+      </button>
+      <a href="/docs/">全部文档</a>
+      {chapters.map((other, k) => (
+        <>
+          {k === 0 || other.group !== chapters[k - 1].group ? <b>{other.group}</b> : null}
+          <a href={'/docs/' + other.id + '/'} aria-current={other.id === c.id ? 'page' : undefined}>
+            {other.name}
+          </a>
+        </>
+      ))}
+      <a class="link" href="/manual.pdf" download>
+        离线手册 ↓
+      </a>
+    </aside>
+    <article>
+      <div class="split small muted">
+        <span>
+          <a href="/docs/">使用文档</a>　/　{c.group}
+        </span>
+        <button data-copy class="link">
+          复制链接
+        </button>
+      </div>
+      <h1>{c.name}</h1>
+      <div class="crumb">{c.path}</div>
+      <p class="intro">{c.intro}</p>
+      {c.update && (
+        <div class="note">
+          <b>v0.26.0 操作提示</b>
+          <p>{c.update}</p>
+        </div>
+      )}
+      <div class="prose" set:html={c.html} />
+      {c.id === 'flick' && (
+        <section class="demo" id="turn">
+          <div class="row">
+            <strong>模拟拨杆方向</strong>
+            <output>右转 90°</output>
+          </div>
+          <div class="row">
+            {['←', '↑', '→', '↓'].map((a, j) => (
+              <button
+                aria-label={['向左', '向前', '向右', '向后'][j]}
+                aria-pressed={j === 2 ? 'true' : 'false'}
+              >
+                {a}
+              </button>
+            ))}
+            <span>↑</span>
+          </div>
+        </section>
+      )}
+      {!c.id.startsWith('ref-') && (
+        <p class="small hint">
+          图文基于 v0.22.0，使用模拟输入与示例配置。新版操作差异见
+          <a class="link" href="/changelog/">
+            更新日志
+          </a>
+          。
+        </p>
+      )}
+      <div class="split pager">
+        <a href={prev ? '/docs/' + prev.id + '/' : '/docs/'}>← {prev?.name || '文档目录'}</a>
+        <a href={next ? '/docs/' + next.id + '/' : '/docs/'}>
+          {next?.name || '文档目录'} <Arrow size={17} />
+        </a>
+      </div>
+    </article>
+    <aside class="toc">
+      {c.steps.length > 0 && (
+        <>
+          <b>本页目录</b>
+          {c.steps.map((s, k) => (
+            <a href={'#step-' + (k + 1)}>{s}</a>
+          ))}
+        </>
+      )}
+      <b>相关资源</b>
+      <a href="/controllers/">手柄支持库</a>
+      <a href="/docs/troubleshooting/">故障排查</a>
+      <a href="/manual.pdf" download>
+        下载 PDF
+      </a>
+    </aside>
+  </div>
+</Layout>
+<script>
+  const travel = document.querySelector<HTMLInputElement>('#travel');
+  if (travel)
+    travel.oninput = () => {
+      const v = Number(travel.value);
+      document.querySelector('#readout')!.textContent =
+        v + '%　' + (v <= 12 ? '中心死区' : v <= 40 ? '内圈' : v < 85 ? '普通区域' : '外圈 · 冲刺');
+    };
+  const tap = document.querySelector<HTMLButtonElement>('#tap');
+  if (tap) {
+    const result = document.querySelector('#result')!;
+    let start: number | null = null,
+      timer: number;
+    const begin = () => {
+      if (start !== null) return;
+      start = performance.now();
+      result.textContent = '按住中…';
+      timer = window.setTimeout(() => (result.textContent = '长按 → F → 交互'), 500);
+    };
+    const end = (cancel = false) => {
+      if (start === null) return;
+      clearTimeout(timer);
+      result.textContent = cancel
+        ? '已取消'
+        : performance.now() - start >= 500
+          ? '长按 → F → 交互'
+          : '短按 → 空格 → 跳跃';
+      start = null;
+    };
+    tap.onpointerdown = (e) => {
+      if (e.isPrimary && e.button === 0) {
+        tap.setPointerCapture(e.pointerId);
+        begin();
+      }
+    };
+    tap.onpointerup = (e) => {
+      if (e.isPrimary) end();
+    };
+    tap.onpointercancel = () => end(true);
+    tap.oncontextmenu = (e) => e.preventDefault();
+    tap.onkeydown = (e) => {
+      if ([' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
+        begin();
+      }
+    };
+    tap.onkeyup = (e) => {
+      if ([' ', 'Enter'].includes(e.key)) end();
+    };
+    tap.onblur = () => end(true);
+    window.addEventListener('blur', () => end(true));
+  }
+  const directions = document.querySelectorAll('#turn button');
+  directions.forEach((b, i) =>
+    b.addEventListener('click', () => {
+      directions.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      document.querySelector('#turn output')!.textContent = [
+        '左转 90°',
+        '保持朝向',
+        '右转 90°',
+        '转身 180°',
+      ][i];
+      document.querySelector<HTMLElement>('#turn span')!.style.transform =
+        'rotate(' + [-90, 0, 90, 180][i] + 'deg)';
+    }),
+  );
+</script>

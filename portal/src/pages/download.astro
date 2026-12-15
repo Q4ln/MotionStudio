@@ -1,0 +1,141 @@
+---
+import Layout from '../Layout.astro';
+import { github, version } from '../data';
+import FileArchive from '@lucide/astro/icons/file-archive';
+import MonitorDown from '@lucide/astro/icons/monitor-down';
+import Download from '@lucide/astro/icons/download';
+const latest = github + '/releases/latest';
+---
+
+<Layout title="下载中心">
+  <div class="wrap page">
+    <div class="head">
+      <div class="eyebrow">Downloads / Windows x64</div>
+      <h1>下载 Motion Studio</h1>
+      <p>
+        <a class="link" href={latest} data-file="notes">
+          <span data-ver>v{version}</span> ↗
+        </a>{' '}
+        <span id="status">备用下载 · 前往 GitHub Releases 选择文件</span>
+      </p>
+    </div>
+    <div class="downloads">
+      {[
+        [
+          FileArchive,
+          '便携版',
+          'ZIP',
+          '完整解压到可写目录，保留 portable.flag，运行 Motion Studio.exe。配置保存在同目录的 Data 中。',
+        ],
+        [
+          MonitorDown,
+          '安装版',
+          'EXE',
+          '运行安装程序，按提示完成安装。已有安装版的用户可以在系统设置里直接检查更新。',
+        ],
+      ].map(([Icon, title, type, text], i) => (
+        <div class="box">
+          <div class="row">
+            <Icon size={32} />
+            <h2>{title}</h2>
+            {!i && <small>推荐</small>}
+          </div>
+          <p>{text}</p>
+          <a class:list={['btn', { secondary: i === 1 }]} data-file={i === 0 ? 'zip' : 'exe'} href={latest}>
+            <Download size={18} />
+            下载{title} · {type}
+          </a>
+        </div>
+      ))}
+    </div>
+    <div class="row links">
+      <a href="/changelog/">版本说明 →</a>
+      <a href={latest}>GitHub 备用下载 ↗</a>
+      <a href={github + '/releases'}>历史版本 ↗</a>
+    </div>
+    <section>
+      <h2>第一次使用</h2>
+      <p>
+        两版配置分别保存。若从安装版换到便携版，请在系统设置中主动导入配置。切换前先退出托盘程序，两版不能同时运行，驱动由
+        Windows 共享。
+      </p>
+      <p>
+        从 JSM Studio 迁移时，在「游戏配置」或「配置库」选择「导入文本配置」，打开旧版导出的
+        TXT。核对转换报告后再创建配置，重点验证轻按、长按和高级命令。
+      </p>
+      <div class="row links">
+        <a href="/docs/start/">打开图文教程 →</a>
+        <a href="/controllers/">查询手柄连接方法 →</a>
+      </div>
+    </section>
+    <section>
+      <h2>校验下载文件</h2>
+      <p>
+        在下载目录打开 PowerShell，输入 <code>Get-FileHash .\文件名</code>
+        ，把文件名换成实际下载的名称。将结果与对应的 SHA-256 值逐位比较。
+      </p>
+      <div id="sums"></div>
+      <a class="link" href={latest} data-file="sha">
+        查看 SHA256SUMS.txt ↗
+      </a>
+    </section>
+  </div>
+</Layout>
+<style>
+  .downloads {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .box {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 24px;
+  }
+  .box:first-child {
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  }
+  .box p {
+    flex: 1;
+  }
+  .box small {
+    border-radius: 6px;
+    color: var(--accent);
+    background: var(--wash);
+    padding: 3px 10px;
+  }
+  .box .row svg,
+  .links {
+    color: var(--accent);
+  }
+  h2 {
+    font-size: 26px;
+  }
+  .links {
+    margin-top: 24px;
+    gap: 14px 26px;
+  }
+  section {
+    margin-top: 40px;
+    padding-top: 36px;
+    border-top: 1px solid var(--line);
+  }
+  section :global(p) {
+    margin: 16px 0;
+    max-width: 810px;
+  }
+  #sums {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+  }
+  code,
+  #sums :global(code) {
+    color: var(--text);
+  }
+  @media (max-width: 720px) {
+    .downloads {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

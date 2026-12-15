@@ -1,0 +1,28 @@
+{
+  "name": "motion-studio-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node manual.mjs",
+    "preview": "astro preview",
+    "test": "node test.mjs",
+    "check": "tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict src/data.ts src/model.ts src/site.ts",
+    "deploy": "npm run check && npm run build && npm test && node deploy/publish.mjs"
+  },
+  "dependencies": {
+    "@lucide/astro": "1.91.0",
+    "astro": "5.18.2",
+    "cheerio": "1.1.2",
+    "marked": "16.4.2",
+    "playwright-core": "1.66.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/three": "0.187.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-astro": "1.1.2",
+    "typescript": "5.9.3"
+  }
+}

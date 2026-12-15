@@ -1,0 +1,15 @@
+---
+import Layout from '../../Layout.astro';
+import { chapters } from '../../data';
+---
+
+<Layout title="互动教程">
+  <div class="page wrap">
+    <a href="/docs/">打开使用文档 →</a>
+  </div>
+</Layout>
+<script is:inline define:vars={{ ids: chapters.map((c) => c.id) }}>
+  const key = location.hash.slice(1).replace(/^guide\//, '');
+  const topic = /^p\d+$/.test(key) ? ids[Number(key.slice(1)) - 1] : key;
+  location.replace('/docs/' + (ids.includes(topic) ? topic + '/' : ''));
+</script>

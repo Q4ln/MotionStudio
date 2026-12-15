@@ -1,0 +1,109 @@
+---
+import Layout from '../../Layout.astro';
+import { chapters } from '../../data';
+import Search from '@lucide/astro/icons/search';
+import Arrow from '@lucide/astro/icons/arrow-right';
+---
+
+<Layout title="使用文档">
+  <div class="wrap page">
+    <div class="head">
+      <div class="eyebrow">User guide</div>
+      <h1>使用文档</h1>
+      <p>第一次用手柄玩 PC 游戏？从连接设备开始，或搜索你正在调的参数。</p>
+    </div>
+    <button data-search class="box split search">
+      <span>
+        <Search size={19} />
+        　搜索教程、型号或设置项
+      </span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <div class="row quick">
+      <a href="/docs/start/">
+        快速开始 <Arrow size={16} />
+      </a>
+      <a href="/docs/gyro/">
+        体感瞄准 <Arrow size={16} />
+      </a>
+      <a href="/docs/troubleshooting/">
+        常见问题 <Arrow size={16} />
+      </a>
+      <a href="/docs/english/">
+        English guide <Arrow size={16} />
+      </a>
+    </div>
+    {[...new Set(chapters.map((c) => c.group))].map((group) => (
+      <section>
+        <h2>{group}</h2>
+        <div class="grid">
+          {chapters
+            .filter((c) => c.group === group)
+            .map((c) => (
+              <a class="box" href={'/docs/' + c.id + '/'}>
+                <div class="split">
+                  <h3>{c.name}</h3>
+                  <Arrow size={18} />
+                </div>
+                <p>{c.heading}</p>
+              </a>
+            ))}
+        </div>
+      </section>
+    ))}
+    <div class="row">
+      <a class="link" href="/manual.pdf" download>
+        下载离线手册（PDF）↓
+      </a>
+      <a href="/controllers/">查手柄连接方式 ↗</a>
+    </div>
+  </div>
+</Layout>
+<style>
+  .search {
+    width: 100%;
+    font-size: 17px;
+    padding: 16px 24px;
+    color: var(--sub);
+    border-radius: 12px;
+  }
+  kbd {
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .quick {
+    margin: 18px 0 48px;
+    gap: 12px 24px;
+    font-size: 14px;
+    color: var(--accent);
+  }
+  section {
+    margin-bottom: 40px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+    gap: 14px;
+  }
+  h2 {
+    font-size: 23px;
+    margin-bottom: 18px;
+  }
+  .box:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .grid a {
+    padding: 22px;
+    border-radius: 13px;
+  }
+  .grid p {
+    font-size: 15px;
+    margin-top: 9px;
+  }
+  .grid svg {
+    color: var(--sub);
+  }
+</style>

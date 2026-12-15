@@ -1,0 +1,483 @@
+---
+import Layout from '../Layout.astro';
+import { version, github, releases } from '../data';
+import Arrow from '@lucide/astro/icons/arrow-right';
+import Download from '@lucide/astro/icons/download';
+import Crosshair from '@lucide/astro/icons/crosshair';
+import Gamepad from '@lucide/astro/icons/gamepad-2';
+import Layers from '@lucide/astro/icons/layers';
+import Rotate from '@lucide/astro/icons/rotate-3d';
+import Book from '@lucide/astro/icons/book-open';
+const tabs = [
+  [Crosshair, '体感瞄准', '右摇杆负责大幅转向，轻转手腕完成最后一点微调。', 'motion', 'gyro'],
+  [Gamepad, '自由映射', '同一颗按键，轻点跳跃，按住交互。试试两种触发方式。', 'bind', 'mapping'],
+  [Layers, '动作层', '按住肩键切换开镜灵敏度，松开就恢复原来的设置。', 'newlayer', 'layers'],
+] as const;
+---
+
+<Layout title="手柄映射与体感瞄准">
+  <section class="splash">
+    <div class="wrap hero">
+      <div class="pitch">
+        <a class="badge" href="/changelog/">
+          <i></i> <span data-ver>v{version}</span> 已发布 <Arrow size={14} />
+        </a>
+        <h1>
+          让手柄瞄准
+          <br />
+          <span>跟上你的直觉</span>
+        </h1>
+        <p>用体感微调准星，用摇杆快速转身。在 Windows 上自由映射按键，为每款游戏保存一套配置。</p>
+        <div class="row">
+          <a class="btn" data-file="zip" href={github + '/releases/latest'}>
+            <Download size={19} />
+            下载便携版
+          </a>
+          <a class="btn secondary" href="/docs/start/">
+            <Book size={18} />
+            快速开始
+          </a>
+        </div>
+        <div class="platform">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+            <path d="M0 0H6.5V6.5H0ZM7.5 0H14V6.5H7.5ZM0 7.5H6.5V14H0ZM7.5 7.5H14V14H7.5Z" />
+          </svg>
+          Windows x64 <span>·</span> 免费开源 <span>·</span> <a href="/download/">更多下载选项 ↗</a>
+        </div>
+      </div>
+      <div class="stage">
+        <svg class="radar" viewBox="0 0 660 530" fill="none" aria-hidden="true">
+          <g stroke="currentColor">
+            <circle cx="330" cy="265" r="228" opacity=".22" stroke-dasharray="2 6" />
+            <circle cx="330" cy="265" r="211" opacity=".42" stroke-width="7" stroke-dasharray="1 7.28" />
+            <circle cx="330" cy="265" r="189" opacity=".2" />
+            <path d="M4 265h652M330 20v490" stroke-dasharray="3 7" opacity=".26" />
+            <ellipse cx="330" cy="265" rx="308" ry="115" transform="rotate(-19 330 265)" opacity=".6" />
+            <ellipse
+              cx="330"
+              cy="265"
+              rx="310"
+              ry="118"
+              transform="rotate(17 330 265)"
+              opacity=".27"
+              stroke-dasharray="6 6"
+            />
+            <path d="M32 265h16m-8-8v16m572-8h16m-8-8v16M330 36v14m-7-7h14M330 478v14m-7-7h14" />
+            <path
+              d="M181 116A211 211 0 0 1 275 61M479 414A211 211 0 0 1 385 469"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+          </g>
+          <g fill="currentColor">
+            <circle cx="275" cy="61" r="4" />
+            <circle cx="385" cy="469" r="4" />
+          </g>
+        </svg>
+        <div
+          id="model"
+          tabindex="0"
+          role="group"
+          aria-label="手柄三维演示，拖动或按方向键旋转，按 Home 复位"
+        >
+          <img alt="DualSense 手柄" src="/controller.webp" id="poster" />
+        </div>
+        <div class="readout">
+          YAW <b id="yaw">−15°</b>
+        </div>
+        <div class="readout pitchLabel">
+          PITCH <b id="tilt">12°</b>
+        </div>
+        <div class="switcher" hidden>
+          {['DualSense', 'Xbox One', 'Switch Pro'].map((n, i) => (
+            <button aria-pressed={i === 0 ? 'true' : 'false'}>{n}</button>
+          ))}
+        </div>
+        <button id="reset" hidden title="复位视角">
+          <Rotate size={16} /> 拖动旋转 · 点击复位
+        </button>
+      </div>
+    </div>
+  </section>
+  <section class="wrap explore">
+    <div class="eyebrow">Motion Studio / Features</div>
+    <div class="split">
+      <h2>按你的习惯，定义每个动作</h2>
+      <a class="link" href="/docs/">
+        浏览全部教程 <Arrow size={17} />
+      </a>
+    </div>
+    <div class="showcase">
+      <div class="tabs">
+        {tabs.map(([Icon, title, text], i) => (
+          <button aria-pressed={i === 0 ? 'true' : 'false'}>
+            <Icon size={24} />
+            <span>
+              <b>{title}</b>
+              <small>{text}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div>
+        {tabs.map(([, title, , img, topic], i) => (
+          <section hidden={i !== 0} class="preview">
+            <button class="zoom" aria-label={'放大' + title + '截图'}>
+              <img src={'/guide/images/' + img + '.png'} alt={title + '配置界面'} loading="lazy" />
+            </button>
+            <a href={'/docs/' + topic + '/'}>
+              学习{title} <Arrow size={16} />
+            </a>
+          </section>
+        ))}
+      </div>
+    </div>
+  </section>
+  <section class="wrap start">
+    <h2>第一次使用 Motion Studio？</h2>
+    <div class="steps">
+      {[
+        ['连接手柄', '查型号和连接模式，确认能读取按键与体感。', '/controllers/'],
+        ['创建配置', '从一份副本开始，为游戏设置按键与输出。', '/docs/workspace/'],
+        ['启动映射', '确认组件就绪，启动映射。默认按 F12 停止。', '/docs/connect/'],
+      ].map(([name, text, url], i) => (
+        <a href={url}>
+          <b>0{i + 1}</b>
+          <h3>
+            {name} <Arrow size={18} />
+          </h3>
+          <p>{text}</p>
+        </a>
+      ))}
+    </div>
+    <a class="box split" href="/changelog/">
+      <div>
+        <div class="eyebrow">更新日志 / {releases[0].id}</div>
+        <h3>{releases[0].title}</h3>
+      </div>
+      <span class="link">
+        查看版本详情 <Arrow size={16} />
+      </span>
+    </a>
+  </section>
+</Layout>
+<script>
+  import '../model';
+  const tabs = document.querySelectorAll('.tabs button');
+  tabs.forEach((t, i) =>
+    t.addEventListener('click', () => {
+      tabs.forEach((el) => el.setAttribute('aria-pressed', String(el === t)));
+      document.querySelectorAll<HTMLElement>('.preview').forEach((el, j) => (el.hidden = i !== j));
+    }),
+  );
+</script>
+<style>
+  .splash {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+    background: radial-gradient(
+      ellipse 48% 86% at 74% 49%,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      transparent 78%
+    );
+  }
+  .splash:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 58px 58px;
+    mask-image: radial-gradient(ellipse 46% 66% at 73% 50%, #0006, transparent);
+  }
+  .hero {
+    position: relative;
+    display: grid;
+    grid-template-columns: 45% 55%;
+    align-items: center;
+    padding-block: 58px 66px;
+  }
+  .badge,
+  .platform,
+  #reset,
+  .preview a {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+  }
+  .badge {
+    color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+    background: var(--wash);
+    padding: 4px 13px;
+    border-radius: 40px;
+  }
+  .badge i {
+    width: 6px;
+    height: 6px;
+    border-radius: 100%;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+  }
+  .pitch {
+    z-index: 1;
+  }
+  h1 {
+    font-size: clamp(44px, 5.1vw, 72px);
+    font-weight: 800;
+    line-height: 1.18;
+    letter-spacing: -0.05em;
+    margin: 24px 0;
+  }
+  .pitch h1 span {
+    color: var(--accent);
+  }
+  .pitch p {
+    max-width: 435px;
+    width: 94%;
+    font-size: clamp(16px, 1.35vw, 18px);
+    line-height: 1.9;
+  }
+  .pitch .row {
+    margin: 34px 0 14px;
+  }
+  .platform {
+    color: var(--sub);
+    gap: 10px;
+  }
+  .stage {
+    position: relative;
+    aspect-ratio: 660/575;
+    user-select: none;
+    isolation: isolate;
+  }
+  .radar,
+  #model {
+    position: absolute;
+    width: 104%;
+    left: -2%;
+    top: -3%;
+    height: 96%;
+    color: var(--accent);
+  }
+  #model {
+    cursor: grab;
+    touch-action: none;
+    display: grid;
+    place-items: center;
+    filter: drop-shadow(0 28px 18px #00161148);
+  }
+  #model:active {
+    cursor: grabbing;
+  }
+  #model :global(canvas),
+  #poster {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .readout {
+    position: absolute;
+    top: 15%;
+    right: 4%;
+    color: var(--sub);
+    font:
+      12px/1.6 Consolas,
+      monospace;
+    letter-spacing: 1px;
+    pointer-events: none;
+  }
+  .readout b {
+    display: block;
+    font-weight: 400;
+    color: var(--accent);
+    font-size: 18px;
+  }
+  .pitchLabel {
+    right: auto;
+    left: 6%;
+    top: 69%;
+  }
+  .switcher,
+  #reset {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .switcher {
+    bottom: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 4px;
+    border-radius: 30px;
+  }
+  .switcher button {
+    color: var(--sub);
+    padding: 6px 16px;
+    font: 500 13px/1.6 var(--sans);
+    border-radius: 30px;
+  }
+  .switcher button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--wash);
+  }
+  #reset {
+    bottom: -34px;
+    color: var(--sub);
+    font-size: 12px;
+  }
+  #reset:hover {
+    color: var(--accent);
+  }
+  .explore,
+  .start {
+    padding-block: 76px;
+  }
+  .showcase {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    align-items: center;
+    gap: 5%;
+    margin-top: 40px;
+  }
+  .tabs button {
+    display: flex;
+    gap: 16px;
+    text-align: left;
+    width: 100%;
+    color: var(--sub);
+    padding: 22px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+  }
+  .tabs button[aria-pressed='true'],
+  .tabs button:hover {
+    background: var(--panel);
+    border-color: var(--line);
+    color: var(--accent);
+  }
+  .tabs b {
+    display: block;
+    color: var(--text);
+    font-size: 19px;
+    line-height: 1.35;
+    margin-bottom: 7px;
+  }
+  .tabs small {
+    display: block;
+    font-size: 15px;
+  }
+  .preview {
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    text-align: center;
+    background: linear-gradient(135deg, var(--wash), var(--panel) 80%);
+  }
+  .preview .zoom {
+    width: 100%;
+  }
+  .preview img {
+    aspect-ratio: 1.86;
+    object-fit: contain;
+    width: 100%;
+    border-radius: 9px;
+  }
+  .preview a {
+    margin-top: 14px;
+    font-size: 15px;
+    color: var(--accent);
+  }
+  .start {
+    border-top: 1px solid var(--line);
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 40px;
+    margin: 32px 0 54px;
+  }
+  .steps b {
+    font: 16px monospace;
+    color: var(--accent);
+  }
+  .steps h3 {
+    margin: 12px 0;
+  }
+  @media (max-width: 970px) {
+    .pitch .btn {
+      font-size: 14px;
+      padding: 12px 16px;
+    }
+    .showcase {
+      gap: 2%;
+      grid-template-columns: 37% 1fr;
+    }
+    .tabs button {
+      padding: 12px;
+    }
+    .readout {
+      font-size: 10px;
+    }
+  }
+  @media (max-width: 760px) {
+    .hero,
+    .showcase,
+    .steps {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .hero {
+      padding-top: 40px;
+      text-align: center;
+    }
+    .pitch p {
+      margin: auto;
+      font-size: 15px;
+    }
+    .pitch .row {
+      justify-content: center;
+      margin-top: 22px;
+    }
+    .pitch h1 {
+      font-size: clamp(39px, 10vw, 58px);
+      margin: 18px 0;
+    }
+    .stage {
+      width: 100%;
+      max-width: 500px;
+      margin: auto;
+    }
+    .explore,
+    .start {
+      padding-block: 48px;
+    }
+    .showcase {
+      margin-top: 24px;
+    }
+    .preview {
+      padding: 10px;
+    }
+    .splash:before {
+      mask-image: none;
+      opacity: 0.24;
+    }
+    .splash {
+      background: radial-gradient(ellipse at 50% 74%, var(--wash), transparent 58%);
+    }
+    .switcher button {
+      padding: 5px 12px;
+    }
+    .readout b {
+      font-size: 14px;
+    }
+    .tabs button:not([aria-pressed='true']) small {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,122 @@
+---
+import { github, releaseBase } from './data';
+import './styles.css';
+import Search from '@lucide/astro/icons/search';
+import Menu from '@lucide/astro/icons/menu';
+import Sun from '@lucide/astro/icons/sun';
+import Moon from '@lucide/astro/icons/moon';
+import Download from '@lucide/astro/icons/download';
+import X from '@lucide/astro/icons/x';
+const {
+  title,
+  desc = 'Motion Studio 为 Windows 玩家提供手柄映射、体感瞄准和摇杆调校。下载软件，查看手柄支持和图文教程。',
+} = Astro.props;
+const links = [
+  ['/', '首页'],
+  ['/docs/', '使用文档'],
+  ['/controllers/', '手柄支持'],
+  ['/changelog/', '更新日志'],
+];
+---
+
+<!doctype html>
+<html lang="zh-CN" data-base={releaseBase}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title} · Motion Studio</title>
+    <meta name="description" content={desc} />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:title" content={title + ' · Motion Studio'} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:image" content={new URL('/guide/images/home.png', Astro.site)} />
+    <script is:inline>
+      try {
+        document.documentElement.dataset.theme = localStorage.msTheme || 'dark';
+      } catch {}
+      if (location.hash === '#download') location.replace('/download/');
+      if (/^#guide(?:\/|$)/.test(location.hash)) {
+        const topic = location.hash.slice(7);
+        location.replace('/docs/' + (/^[a-z-]+$/.test(topic) && topic !== 'cover' ? topic + '/' : ''));
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      跳到正文
+    </a>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href="/">
+          <img width="36" height="36" src="/icon.svg" alt="" />
+          Motion Studio
+        </a>
+        <nav id="nav">
+          {links.map(([url, label]) => (
+            <a
+              href={url}
+              aria-current={
+                (url === '/' ? Astro.url.pathname === '/' : Astro.url.pathname.startsWith(url))
+                  ? 'page'
+                  : undefined
+              }
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div class="tools">
+          <button class="icon" data-search aria-label="搜索全站 (Ctrl K)">
+            <Search size={19} />
+          </button>
+          <button class="icon" id="theme" aria-label="切换深色与浅色">
+            <Sun size={19} />
+            <Moon size={19} />
+          </button>
+          <a href="/download/" class="btn mini">
+            <Download size={16} /> 下载
+          </a>
+          <button class="icon" id="menu" aria-label="导航菜单" aria-controls="nav" aria-expanded="false">
+            <Menu size={23} />
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <a class="brand" href="/">
+          <img src="/icon.svg" width="28" height="28" alt="" />
+          Motion Studio
+        </a>
+        <a href="/docs/">使用文档</a>
+        <a href="/controllers/">手柄支持</a>
+        <a href={github}>GitHub ↗</a>
+        <a href={github + '/issues'}>问题反馈 ↗</a>
+        <a href="/credits/">开源许可</a>
+      </div>
+    </footer>
+    <dialog id="finder" aria-label="全站搜索">
+      <div class="row">
+        <Search size={20} />
+        <input type="search" placeholder="搜索文档、手柄型号、更新记录…" aria-label="全站搜索" autofocus />
+        <button class="icon" aria-label="关闭搜索">
+          <X size={20} />
+        </button>
+      </div>
+      <div id="hits" aria-live="polite"></div>
+    </dialog>
+    <dialog id="photo" aria-label="截图预览">
+      <button aria-label="关闭大图">
+        <X />
+      </button>
+      <div></div>
+    </dialog>
+    <script>
+      import './site';
+    </script>
+  </body>
+</html>

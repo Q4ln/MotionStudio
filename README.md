@@ -1,6 +1,6 @@
 # Motion Studio
 
-**第一次使用？** 打开 [互动教程](https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/index.html#guide)，搜索感兴趣的功能，点击截图放大，试一试短按、长按和摇杆分区。也可以下载 [图文指南（PDF）](output/pdf/MotionStudio-Guide-zh-CN.pdf) 离线阅读。
+**第一次使用？** 打开 [互动教程](https://ms.hotuns.me/docs/)，搜索感兴趣的功能，点击截图放大，试一试短按、长按和摇杆分区。也可以查询[手柄连接模式](https://ms.hotuns.me/controllers/)或下载[图文指南（PDF）](https://ms.hotuns.me/manual.pdf)离线阅读。
 
 Motion Studio 是面向普通玩家的 Windows x64 手柄映射与体感瞄准桌面工具，也是 JSM Studio 的后继项目。以工作台集中入口，日常操作直接可见，详细调校与扩展能力按需展开。输入与体感由 FlexInput 处理，支持将单份配置或整个游戏的配置导出为 `.msconfig` 文件。
 
@@ -8,7 +8,7 @@ Motion Studio is the successor to JSM Studio. It is a Windows controller mapper 
 
 ## 下载与迁移
 
-从 [Motion Studio 官网](https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/index.html#download) 优先下载 Windows x64 便携版 ZIP，也可选择安装版。[GitHub Releases](https://github.com/hotuns/MotionStudio/releases) 提供备用下载、SHA-256 校验值和版本说明。
+从 [Motion Studio 官网](https://ms.hotuns.me/download/) 优先下载 Windows x64 便携版 ZIP，也可选择安装版。[更新日志](https://ms.hotuns.me/changelog/)可按版本和功能搜索。[GitHub Releases](https://github.com/hotuns/MotionStudio/releases) 提供备用下载和 SHA-256 校验值。
 
 将 ZIP 完整解压到独立的可写文件夹，运行根目录的 `Motion Studio.exe`。保留 `portable.flag`，移动时先退出托盘程序，再复制整个文件夹。便携版的 `Data` 与安装版数据分开。要沿用安装版配置，请在「系统设置」主动导入。两个版本不能同时运行，驱动仍由 Windows 共享。两种版本都可以在「系统设置」检查更新，详见[软件更新与发布](docs/software-updates.md)。
 

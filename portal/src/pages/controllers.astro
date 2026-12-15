@@ -1,0 +1,308 @@
+---
+import Layout from '../Layout.astro';
+import { controllers, brands } from '../data';
+import Chevron from '@lucide/astro/icons/chevron-down';
+---
+
+<Layout title="手柄支持库" desc="查询国产手柄连接模式、切换组合键、独立扩展键与原始体感支持情况。">
+  <div class="wrap page">
+    <div class="head">
+      <div class="eyebrow">Controller library / Windows</div>
+      <h1>手柄支持库</h1>
+      <p>
+        选对连接模式，才能用上独立背键和体感。这里整理了 {brands.length}{' '}
+        个国产品牌的切换方法，未收录的型号也可以尝试
+        <a href="/docs/connect/" class="link">
+          连接与检测
+        </a>
+        。
+      </p>
+    </div>
+    <form class="box" id="filters">
+      <div class="fields">
+        <input type="search" aria-label="搜索手柄" placeholder="搜索型号，如黑武士、G7 Pro…" id="query" />
+        <select id="brand" aria-label="品牌">
+          <option value="">全部品牌</option>
+          {brands.map((b) => (
+            <option>{b}</option>
+          ))}
+        </select>
+        <select id="mode" aria-label="连接方式">
+          <option value="">全部连接方式</option>
+          {['USB', '蓝牙', '2.4G'].map((b) => (
+            <option>{b}</option>
+          ))}
+        </select>
+      </div>
+      <div class="row checks">
+        <label>
+          <input type="checkbox" id="gyro" /> 原始体感
+        </label>
+        <label>
+          <input type="checkbox" id="extra" /> 独立扩展键
+        </label>
+        <button type="reset" class="link">
+          重置筛选
+        </button>
+      </div>
+    </form>
+    <div class="split count">
+      <strong role="status">共 {controllers.length} 组</strong>
+      <small>
+        以 v0.26.0 随附驱动为准。「支持」表示已有驱动逻辑，未逐台实测。筛选仅列出有支持依据的模式。
+      </small>
+    </div>
+    <div class="list">
+      {controllers.map((c) => (
+        <details
+          id={c.id}
+          data-brand={c.brand}
+          data-mode={c.connections.join(' ')}
+          data-gyro={String(c.gyro === '支持')}
+          data-extra={String(c.extra)}
+        >
+          <summary>
+            <span>
+              <b>{c.name}</b>
+              <small>{c.mode}</small>
+            </span>
+            <span class:list={{ yes: c.gyro === '支持' }}>体感 · {c.gyro}</span>
+            <span class:list={{ yes: c.extra }}>
+              扩展键 ·{' '}
+              {c.extra
+                ? '驱动支持'
+                : c.buttons.includes('手势')
+                  ? '手势方案'
+                  : c.buttons.includes('无独立')
+                    ? '无独立背键'
+                    : '待验证'}
+            </span>
+            <Chevron size={18} />
+          </summary>
+          <div class="details">
+            <h3>切换方法</h3>
+            <p>{c.how}</p>
+            {c.mode.includes('第三方') && (
+              <p>
+                打开飞智空间站，在「高级设置」启用「允许第三方应用接管映射」，回到 Motion Studio
+                选择飞智专用接口。
+              </p>
+            )}
+            {c.brand === '八位堂' && (
+              <p>
+                增强数据取决于型号和固件。可参考<a href="https://www.8bitdo.com/steam/">八位堂的固件说明</a>
+                ，该表列的是 Steam 要求。
+              </p>
+            )}
+            {c.brand === '动感指尖' && (
+              <p>
+                此方案尚待实测。若手柄 App
+                支持，将扩展键分别映射为触摸板的不同滑动方向。关闭触摸板透传，再到「配置编辑 → 按键映射 →
+                触摸板」手动选择滑动方向并分配动作。请分别验证按下与松开。
+              </p>
+            )}
+            {c.id.startsWith('g8-') && (
+              <p>
+                黄灯切换方法来自社区，可能受手柄和接收器固件影响。蓝牙不走这条增强输入路径，USB
+                仅用于对照。请在软件中实测四个扩展键和体感。
+              </p>
+            )}
+            <h3>扩展键</h3>
+            <p>{c.buttons}</p>
+            <h3>如何确认</h3>
+            <p>
+              重新检测后，点左上角手柄卡片。在「实时输入」中转动手柄观察体感读数，再到「输入诊断 →
+              扩展按键」逐个按键。若背键只复制 A 键，就无法独立分配动作。
+            </p>
+            <div class="row">
+              {c.links.map((link) => (
+                <a href={link.url} target="_blank" rel="noreferrer">
+                  {link.name} 资料 ↗
+                </a>
+              ))}
+              <button data-copy={new URL('/controllers/#' + c.id, Astro.site).href}>复制型号链接</button>
+            </div>
+          </div>
+        </details>
+      ))}
+    </div>
+    <p id="empty" hidden>
+      没有匹配的型号。试试减少筛选条件，或按品牌查找。
+    </p>
+    <div class="row more">
+      <a href="/docs/dualsense/">DualSense 原生反馈 →</a>
+      <a href="/docs/gamepad/">虚拟手柄输出 →</a>
+      <a href="/docs/troubleshooting/">故障排查 →</a>
+    </div>
+  </div>
+</Layout>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#filters')!;
+  const controls = Array.from(
+    document.querySelectorAll<HTMLInputElement>('#query,#brand,#mode,#gyro,#extra'),
+  );
+  const items = Array.from(document.querySelectorAll('details'));
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFKC')
+      .replace(/[\s-]+/g, '');
+  function filter() {
+    const [q, brand, mode, gyro, extra] = controls;
+    let n = 0;
+    for (const row of items) {
+      const d = row.dataset;
+      row.hidden =
+        !normalize(row.querySelector('summary')!.textContent!).includes(normalize(q.value)) ||
+        (!!brand.value && brand.value !== d.brand) ||
+        !d.mode!.includes(mode.value) ||
+        (gyro.checked && d.gyro !== 'true') ||
+        (extra.checked && d.extra !== 'true');
+      if (!row.hidden) n++;
+    }
+    document.querySelector('[role=status]')!.textContent = '共 ' + n + ' 组';
+    document.getElementById('empty')!.hidden = n !== 0;
+  }
+  form.onsubmit = (e) => e.preventDefault();
+  form.oninput = filter;
+  form.onreset = () => setTimeout(filter, 0);
+  function deepLink() {
+    let id;
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return;
+    }
+    const row = items.find((el) => el.id === id);
+    if (row) {
+      form.reset();
+      filter();
+      row.open = true;
+      row.scrollIntoView();
+    }
+  }
+  addEventListener('hashchange', deepLink);
+  deepLink();
+</script>
+<style>
+  .fields {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 12px;
+  }
+  input[type='search'],
+  select {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    border-radius: 9px;
+    padding: 12px;
+    width: 100%;
+  }
+  .checks {
+    margin-top: 20px;
+    font-size: 14px;
+  }
+  .checks button {
+    margin-left: auto;
+  }
+  .checks label {
+    cursor: pointer;
+  }
+  .count {
+    margin: 32px 0 14px;
+  }
+  .list {
+    border-top: 1px solid var(--line);
+  }
+  details {
+    border-bottom: 1px solid var(--line);
+  }
+  summary {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr 20px;
+    gap: 12px;
+    align-items: center;
+    cursor: pointer;
+    padding: 20px 12px;
+    list-style: none;
+    font-size: 14px;
+    color: var(--sub);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover,
+  details[open] summary {
+    background: var(--panel);
+  }
+  summary small {
+    display: block;
+    font-size: 14px;
+  }
+  summary b {
+    font-size: 17px;
+    color: var(--text);
+  }
+  details[open] svg {
+    transform: rotate(180deg);
+  }
+  .yes,
+  .details a,
+  .details button,
+  .more a {
+    color: var(--accent);
+  }
+  .details {
+    padding: 4px 22px 26px;
+    background: var(--panel);
+  }
+  .details p {
+    max-width: 760px;
+    margin: 8px 0;
+  }
+  .details h3 {
+    margin-top: 16px;
+    font-size: 16px;
+  }
+  .details .row {
+    font-size: 14px;
+    margin-top: 18px;
+  }
+  .more {
+    margin-top: 34px;
+  }
+  @media (max-width: 760px) {
+    .fields {
+      grid-template-columns: 1fr 1fr;
+    }
+    .fields input {
+      grid-column: 1/-1;
+    }
+    .fields select,
+    .checks {
+      font-size: 13px;
+    }
+    .checks {
+      gap: 8px;
+    }
+    summary {
+      grid-template-columns: 1fr 1fr 16px;
+      padding: 15px 4px;
+      gap: 6px;
+      font-size: 12px;
+    }
+    summary span:first-child {
+      grid-column: 1/3;
+    }
+    summary svg {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    .count {
+      gap: 6px;
+    }
+    form.box {
+      padding: 14px;
+    }
+  }
+</style>

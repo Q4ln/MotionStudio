@@ -1,0 +1,6 @@
+.astro/
+public/guide/
+public/licenses/
+public/models/
+public/manual.pdf
+release-*.tar.gz

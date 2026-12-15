@@ -1,0 +1,102 @@
+import { strict as assert } from 'node:assert';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { load } from 'cheerio';
+import { launch } from './browser.mjs';
+import { base, staticSite, fileFor } from './local.mjs';
+const paths = [];
+for (const file of readdirSync('dist', { recursive: true }).filter((file) => file.endsWith('.html'))) {
+  const path = '/' + file.replaceAll('\\', '/').replace(/index\.html$/, '');
+  const $ = load(readFileSync('dist/' + file, 'utf8'));
+  paths.push(path);
+  for (const el of $('a[href],img[src],link[rel=stylesheet],script[src]')) {
+    const url = new URL(el.attribs.href || el.attribs.src, base + path);
+    if (url.origin === base) assert(existsSync(fileFor(url)), path + ' -> ' + url.href);
+  }
+}
+const browser = await launch();
+try {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  p.setDefaultTimeout(6000);
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await staticSite(p);
+  const mockBase = 'https://objectstorageapi.bja.sealos.run/xxnaqnbp-motionstudio/releases';
+  const prefix = mockBase + '/v1.2.3/MotionStudio-1.2.3-';
+  const zip = prefix + 'windows-x64.zip',
+    exe = prefix + 'x64-setup.exe';
+  await p.route(mockBase + '/**', (route) =>
+    route.fulfill({
+      json: {
+        version: '1.2.3',
+        pub_date: '2026-12-12',
+        platforms: { 'windows-x86_64-portable': { url: zip }, 'windows-x86_64-nsis': { url: exe } },
+      },
+    }),
+  );
+  const go = (path) => p.goto(base + path);
+  await go('/');
+  await p.waitForSelector('#reset');
+  await p.locator('.switcher button').nth(1).click();
+  await p.waitForSelector('.switcher button:nth-child(2)[aria-pressed=true]');
+  await p.locator('#model').press('ArrowLeft');
+  assert.equal(await p.innerText('#yaw'), '-25°');
+  await p.click('#reset');
+  await p.click('#theme');
+  assert.equal(await p.getAttribute('html', 'data-theme'), 'light');
+  await go('/download/');
+  await p.waitForSelector('a[href="' + zip + '"]');
+  assert.equal(await p.getAttribute('[data-file=exe]', 'href'), exe);
+  await p.route(mockBase + '/**', (route) =>
+    route.fulfill({
+      json: {
+        version: '1.2.3',
+        platforms: { 'windows-x86_64-portable': { url: 'https://invalid.example' } },
+      },
+    }),
+  );
+  await p.reload();
+  assert.match(await p.getAttribute('[data-file=zip]', 'href'), /^https:\/\/github.com\/hotuns/);
+  await go('/index.html#guide/mapping');
+  await p.waitForURL('**/docs/mapping/');
+  await p.click('#tap');
+  assert.match(await p.innerText('#result'), /短按/);
+  await p.click('#tap', { delay: 590 });
+  assert.match(await p.innerText('#result'), /长按/);
+  await p.locator('article .zoom').first().click();
+  await p.waitForSelector('#photo[open]');
+  await p.keyboard.press('Escape');
+  await go('/guide/index.html#p9');
+  await p.waitForURL('**/docs/stick/');
+  await p.press('#travel', 'End');
+  assert.match(await p.innerText('#readout'), /冲刺/);
+  await p.keyboard.press('Control+k');
+  await p.fill('#finder input', '黑武士 4');
+  await p.locator('#hits a').first().click();
+  await p.waitForSelector('details[open]');
+  assert.match(await p.innerText('details[open]'), /FN \+ X/);
+  await p.selectOption('#brand', '飞智');
+  await p.check('#gyro');
+  await p.check('#extra');
+  assert.equal(await p.locator('details:visible').count(), 5);
+  await p.fill('#query', '不存在');
+  await p.waitForSelector('#empty');
+  await p.click('[type=reset]');
+  await p.waitForSelector('details:nth-child(33):visible');
+  assert((await p.locator('details:visible').count()) >= 33);
+  await go('/changelog/#v0.24.0');
+  await p.waitForSelector('details[id="v0.24.0"][open]');
+  await p.fill('#changes', 'v0.26.0');
+  assert((await p.locator('details:visible').count()) >= 1);
+  for (const width of [360, 1024]) {
+    await p.setViewportSize({ width, height: 820 });
+    for (const path of paths) {
+      await go(path);
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (overflow > 1) errors.push(path + ' at ' + width + ' overflows by ' + overflow);
+    }
+  }
+  assert.deepEqual(errors, []);
+  console.log(paths.length + ' pages, internal links, interactions and mobile/tablet widths passed');
+} finally {
+  await browser.close();
+}
