@@ -5808,5 +5808,10 @@
   "在「自动切换」关联游戏，进入游戏时自动选择配置。游戏识别默认关闭。": "Link games in Auto switching to select a profile when you enter a game. Game detection is off by default.",
   "选中实体按键，打开「指令编排」，拖动时间条设置每条指令的按下和松开延迟。": "Select a physical button, open Command timing, then drag each bar to adjust its press and release delays.",
   "便携版更新与回滚": "Portable updates and rollback",
-  "请从根目录的 Motion Studio.exe 启动。更新成功后，自动保留当前版本和上一版，供回滚使用。": "Start Motion Studio.exe from the root folder. After a successful update, Studio keeps the current and previous versions for rollback."
+  "请从根目录的 Motion Studio.exe 启动。更新成功后，自动保留当前版本和上一版，供回滚使用。": "Start Motion Studio.exe from the root folder. After a successful update, Studio keeps the current and previous versions for rollback.",
+  "已识别 NS 批量上报，自动按传感器时间逐条处理体感采样。": "Switch Pro batches detected. Each motion sample uses its own sensor timestamp.",
+  "修复 NS 模式下的体感卡顿": "Fixed motion stutter in Switch Pro mode",
+  "修复同一份报文中的多条体感采样被误判为时间戳异常的问题。": "Fixed a timing error that caused motion samples in the same report to be discarded.",
+  "识别到 Switch Pro 批量上报后，自动按传感器时间逐条处理。无需修改已有配置。": "When Switch Pro batches are detected, each sample uses its own sensor timestamp. Existing profiles work without changes.",
+  "在「陀螺仪采样」中可查看自动处理提示和通过时钟检查的频率。": "The gyro sampling panel shows when automatic timing is active and how many samples per second pass the clock check."
 }

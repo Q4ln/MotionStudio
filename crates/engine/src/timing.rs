@@ -69,7 +69,7 @@ pub fn next_output_deadline(deadline: Instant, now: Instant) -> Instant {
 }
 
 /// Both clocks are retained. SDL's sensor clock may be synthetic; never subtract
-/// it from SDL_GetTicksNS. Host selection is deliberately explicit in the profile.
+/// it from SDL_GetTicksNS. Compute each interval entirely in one clock domain.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct SampleTime {
     pub host_ns: u64,
@@ -86,7 +86,9 @@ pub struct ClockStats {
 }
 pub struct SampleClock {
     source: TimestampSource,
-    last: Option<u64>,
+    last: Option<SampleTime>,
+    switch_pro: bool,
+    batched: bool,
     pub stats: ClockStats,
 }
 impl SampleClock {
@@ -94,25 +96,78 @@ impl SampleClock {
         Self {
             source,
             last: None,
+            switch_pro: false,
+            batched: false,
             stats: ClockStats::default(),
         }
     }
     pub fn reset(&mut self) {
         self.last = None;
     }
+    pub(crate) fn set_switch_pro(&mut self, enabled: bool) {
+        if self.switch_pro != enabled {
+            self.reset();
+            self.switch_pro = enabled;
+            self.batched = false;
+        }
+    }
+    pub(crate) fn reconfigured(&self, source: TimestampSource) -> Self {
+        Self {
+            switch_pro: self.switch_pro,
+            batched: self.batched,
+            ..Self::new(source)
+        }
+    }
+    pub fn uses_batch_clock(&self) -> bool {
+        self.batched && matches!(self.source, TimestampSource::Host)
+    }
+    pub(crate) fn timestamp_ns(&self, time: SampleTime) -> u64 {
+        if self.batched || matches!(self.source, TimestampSource::Sensor) {
+            time.sensor_ns
+        } else {
+            time.host_ns
+        }
+    }
     pub fn step(&mut self, time: SampleTime) -> Option<f32> {
         self.stats.samples += 1;
-        let now = match self.source {
-            TimestampSource::Host => time.host_ns,
-            TimestampSource::Sensor => time.sensor_ns,
-        };
+        // Switch Pro full reports deliver three FIFO samples at one host time.
+        // Once confirmed, use sensor deltas *across* packets as well as within
+        // them. Adding the full host interval would count two samples twice.
+        if self.switch_pro {
+            if time.host_ns == 0 || self.last.is_some_and(|prev| time.host_ns < prev.host_ns) {
+                self.reset();
+                self.stats.invalid_timestamps += 1;
+                return None;
+            }
+            if let Some(prev) = self.last {
+                if time.host_ns - prev.host_ns > MAX_GAP_NS {
+                    self.stats.gaps += 1;
+                    self.last = Some(time);
+                    return None;
+                }
+                if time.host_ns == prev.host_ns
+                    && prev.sensor_ns != 0
+                    && time.sensor_ns > prev.sensor_ns
+                    && time.sensor_ns - prev.sensor_ns <= MAX_GAP_NS
+                {
+                    self.batched = true;
+                }
+            }
+        }
+        let now = self.timestamp_ns(time);
         if now == 0 {
+            self.batched = false;
             self.last = None;
             self.stats.invalid_timestamps += 1;
             return None;
         }
-        let last = self.last.replace(now)?;
+        let previous = self.last.replace(time)?;
+        let last = self.timestamp_ns(previous);
+        if last == 0 {
+            return None;
+        }
         if now <= last {
+            self.batched = false;
             self.stats.invalid_timestamps += 1;
             self.last = None;
             return None;

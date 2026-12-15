@@ -2494,7 +2494,7 @@ impl Runtime {
                 engine.process(&event)
             };
             if matches!(event, InputEvent::Gyro { .. }) && engine.clock.stats.integrated > integrated {
-                self.signals.integrated();
+                self.signals.integrated(engine.clock.uses_batch_clock());
             }
         }
         if controls_event && !probing {

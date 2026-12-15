@@ -1,5 +1,17 @@
 # Studio interaction over FlexInput
 
+## Switch Pro batched sensor timing
+
+Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` uses
+`crates/devices/src/raw.rs::capture` to enqueue SDL gyro and accel events with
+both timestamps. The separate HID path in `crates/devices/src/gyro.rs::parse_switch_pro`
+documents three IMU readings in report `0x30`. The SDL seam preserves their order
+and leaves the integration clock to the consumer. Studio's `SampleClock` in
+`crates/engine/src/timing.rs` detects shared arrivals with advancing sensor time
+on `057e:2009`. It uses the sensor clock within and across reports for integration
+and virtual IMU timestamps. Host time continues to govern button edges, sample
+freshness and stalls. No vendor changes, new HID reader or fixed sample rate.
+
 ## Foreground game associations
 
 Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, unchanged.

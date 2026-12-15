@@ -148,7 +148,7 @@ export type MappingStatus={name:string;input:string;output:string;trigger:NonNul
 export type GyroQuality = {
   interval_us?:number|null;jitter_us?:number|null;
   window:number; elapsed_us:number; received:number; invalid:number; repeated:number; linear:number;
-  moving:number; shared_host:number; sensor_advanced:number; integrated:number;
+  moving:number; shared_host:number; sensor_advanced:number; integrated:number; ns_batch_integrated:number;
 };
 export type SignalPreview = {
   time_ms:number;

@@ -141,7 +141,8 @@ function GyroPanel({status}:{status?:Status}) {
         {!!q.invalid && <span>无效读数 <b>{q.invalid}</b></span>}
       </div>
       {!moving && <p className={styles.notice}>运动不足，暂不估算插值。静止、量化和设备降噪都可能产生相同读数。</p>}
-      {q.shared_host > valid/5 && q.sensor_advanced > valid*0.8 && <p className={styles.notice}>多条样本同时到达，传感器时间仍在递增。可对比使用「传感器时间戳」后的时钟通过率。</p>}
+      {q.ns_batch_integrated > 0 && <p className={styles.notice}>已识别 NS 批量上报，自动按传感器时间逐条处理体感采样。</p>}
+      {!q.ns_batch_integrated && q.integrated < valid*0.8 && q.shared_host > valid/5 && q.sensor_advanced > valid*0.8 && <p className={styles.notice}>多条样本同时到达，传感器时间仍在递增。可对比使用「传感器时间戳」后的时钟通过率。</p>}
     </>}
     <Samples rows={rows}/>
     <details className={styles.notes}><summary>这些数值能说明什么？</summary>

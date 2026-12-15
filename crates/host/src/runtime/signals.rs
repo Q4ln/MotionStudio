@@ -170,8 +170,9 @@ impl Signals {
             .push_back([x, y, z, micros(host), micros(sensor), class]);
     }
 
-    pub fn integrated(&mut self) {
+    pub fn integrated(&mut self, ns_batch: bool) {
         self.counts.integrated += 1;
+        self.counts.ns_batch_integrated += u64::from(ns_batch);
     }
 
     pub fn finish_window(&mut self, elapsed: Duration) -> GyroQuality {
@@ -198,6 +199,27 @@ impl Signals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ns_batches_keep_raw_arrival_stats_separate_from_integrated_samples() {
+        let mut signals = Signals::default();
+        for i in 0..=300 {
+            let time = SampleTime {
+                host_ns: 1_000_000_000 + i / 3 * 10_000_000,
+                sensor_ns: (i + 1) * 3_329_321,
+            };
+            signals.gyro(time, [0.; 3]);
+            if i > 0 {
+                signals.integrated(true);
+            }
+        }
+        let q = signals.finish_window(Duration::from_secs(1));
+        assert_eq!((q.shared_host, q.sensor_advanced), (200, 300));
+        assert_eq!((q.integrated, q.ns_batch_integrated), (300, 300));
+        signals.integrated(false);
+        let q = signals.finish_window(Duration::from_secs(1));
+        assert_eq!((q.integrated, q.ns_batch_integrated), (1, 0));
+    }
 
     #[test]
     fn sensor_intervals_use_sample_time_and_reset_per_window() {

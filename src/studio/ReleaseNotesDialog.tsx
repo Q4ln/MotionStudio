@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.28.0';
+export const RELEASE_NOTES_VERSION = '0.28.1';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -35,16 +35,12 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
     >
       <div className={styles.content}>
         <section className={styles.highlights} aria-label="体验升级亮点">
-          <h3>本次更新亮点</h3>
+          <h3>修复 NS 模式下的体感卡顿</h3>
           <ul>
-            <li>顶栏按游戏浏览和搜索配置。「配置列表」更名为「游戏与配置」。</li>
-            <li>在「自动切换」关联游戏，进入游戏时自动选择配置。游戏识别默认关闭。</li>
-            <li>选中实体按键，打开「指令编排」，拖动时间条设置每条指令的按下和松开延迟。</li>
+            <li>修复同一份报文中的多条体感采样被误判为时间戳异常的问题。</li>
+            <li>识别到 Switch Pro 批量上报后，自动按传感器时间逐条处理。无需修改已有配置。</li>
+            <li>在「陀螺仪采样」中可查看自动处理提示和通过时钟检查的频率。</li>
           </ul>
-        </section>
-        <section className={styles.breaking}>
-          <h3>便携版更新与回滚</h3>
-          <p>请从根目录的 Motion Studio.exe 启动。更新成功后，自动保留当前版本和上一版，供回滚使用。</p>
         </section>
       </div>
     </Dialog>

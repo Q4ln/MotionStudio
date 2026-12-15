@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 // Pure engine/host regressions: no physical backend, driver or desktop input.
 export function checkMapping(run=spawnSync) {
   const commands=[
-    ['test','--locked','-p','motion-core','--test','bindings','--test','digital_activators','--test','action_modes_layers','--test','mapping_state','--test','engine'],
+    ['test','--locked','-p','motion-core','--test','bindings','--test','digital_activators','--test','action_modes_layers','--test','mapping_state','--test','engine','--test','ns_gyro'],
     ['test','--locked','-p','motion-engine','runtime::tests'],
   ];
   for(const args of commands) {

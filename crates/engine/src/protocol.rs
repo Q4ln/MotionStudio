@@ -187,6 +187,9 @@ pub struct GyroQuality {
     pub shared_host: u64,
     pub sensor_advanced: u64,
     pub integrated: u64,
+    /// Integrated on the per-sample clock of a batched Switch Pro report.
+    #[serde(default)]
+    pub ns_batch_integrated: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

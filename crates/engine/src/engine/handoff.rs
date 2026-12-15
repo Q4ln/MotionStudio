@@ -131,6 +131,8 @@ impl Engine {
     /// Seed from the last processed physical state, not a newer SDL snapshot.
     /// Queued FIFO releases remain available to both engines after the switch.
     pub fn inherit_profile_input(&mut self, previous: &Engine, blocked: BTreeSet<String>) {
+        self.clock = previous.clock.reconfigured(self.profile.gyro.timestamp_source);
+        self.source_has_mic_button = previous.source_has_mic_button;
         self.bias_rad_s = previous.bias_rad_s;
         self.sensor_calibration = previous.sensor_calibration.clone();
         self.raw_signals = previous.raw_signals.clone();

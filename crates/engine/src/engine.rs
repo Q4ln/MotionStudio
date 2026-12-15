@@ -8,7 +8,7 @@ pub use jsm::{preview_flick, preview_shaped_flick, FlickPreview};
 
 use crate::profile::{
     input_pin, Action, GamepadTarget, GyroActivationMode, GyroOutput, Profile, StickRegion,
-    StickZones, TimestampSource, Trigger, AXES, BUTTON_PINS, DIRECTIONS, STICK_ZONE_PINS,
+    StickZones, Trigger, AXES, BUTTON_PINS, DIRECTIONS, STICK_ZONE_PINS,
 };
 use crate::timing::{SampleClock, SampleTime, MAX_GAP_NS};
 use crate::{
@@ -1255,7 +1255,7 @@ impl Engine {
         self.jsm.configure(&profile.gyro, profile.input.deadzone(&profile, profile.gyro.motion.flick.stick == Stick::Left));
         if gyro_clock_changed {
             self.jsm.clear_gyro();
-            self.clock = SampleClock::new(profile.gyro.timestamp_source);
+            self.clock = self.clock.reconfigured(profile.gyro.timestamp_source);
         }
         let motion = serde_json::to_value(&profile.gyro.motion)?;
         let previous_motion = serde_json::to_value(&self.profile.gyro.motion)?;
@@ -2178,6 +2178,7 @@ impl Engine {
     }
 
     pub fn set_source_identity(&mut self, vendor: u16, product: u16) {
+        self.clock.set_switch_pro((vendor, product) == (0x057e, 0x2009));
         self.source_has_mic_button = vendor == 0x054c && matches!(product, 0x0ce6 | 0x0df2);
     }
 
@@ -2326,10 +2327,7 @@ impl Engine {
             // outgoing gyro in the original sensor basis.
             self.frame.imu = if let Some(accel) = accel.filter(|_| self.active) {
                 ImuState::Sample(ImuSample {
-                    timestamp_ns: match self.profile.gyro.timestamp_source {
-                        TimestampSource::Host => time.host_ns,
-                        TimestampSource::Sensor => time.sensor_ns,
-                    },
+                    timestamp_ns: self.clock.timestamp_ns(time),
                     gyro_dps: self.motion.filter_passthrough_gyro(
                         &self.profile.gyro.ds4_imu_filter,
                         raw,

@@ -1,0 +1,7 @@
+{
+  "已识别 NS 批量上报，自动按传感器时间逐条处理体感采样。": "Switch Pro batches detected. Each motion sample uses its own sensor timestamp.",
+  "修复 NS 模式下的体感卡顿": "Fixed motion stutter in Switch Pro mode",
+  "修复同一份报文中的多条体感采样被误判为时间戳异常的问题。": "Fixed a timing error that caused motion samples in the same report to be discarded.",
+  "识别到 Switch Pro 批量上报后，自动按传感器时间逐条处理。无需修改已有配置。": "When Switch Pro batches are detected, each sample uses its own sensor timestamp. Existing profiles work without changes.",
+  "在「陀螺仪采样」中可查看自动处理提示和通过时钟检查的频率。": "The gyro sampling panel shows when automatic timing is active and how many samples per second pass the clock check."
+}
