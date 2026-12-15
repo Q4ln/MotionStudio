@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.26.0';
+export const RELEASE_NOTES_VERSION = '0.27.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -37,14 +37,14 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
         <section className={styles.highlights} aria-label="体验升级亮点">
           <h3>本次更新亮点</h3>
           <ul>
-            <li>DualSense 控制中心支持蓝牙测音、录音回放、扬声器和耳机左右声道测试。</li>
-            <li>点击左上角手柄卡片即可查看实时输入、连接状态与电量。</li>
-            <li>快捷键和软件通知已集中到系统设置，停止映射快捷键可修改或解除。</li>
+            <li>左右摇杆可分别设置死区形状和虚拟摇杆输出边界，支持圆形、圆角矩形、矩形和 0% 到 100% 微调。</li>
+            <li>对照实时输入与输出预览，或用鼠标拖动试推。旧配置保留原始输出。</li>
+            <li>映射 WASD 时，在「方向按键判定」选择八向重叠并调整斜向角度。</li>
           </ul>
         </section>
         <section className={styles.breaking}>
-          <h3>自定义曲线修复</h3>
-          <p>调低最后一个锚点的倍率后，高速加速曲线会保留原来的编辑模式和坐标。</p>
+          <h3>便携版更新修复</h3>
+          <p>旧副本无法覆盖当前版本和回滚记录。请从便携版根目录的 Motion Studio.exe 启动。</p>
         </section>
       </div>
     </Dialog>

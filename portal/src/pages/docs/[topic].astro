@@ -45,7 +45,7 @@ const prev = chapters[i - 1],
       <p class="intro">{c.intro}</p>
       {c.update && (
         <div class="note">
-          <b>v0.26.0 操作提示</b>
+          <b>{c.id === 'stick' ? 'v0.27.0' : 'v0.26.0'} 操作提示</b>
           <p>{c.update}</p>
         </div>
       )}

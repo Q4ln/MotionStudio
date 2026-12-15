@@ -7,7 +7,6 @@ import {flickOutput} from '../motion-presets';
 import {StickDirectionContent,StickCalibrationSettings} from './ControllerInputSettings';
 import {freezeInputDeadzones} from '../controller-input';
 import type {Profile} from '../types';
-import {StickCurveSettings} from './StickCurveSettings';
 import {CurveEditor} from './CurveEditor';
 import {ResponseCurvePicker} from './ResponseCurvePicker';
 import {SettingSection,settingStyles,useSettingUiMode} from './SettingLayout';
@@ -112,7 +111,6 @@ export const StickSettings = memo(function StickSettings({profile,update,onMappi
   const applyStick=curve?.linearize_stick??false;
   const applyGyro=curve?.linearize_gyro??true;
   const customGameCurve=!!curve?.enabled;
-  const zones=profile.stick_zones??{left_outer:0.85,right_outer:0.85,hysteresis:0.05};
   const gyroUsesRightStick = gyro.enabled && gyro.output === 'right_stick';
   const flick = gyro.motion.flick;
   const flickUsesRightStick = (flick.enabled || flick.stick_aim) && (gyro.enabled || flick.standalone) && flickOutput(gyro) === 'right_stick';
@@ -121,7 +119,10 @@ export const StickSettings = memo(function StickSettings({profile,update,onMappi
     innerPct > 0 || outerPct > 0 || customGameCurve || gyroUsesRightStick || flickUsesRightStick || !rightStickToMouse
   );
   return <div className={settingStyles.page}>
-    {profile.virtual_gamepad !== 'none' && <StickCurveSettings profile={profile} update={update}/>}
+    {pro&&<SettingSection id="stick-zones" title="方向按键判定" summary="WASD">
+      <StickDirectionContent profile={profile} update={update}/>
+      <button type="button" className="ghost-btn" onClick={onMappings}>前往按键映射</button>
+    </SettingSection>}
     {showAntiDeadzone && <SettingSection id="stick-antideadzone" title="右摇杆反死区"
       defaultOpen={innerPct > 0 || outerPct > 0}
       summary={innerPct || outerPct ? `内 ${innerPct}% · 外 ${outerPct}%` : '关闭'}>
@@ -170,14 +171,6 @@ export const StickSettings = memo(function StickSettings({profile,update,onMappi
         <StickMouseCurve profile={profile} update={update}/>
       </>}
     </SettingSection>
-    {pro && <>
-      <SettingSection id="stick-zones" title="区域与方向判定" summary={<>切换防抖缓冲 {Math.round(zones.hysteresis*100)}%</>}>
-        <Range label="切换防抖缓冲" settingPath="stick_zones.hysteresis" value={Math.round(zones.hysteresis*100)} min={0} max={9} step={1} unit="%" onChange={value=>update(p=>{p.stick_zones={...zones,hysteresis:value/100};})}/>
-        <p className={styles.hint}>内圈和外圈都可绑定整圈或上下左右四个方向。切换防抖缓冲用于防止在边界附近反复触发。</p>
-        <StickDirectionContent profile={profile} update={update}/>
-        <button type="button" className="ghost-btn" onClick={onMappings}>前往按键映射</button>
-      </SettingSection>
-      <StickCalibrationSettings profile={profile} update={update}/>
-    </>}
+    {pro&&<StickCalibrationSettings profile={profile} update={update}/>}
   </div>;
 });

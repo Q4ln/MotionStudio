@@ -308,6 +308,20 @@ dialog.stickCurveDialog { width: min(580px, calc(100vw - 40px)); }
   --zone-outer:#ffc364; --edge-outer:#a95805;
 }
 .stickPreview svg { width:min(100%,245px); overflow:visible; }
+.stickPreview .zoneInput { cursor:crosshair; touch-action:none; }
+.stickPreview .zoneOutput { width:min(100%,176px); }
+.stickPreview .zoneOutput { cursor:crosshair; touch-action:none; }
+.bindingScope { min-width:0; }
+.unusedNote { color:var(--text-muted); display:block; margin-top:5px; font-size:12px; }
+.bindingScope[data-unused=false] > .unusedNote { visibility:hidden; }
+.bindingScope[data-unused=true]:not(:hover,:focus-within) { opacity:.8; }
+.shapeControl { display:grid; min-width:0; gap:6px; }
+.originalBoundary { display:flex; align-items:center; margin-top:10px; min-height:36px; }
+.shapeControl [role=group] { width:100%; box-sizing:border-box; }
+.shapeControl [role=group] > button[aria-pressed] { flex:1 0 auto; padding-inline:6px; }
+@container (max-width: 25.99rem) {
+  .stickPreview svg { width:min(100%,178px); }
+}
 .zoneHandle { cursor:ew-resize; touch-action:none; }
 .zoneHandle:hover circle:last-child { stroke:var(--text-strong); }
 .zoneSliders { min-width:0; display:grid; gap:16px; }

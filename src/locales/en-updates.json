@@ -1,4 +1,8 @@
 {
+  "当前运行的是旧版本副本。请完全退出后，从便携版根目录的 Motion Studio.exe 启动，再检查更新。": "An inactive copy is running. Quit Motion Studio completely, start Motion Studio.exe from the portable root folder and check for updates again.",
+  "无法验证便携版启动记录，请检查 portable-versions.json 和当前版本文件。": "Could not verify the portable launcher state. Check portable-versions.json and the active version files.",
+  "更新包已解压，但无法保存新版本目录。请检查 Versions 目录写入权限。": "The update was extracted but the version folder could not be saved. Check write permissions for Versions.",
+  "更新包已解压，但切换版本失败。请检查便携版根目录的写入权限和启动记录。": "The update was extracted but activation failed. Check the portable root folder permissions and launcher state.",
   "软件更新": "Software update",
   "更新来源": "Update source",
   "跟随界面语言（{0}）": "Use app language ({0})",

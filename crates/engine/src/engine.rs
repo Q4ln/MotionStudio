@@ -3,7 +3,7 @@ pub(crate) mod layer_actions;
 pub(crate) mod jsm;
 mod gamepad_motion;
 pub use handoff::PressHandoff;
-pub use jsm::{preview_flick, FlickPreview};
+pub use jsm::{preview_flick, preview_shaped_flick, FlickPreview};
 
 use crate::profile::{
     input_pin, Action, GamepadTarget, GyroActivationMode, GyroOutput, Profile, StickRegion,
@@ -95,6 +95,7 @@ fn stick_position(
 #[derive(Serialize)]
 pub struct ZonePreview {
     point: [f32; 2],
+    output: [f32; 2],
     region: StickRegion,
     sector: Option<&'static str>,
 }
@@ -106,6 +107,7 @@ pub fn preview_stick_zones(
     deadzones: [f32; 2],
     axes: [f32; 4],
     previous: [StickRegion; 2],
+    curves: &crate::stick_curves::StickCurves,
 ) -> [ZonePreview; 2] {
     use flexinput_engine::eval::{preview_stick, STICK_RADIAL_BUCKETS};
     let mut layout = zone_layout();
@@ -116,9 +118,11 @@ pub fn preview_stick_zones(
             Vec2::new(axes[i * 2], -axes[i * 2 + 1]), center.into(),
             radial.as_slice().try_into().unwrap_or(&[1.; STICK_RADIAL_BUCKETS]), deadzones[i],
         );
+        let active = crate::stick_curves::DeadzoneShape::new(deadzones[i], input.square(i == 0)).apply(active);
         let position = stick_position(&mut layout, i, active, zones.boundaries(i, previous[i]));
         ZonePreview {
             point: [calibrated.x, -calibrated.y],
+            output: crate::stick_curves::preview_output(if i == 0 { &curves.left } else { &curves.right }, active),
             region: position.region, sector: position.sector(),
         }
     })

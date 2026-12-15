@@ -5,11 +5,75 @@ use crate::{
     profile::Profile,
 };
 use anyhow::{ensure, Result};
+use flexinput_core::area::{AreaLayout, BorderRef};
 use flexinput_engine::eval::VectorResponseCurve;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::OnceLock};
+
+/// Use FlexInput's rounded-corner ring for both input cutoffs and output limits.
+/// Allocate the layout only when a shape is configured, never on the sample path.
+pub(crate) struct Boundary(AreaLayout);
+
+impl Boundary {
+    fn new(square: f32) -> Self {
+        let mut layout = AreaLayout::circle_rings(0.5);
+        let edge = &mut layout.edges[0];
+        edge.pos = 1.;
+        edge.corners = true;
+        edge.square = square.clamp(0., 1.);
+        Self(layout)
+    }
+
+    fn radius(&self, v: Vec2, length: f32) -> f32 {
+        // The native gauge is homogeneous. Evaluate it in Cartesian space
+        // to avoid converting to an angle and back on every input sample.
+        let gauge = self.0.border_coord_of(BorderRef::Edge(0), v.x, v.y);
+        if gauge > 0. { length / gauge } else { 1. }
+    }
+
+    fn output(&self, v: Vec2) -> Vec2 {
+        if self.0.edges[0].square == 0. {
+            return v.clamp_length_max(1.);
+        }
+        let length = v.length();
+        v * (self.radius(v, length) / length.max(1.))
+    }
+}
+
+pub(crate) struct DeadzoneShape {
+    ring: Option<Boundary>,
+    dz: f32,
+}
+
+impl DeadzoneShape {
+    pub(crate) fn new(dz: f32, square: f32) -> Self {
+        Self { dz, ring: (dz > 0. && square > 0.).then(|| Boundary::new(square)) }
+    }
+
+    /// The native source already removed the circular deadzone. Remove only
+    /// the extra travel at this angle, leaving the unit edge and heading fixed.
+    pub(crate) fn apply(&self, active: Vec2) -> Vec2 {
+        let Some(ring) = &self.ring else { return active };
+        let len = active.length();
+        if len == 0. { return active; }
+        // Keep at least 1% travel even at a corner of a very large deadzone.
+        let limit = (self.dz * ring.radius(active, len)).min(0.99);
+        let extra = (limit - self.dz).max(0.);
+        let remaining = len * (1. - self.dz) - extra;
+        if remaining <= 0. { Vec2::ZERO } else {
+            active * (remaining / (len * (1. - self.dz - extra)))
+        }
+    }
+}
+
+/// The editor interpolates its region contours using the same directional
+/// radii as the live source. This table is only requested on shape changes.
+pub fn preview_stick_radii(square: f32) -> Vec<f32> {
+    let ring = Boundary::new(square);
+    (0..128).map(|i| ring.0.edge_radius_at(0, i as f32 / 128.)).collect()
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +110,9 @@ pub struct Tuning {
     pub sensitivity: f32,
     pub vertical_ratio: f32,
     pub preserve_max: bool,
+    // None preserves the original profile, including input outside the unit circle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_square: Option<f32>,
 }
 
 impl Default for Tuning {
@@ -54,6 +121,7 @@ impl Default for Tuning {
             sensitivity: 1.,
             vertical_ratio: 1.,
             preserve_max: false,
+            output_square: None,
         }
     }
 }
@@ -90,6 +158,9 @@ impl StickCurves {
 
     pub fn validate(&self) -> Result<()> {
         for c in [&self.left, &self.right] {
+            if let Some(amount) = c.tuning.output_square {
+                ensure!((0.0..=1.).contains(&amount), "摇杆输出边界必须在 0% 到 100% 之间。");
+            }
             ensure!(
                 (0.1..=2.).contains(&c.tuning.sensitivity)
                     && (0.1..=2.).contains(&c.tuning.vertical_ratio),
@@ -112,6 +183,7 @@ impl StickCurves {
 
 struct NativeCurve {
     tuning: Tuning,
+    boundary: Option<Boundary>,
     curve: Option<VectorResponseCurve>,
     last: Option<([i16; 2], [i16; 2])>,
 }
@@ -134,6 +206,7 @@ impl NativeCurve {
         };
         Some(Self {
             tuning: c.tuning,
+            boundary: c.tuning.output_square.map(Boundary::new),
             curve: (!table.is_null()).then(|| {
                 VectorResponseCurve::from_params(&HashMap::from([("points".into(), table)]))
             }),
@@ -154,10 +227,19 @@ impl NativeCurve {
         let v = Vec2::new(axis_from_i16(*x), axis_from_i16(*y));
         let shaped = self.curve.as_ref().map_or(v, |curve| curve.apply(v));
         let out = self.tuning.apply(shaped);
+        let out = self.boundary.as_ref().map_or(out, |b| b.output(out));
         let output = [axis_to_i16(out.x), axis_to_i16(out.y)];
         self.last = Some((input, output));
         [*x, *y] = output;
     }
+}
+
+pub(crate) fn preview_output(response: &Response, active: Vec2) -> [f32; 2] {
+    let (mut x, mut y) = (axis_to_i16(active.x), axis_to_i16(active.y));
+    if let Some(mut curve) = NativeCurve::new(response) {
+        curve.apply(&mut x, &mut y);
+    }
+    [axis_from_i16(x), -axis_from_i16(y)]
 }
 
 pub(crate) struct PadCurves {

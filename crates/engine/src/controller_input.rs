@@ -140,6 +140,8 @@ pub struct InputConfig {
     pub deadzone_left: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadzone_right: Option<f32>,
+    pub lstick_deadzone_square: f32,
+    pub rstick_deadzone_square: f32,
     pub lstick_directions: StickDirections,
     pub rstick_directions: StickDirections,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -170,6 +172,8 @@ impl Default for InputConfig {
         Self {
             deadzone_left: None,
             deadzone_right: None,
+            lstick_deadzone_square: 0.,
+            rstick_deadzone_square: 0.,
             lstick_directions: StickDirections::default(),
             rstick_directions: StickDirections::default(),
             lstick_overlap_degrees: None,
@@ -193,7 +197,14 @@ impl Default for InputConfig {
     }
 }
 impl InputConfig {
+    pub fn square(&self, left: bool) -> f32 {
+        if left { self.lstick_deadzone_square } else { self.rstick_deadzone_square }
+    }
+
     pub fn validate(&self) -> Result<()> {
+        for square in [self.lstick_deadzone_square, self.rstick_deadzone_square] {
+            ensure!((0.0..=1.).contains(&square), "摇杆死区形状必须在 0% 到 100% 之间。");
+        }
         for value in [self.lstick_overlap_degrees, self.rstick_overlap_degrees]
             .into_iter()
             .flatten()
@@ -297,6 +308,7 @@ impl InputConfig {
 }
 
 pub(crate) struct NativeInput {
+    deadzones: [crate::stick_curves::DeadzoneShape; 2],
     runner: GraphRunner,
     pub signals: BusMap,
     trigger_ranges: [(f32, f32); 2],
@@ -305,6 +317,11 @@ pub(crate) struct NativeInput {
     trigger_blocked: [bool; 2],
 }
 impl NativeInput {
+    fn deadzones(profile: &Profile) -> [crate::stick_curves::DeadzoneShape; 2] {
+        [true, false].map(|left| crate::stick_curves::DeadzoneShape::new(
+            profile.input.deadzone(profile, left), profile.input.square(left),
+        ))
+    }
     fn trigger_ranges(profile: &Profile) -> [(f32, f32); 2] {
         let input = &profile.input;
         [
@@ -321,6 +338,7 @@ impl NativeInput {
     }
     pub fn new(profile: &Profile) -> Self {
         Self {
+            deadzones: Self::deadzones(profile),
             runner: GraphRunner::new(Self::graph(profile).nodes),
             signals: BusMap::default(),
             trigger_ranges: Self::trigger_ranges(profile),
@@ -330,6 +348,7 @@ impl NativeInput {
         }
     }
     pub fn configure(&mut self, profile: &Profile) {
+        self.deadzones = Self::deadzones(profile);
         self.runner.graph = Self::graph(profile);
         self.runner.result.same_input = false;
         self.trigger_ranges = Self::trigger_ranges(profile);
@@ -392,7 +411,11 @@ impl NativeInput {
         // Both forms come from the native calibrated Vec2. Every Studio reader
         // sees its radial correction, rather than mixing raw scalar axes in.
         for (i, stick) in ["left_stick", "right_stick"].into_iter().enumerate() {
-            let value = self.stick(stick);
+            let original = self.stick(stick);
+            let value = self.deadzones[i].apply(original);
+            if original != value {
+                self.signals.set_pin(SOURCE, stick, Signal::Vec2(value));
+            }
             self.signals.set_pin(SOURCE, AXES[2 * i], Signal::Float(value.x));
             self.signals.set_pin(SOURCE, AXES[2 * i + 1], Signal::Float(value.y));
         }

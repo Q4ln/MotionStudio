@@ -1,6 +1,7 @@
 import {memo, useMemo, useState, type PointerEvent} from 'react';
 import {invoke} from '@tauri-apps/api/core';
-import {inputDeadzone} from '../controller-input';
+import {deadzoneShapeKey,inputDeadzone} from '../controller-input';
+import {useStickContour} from './StickZones';
 import {t} from '../i18n';
 import {flickOutput} from '../motion-presets';
 import type {Profile} from '../types';
@@ -37,6 +38,8 @@ export function FlickPreview({profile,axes,mode,onSticks}:{
   const live=axes&&axes.length>=index+2;
   const point:Point|undefined=trial??(live?[axes[index],axes[index+1]]:undefined);
   const inner=inputDeadzone(profile,f.stick);
+  const square=profile.input?.[deadzoneShapeKey(f.stick)]??0;
+  const contour=useStickContour(square,inner);
   const turn=mode==='flick'||mode==='flick_only';
   const outer=mode!=='aim';
   const count=turn&&f.snap_mode==='four'?4:turn&&f.snap_mode==='eight'?8:0;
@@ -47,10 +50,10 @@ export function FlickPreview({profile,axes,mode,onSticks}:{
   const simulated=!!trial, stickDps=flickOutput(g)==='right_stick'?g.stick_full_scale_dps:null;
   const settings=useMemo(()=>({
     flick:{...f,rotate_only:mode==='rotate_only',stick_aim:mode==='aim'},
-    inner, stickDps,
+    inner, stickDps, square,
     center:simulated?[0,0]:(left?profile.input?.lstick_center:profile.input?.rstick_center)??[0,0],
     radial:simulated?[]:(left?profile.input?.lstick_radial:profile.input?.rstick_radial)??[],
-  }),[f,mode,inner,stickDps,simulated,left,profile.input]);
+  }),[f,mode,inner,square,stickDps,simulated,left,profile.input]);
   const configKey=useMemo(()=>JSON.stringify(settings),[settings]);
   const key=point?configKey+'|'+point.join(','):undefined;
   const reply=useCurvePreview(key,()=>invoke<Reading>('preview_flick',{...settings,point}));
@@ -107,8 +110,8 @@ export function FlickPreview({profile,axes,mode,onSticks}:{
         :<path d={sector(0,f.forward_deadzone,100)} fill="var(--warn-accent)" fillOpacity=".24" stroke="var(--warn-accent)" strokeWidth=".9"/>)}
       <circle r="50" fill="none" stroke="var(--border-1)" strokeDasharray="2 4"/>
       <path d="M-100 0H100 M0 -100V100 M-70.71 -70.71L70.71 70.71 M70.71 -70.71L-70.71 70.71" stroke="var(--border-1)" strokeWidth=".8"/>
-      {inner>0&&<circle r={inner*100} fill="var(--bg-2)" stroke="var(--border-strong)"/>}
-      {outer&&<circle r={threshold*100} fill="none" stroke="var(--accent)" strokeWidth="1.6" strokeDasharray={reading?.reached?'none':'4 3'}/>}
+      {inner>0&&<path d={contour(inner)} fill="var(--bg-2)" stroke="var(--border-strong)"/>}
+      {outer&&<path d={contour(threshold)} fill="none" stroke="var(--accent)" strokeWidth="1.6" strokeDasharray={reading?.reached?'none':'4 3'}/>}
       <DialMarks/>
       {point&&<line x2={x*scale} y2={y*scale} stroke="var(--text-strong)" strokeWidth="1.6"/>}
       {target!=null&&<g transform={`rotate(${target})`} fill="var(--accent)">

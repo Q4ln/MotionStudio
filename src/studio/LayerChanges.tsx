@@ -42,6 +42,11 @@ function settingName(path:string) {
 }
 type InputLabel=(input:string)=>string;
 function describe(path:string,v:unknown,base:Profile,inputLabel:InputLabel):string{
+  if(path.endsWith('_deadzone_square')||path.endsWith('.output_square')){
+    if(v==null&&path.endsWith('.output_square'))return t('原始');
+    const percent=Math.round(Number(v??0)*100);
+    return percent===0?t('圆形'):percent===50?t('圆角矩形'):percent===100?t('矩形'):percent+'%';
+  }
   if(v===undefined){
     const smooth=nativeSmoothing(base.gyro);
     const defaults:Record<string,unknown>={'gyro.jsm_response.one_euro':smooth.oneEuro,

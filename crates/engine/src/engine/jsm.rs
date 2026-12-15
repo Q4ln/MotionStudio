@@ -126,6 +126,18 @@ pub fn preview_flick(
     radial: &[f32],
     stick_dps: Option<f32>,
 ) -> FlickPreview {
+    preview_shaped_flick(f, point, inner, center, radial, stick_dps, 0.)
+}
+
+pub fn preview_shaped_flick(
+    f: &Flick,
+    point: [f32; 2],
+    inner: f32,
+    center: [f32; 2],
+    radial: &[f32],
+    stick_dps: Option<f32>,
+    square: f32,
+) -> FlickPreview {
     use flexinput_engine::eval::{flick_time_scale, preview_stick, STICK_RADIAL_BUCKETS};
     let inner = inner.clamp(0., 1. - f32::EPSILON);
     let (calibrated, active) = preview_stick(
@@ -134,6 +146,7 @@ pub fn preview_flick(
         radial.try_into().unwrap_or(&[1.; STICK_RADIAL_BUCKETS]),
         inner,
     );
+    let active = crate::stick_curves::DeadzoneShape::new(inner, square).apply(active);
     let raw = (active.length_squared() > 0.).then(|| (-active.x).atan2(active.y));
     let settings = flick_settings(f);
     let turn = raw

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {memo,useState,type ReactNode} from 'react';
 import {t} from '../i18n';
 import {DEFAULT_CURVE_STRENGTH, extractStickIoCurve, presetIoBezier, type CurveChoiceId} from '../response-curve';
 import presets from '../stick-curve-presets.json';
@@ -87,14 +87,23 @@ function ThumbCurve({side, profile, update}: Props & {side: 'left' | 'right'}) {
   </div>;
 }
 
-export function StickCurveSettings({profile, update}: Props) {
-  return <SettingSection id="stick-curves" title="摇杆响应曲线" defaultOpen lazy
+// Live stick samples only update the preview, not the curve editors.
+const CurveEditors=memo(function CurveEditors({profile,update}:Props){
+  return <div className={styles.thumbCurves}>
+    <ThumbCurve side="left" profile={profile} update={update}/>
+    <ThumbCurve side="right" profile={profile} update={update}/>
+  </div>;
+});
+
+export function StickCurveSettings({profile, update, children}: Props & {children:ReactNode}) {
+  return <SettingSection id="stick-curves" title="摇杆输出" defaultOpen lazy
     summary={<>{t('左摇杆')} · {stickSummary(profile, 'left')}　{t('右摇杆')} · {stickSummary(profile, 'right')}</>}>
+    {children}
+    <div className={styles.subGroup}>
+    <h4 className={styles.subGroupTitle}>摇杆响应曲线</h4>
     <p className={styles.hint}>横轴是扣除死区后的推杆量，纵轴是摇杆输出。点选预设即可切换并调节曲线强度，点「自定义曲线」可用贝塞尔自由调整。</p>
     {profile.virtual_gamepad === 'none' && <p className={styles.hint}>当前未启用虚拟手柄。这里的曲线只影响摇杆到虚拟摇杆的映射，摇杆鼠标请在下方单独设置。</p>}
-    <div className={styles.thumbCurves}>
-      <ThumbCurve side="left" profile={profile} update={update}/>
-      <ThumbCurve side="right" profile={profile} update={update}/>
+    <CurveEditors profile={profile} update={update}/>
     </div>
   </SettingSection>;
 }

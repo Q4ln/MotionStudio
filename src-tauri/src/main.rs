@@ -877,14 +877,21 @@ fn preview_bezier_travel(points: Vec<[f32; 2]>, target_percent: f32) -> Result<f
     Ok(100. * motion_core::bezier::sample(&points, target_percent / 100., 1))
 }
 #[tauri::command]
+fn preview_stick_radii(square: f32) -> Vec<f32> {
+    motion_core::stick_curves::preview_stick_radii(square)
+}
+#[tauri::command]
 fn preview_stick_zones(
     zones: motion_core::profile::StickZones,
     input: motion_core::controller_input::InputConfig,
     deadzones: [f32; 2],
     axes: [f32; 4],
     previous: [motion_core::profile::StickRegion; 2],
-) -> [motion_core::engine::ZonePreview; 2] {
-    motion_core::engine::preview_stick_zones(&zones, &input, deadzones, axes, previous)
+    curves: Option<motion_core::stick_curves::StickCurves>,
+) -> Result<[motion_core::engine::ZonePreview; 2], String> {
+    let curves = curves.unwrap_or_default();
+    curves.validate().map_err(|e| e.to_string())?;
+    Ok(motion_core::engine::preview_stick_zones(&zones, &input, deadzones, axes, previous, &curves))
 }
 #[tauri::command]
 fn preview_flick(
@@ -894,8 +901,9 @@ fn preview_flick(
     center: [f32; 2],
     radial: Vec<f32>,
     stick_dps: Option<f32>,
+    square: Option<f32>,
 ) -> motion_core::engine::FlickPreview {
-    motion_core::engine::preview_flick(&flick, point, inner, center, &radial, stick_dps)
+    motion_core::engine::preview_shaped_flick(&flick, point, inner, center, &radial, stick_dps, square.unwrap_or_default())
 }
 #[tauri::command]
 async fn preview_flick_release(strength: f32) -> Result<Vec<[f32; 3]>, String> {
@@ -1362,6 +1370,7 @@ fn main() {
             preview_bezier_travel,
             preview_flick_release,
             preview_stick_zones,
+            preview_stick_radii,
             preview_flick,
             save_sensor_calibration,
             restore_backup,

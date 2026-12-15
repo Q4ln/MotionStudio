@@ -296,6 +296,12 @@ pub async fn install_studio_update(
             }
             Mode::Portable => {
                 let layout = app.state::<crate::distribution::Layout>();
+                let current = std::env::current_exe().map_err(text)?;
+                if !layout.is_active(&current).map_err(|error| {
+                    failure(&state, "无法验证便携版启动记录，请检查 portable-versions.json 和当前版本文件。", error)
+                })? {
+                    return Err(failure(&state, "当前运行的是旧版本副本。请完全退出后，从便携版根目录的 Motion Studio.exe 启动，再检查更新。", "Inactive portable version"));
+                }
                 std::fs::create_dir_all(layout.versions()).map_err(text)?;
                 let stage = portable::stage(&bytes, &layout.versions()).map_err(|error| {
                     failure(
@@ -306,12 +312,11 @@ pub async fn install_studio_update(
                 })?;
                 stop_mapping_for_update(&state)?;
                 if layout.managed() { crate::backups::save(&layout).map_err(text)?; }
-                let next = portable::publish(stage).and_then(|dir| layout.activate(&dir, &candidate.version, &std::env::current_exe()?)).map_err(|error| {
-                    failure(
-                        &state,
-                        "无法解压免安装更新，请确认磁盘空间和目录写入权限。",
-                        error,
-                    )
+                let dir = portable::publish(stage).map_err(|error| {
+                    failure(&state, "更新包已解压，但无法保存新版本目录。请检查 Versions 目录写入权限。", error)
+                })?;
+                let next = layout.activate(&dir, &candidate.version, &current).map_err(|error| {
+                    failure(&state, "更新包已解压，但切换版本失败。请检查便携版根目录的写入权限和启动记录。", error)
                 })?;
                 *restart.lock().map_err(text)? = Some(next);
                 app.exit(0);

@@ -15,7 +15,7 @@ try {
     const reader = document.querySelector('.reader');
     const contents = document.createElement('article');
     contents.innerHTML =
-      '<div class="eyebrow">Motion Studio / Windows x64</div><h1>Motion Studio 使用手册</h1><p class="intro">配置手柄，调校体感，解决常见问题</p><div class="index"></div><p>截图基于 v0.22.0，操作提示更新至 v0.26.0。使用模拟输入和示例配置。<br>在线演示、手柄型号查询及最新版下载　<a href="https://ms.hotuns.me/">ms.hotuns.me</a></p>';
+      '<div class="eyebrow">Motion Studio / Windows x64</div><h1>Motion Studio 使用手册</h1><p class="intro">配置手柄，调校体感，解决常见问题</p><div class="index"></div><p>截图基于 v0.22.0，操作提示更新至 v0.27.0。使用模拟输入和示例配置。<br>在线演示、手柄型号查询及最新版下载　<a href="https://ms.hotuns.me/">ms.hotuns.me</a></p>';
     reader.replaceChildren(contents);
     for (const [i, [, path]] of rows.entries()) {
       const source = await (await fetch(path)).text();

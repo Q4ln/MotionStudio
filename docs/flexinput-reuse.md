@@ -1,5 +1,25 @@
 # Studio interaction over FlexInput
 
+## Per-stick deadzone shape and virtual stick boundary
+
+Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, unchanged.
+Both contours use `crates/core/src/area.rs` (`AreaLayout::circle_rings`,
+`border_coord_of`, `edge_radius_at`, and the edge's `square` and `corners` fields).
+`crates/engine/src/eval.rs::preprocess_device_sources` and
+`crates/engine/src/eval/device_cal.rs::{preview_stick, apply_deadzone}`
+provide calibration and a scalar radial deadzone. They have no directional
+cutoff. Studio removes the remaining travel up to the selected contour,
+rescaling to keep the unit edge fixed and reserving at least 1% travel.
+This feeds the vector and scalar pins before region and direction detection.
+
+`crates/engine/src/eval/compute.rs::VectorResponseCurve` shapes response
+but has no destination contour. Studio scales the tuned virtual stick by the
+directional edge radius before compensation and gyro mixing. This follows
+the physical source even with swapped bindings. An omitted boundary bypasses
+the adjustment. Mouse motion and region detection ignore the output shape.
+The editor reuses the native calculations on draft inputs and requests
+angular contour samples for drawing. Simulated pushes never enter the live bus.
+
 ## Device health and DualSense Control Center
 
 Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` remains unchanged.

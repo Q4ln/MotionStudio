@@ -161,25 +161,32 @@ impl Layout {
         )?;
         Ok(exe)
     }
+    // A pinned shortcut can point to an older Versions/<id> executable.
+    // Check before extraction and again at activation so a stale process
+    // cannot overwrite the active version or its rollback target.
+    fn current_slot(&self, current: &Path) -> Result<Option<Slot>> {
+        match self.state()? {
+            Some(state) => {
+                let path = self.verify(&state.active)?;
+                Ok((path == current).then_some(state.active))
+            }
+            None if current == self.entry => Ok(Some(Slot {
+                id: String::new(),
+                version: env!("CARGO_PKG_VERSION").into(),
+                hash: digest(current)?,
+            })),
+            None => Ok(None),
+        }
+    }
+    pub fn is_active(&self, current: &Path) -> Result<bool> {
+        Ok(self.current_slot(current)?.is_some())
+    }
     pub fn activate(&self, dir: &Path, version: &str, current: &Path) -> Result<PathBuf> {
         ensure!(
             self.portable && dir.parent() == Some(self.versions().as_path()),
             "Invalid portable destination"
         );
-        let previous = if current == self.entry {
-            Slot {
-                id: String::new(),
-                version: env!("CARGO_PKG_VERSION").into(),
-                hash: digest(current)?,
-            }
-        } else {
-            let active = self.state()?.context("Unknown portable version")?.active;
-            ensure!(
-                self.verify(&active)? == current,
-                "Inactive portable version"
-            );
-            active
-        };
+        let previous = self.current_slot(current)?.context("Inactive portable version")?;
         let active = Slot {
             id: dir.file_name().unwrap().to_string_lossy().into_owned(),
             version: version.into(),
@@ -286,7 +293,15 @@ mod tests {
             assert!(next.redirect(&current).unwrap().is_none());
         }
         assert_eq!(app.previous().unwrap().unwrap(), "1.0.0");
+        assert!(app.is_active(&current).unwrap());
+        assert!(!app.is_active(&base).unwrap());
+        let old = app.verify(&app.state().unwrap().unwrap().previous).unwrap();
+        assert!(!app.is_active(&old).unwrap());
+        let before = fs::read(root.path().join(STATE)).unwrap();
+        assert!(app.activate(current.parent().unwrap(), "1.2.0", &old).is_err());
+        assert_eq!(fs::read(root.path().join(STATE)).unwrap(), before);
         let first = app.rollback().unwrap();
+        assert!(app.is_active(&first).unwrap());
         assert_eq!(fs::read_to_string(&first).unwrap(), "1.0.0");
         fs::write(&first, "corrupt").unwrap();
         assert_eq!(app.redirect(&base).unwrap(), Some(current));
