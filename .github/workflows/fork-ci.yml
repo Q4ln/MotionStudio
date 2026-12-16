@@ -65,15 +65,27 @@ jobs:
       - name: Run PowerShell automation CLI tests
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/automation-cli.test.ps1
 
-      - name: Build Windows portable package
+      - name: Build Windows NSIS installer and portable package
         run: |
-          npx tauri build --ci --no-bundle -- --locked
+          npx tauri build --ci --bundles nsis -- --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          $nsisBuilt = Join-Path "target/release/bundle/nsis" "Motion Studio_${version}_x64-setup.exe"
+          if (-not (Test-Path -LiteralPath $nsisBuilt -PathType Leaf)) {
+            throw "NSIS installer was not produced at $nsisBuilt"
+          }
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          $nsisOut = Join-Path artifacts "MotionStudio-${version}-x64-setup.exe"
+          Copy-Item -LiteralPath $nsisBuilt -Destination $nsisOut -Force
+          Write-Host "Built NSIS installer: $nsisOut ($((Get-Item -LiteralPath $nsisOut).Length) bytes)"
           node scripts/package-portable.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify portable ZIP contents
+      - name: Verify portable ZIP and installer outputs
         run: |
+          $setup = Get-ChildItem -LiteralPath artifacts -Filter 'MotionStudio-*-x64-setup.exe' | Select-Object -First 1
+          if (-not $setup -or $setup.Length -lt 1000000) { throw 'Single-file NSIS installer artifact is missing or truncated.' }
+          Write-Host "Verified $($setup.Name) ($($setup.Length) bytes)."
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = Get-ChildItem -LiteralPath artifacts -Filter 'MotionStudio-*-windows-x64.zip' | Select-Object -First 1
           if (-not $zip) { throw 'Portable ZIP artifact was not produced.' }
@@ -89,6 +101,13 @@ jobs:
           } finally {
             $archive.Dispose()
           }
+
+      - name: Upload 1-file Windows x64 installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotionStudio-installer-windows-x64
+          path: artifacts/MotionStudio-*-x64-setup.exe
+          if-no-files-found: error
 
       - name: Upload portable Windows x64 artifact
         uses: actions/upload-artifact@v4

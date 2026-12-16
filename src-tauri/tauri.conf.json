@@ -62,7 +62,9 @@
       "../examples/": "examples/",
       "../docs/peripheral-feedback-and-touch.md": "docs/peripheral-feedback-and-touch.md",
       "../docs/controller-shortcuts.md": "docs/controller-shortcuts.md",
-      "../docs/jsm-import.md": "docs/jsm-import.md"
+      "../docs/jsm-import.md": "docs/jsm-import.md",
+      "../docs/agent-automation.md": "docs/agent-automation.md",
+      "../motion-studio-cli.ps1": "motion-studio-cli.ps1"
     },
     "windows": {
       "nsis": {
