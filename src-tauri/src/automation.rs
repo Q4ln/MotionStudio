@@ -95,6 +95,7 @@ impl RpcResponse {
     }
 }
 
+#[derive(Debug)]
 struct ApiError {
     code: &'static str,
     message: String,
