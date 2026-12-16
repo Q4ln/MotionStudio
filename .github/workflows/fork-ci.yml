@@ -49,7 +49,11 @@ jobs:
         run: cargo clippy --locked -p motion-studio --no-deps --tests
 
       - name: Run Rust test suite
-        run: npm test
+        run: |
+          cargo test --locked -p motion-studio -p motion-engine -p portable-launcher -p motion-filters
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p motion-core --lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run Node IPC and release/packaging tests
         run: |
