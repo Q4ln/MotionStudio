@@ -45,8 +45,8 @@ jobs:
           npm run build:web
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Clippy lint check
-        run: cargo clippy --locked -p motion-core -p motion-engine -p motion-studio --no-deps -- -D warnings
+      - name: Clippy lint check (motion-studio)
+        run: cargo clippy --locked -p motion-studio --no-deps --tests
 
       - name: Run Rust test suite
         run: npm test

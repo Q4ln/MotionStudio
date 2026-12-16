@@ -6,6 +6,7 @@
 //! - No TCP/HTTP listener is opened, no elevated privileges are required, and no extra daemon runs.
 //! - Only explicitly allowlisted methods are exposed: no shell execution, no driver/HidHide
 //!   install/uninstall/repair, no cloud sharing, and no arbitrary filesystem paths.
+#![deny(warnings)]
 use crate::{distribution::Layout, game_library, text, AppState};
 use motion_core::{
     engine::Engine,
@@ -144,7 +145,7 @@ fn is_reparse_or_symlink(path: &Path) -> io::Result<bool> {
 fn ensure_token(root: &Path) -> io::Result<String> {
     fs::create_dir_all(root)?;
     let path = root.join(TOKEN_FILE);
-    if path.exists() {
+    if path.symlink_metadata().is_ok() {
         if is_reparse_or_symlink(&path)? {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
