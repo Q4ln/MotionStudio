@@ -1,4 +1,6 @@
-import type {Device,Entry} from '../types';
+import type {Device,Entry,Snapshot} from '../types';
+import {ConnectionAssistant,type OpenConnectionTool} from './ConnectionAssistant';
+import {useDeviceStatus} from './use-device-status';
 import {Dialog} from './Controls';
 import {StudioIcon} from './StudioIcon';
 import styles from './QuickStartGuide.module.css';
@@ -22,11 +24,22 @@ type Props={
   step:number;devices:Device[];connectionHint:string;device?:Device|null;profile?:Entry;profiles:Entry[];
   recommended:string;busy:boolean;error?:string;ready:boolean;manual?:boolean;
   onDevice:(path:string)=>void;onProfile:(entry:Entry)=>void;onBack:()=>void;
-  onNext:()=>void;onSkip:()=>void;onScan:()=>void;
+  onNext:()=>void;onSkip:()=>void;onScan:()=>void;canScan:boolean;
+  snapshot:Snapshot|null;onOpen:OpenConnectionTool;onObserve?:()=>void;onCancelWait?:()=>void;
 };
-export function FirstRun({step,devices,connectionHint,device,profile,profiles,recommended,busy,error,ready,manual,
-  onDevice,onProfile,onBack,onNext,onSkip,onScan}:Props) {
-  const connected=!!device&&devices.some(item=>item.path===device.path);
+function SetupConnection({snapshot,device,connectionHint,devices,busy,onOpen,onObserve,onCancelWait}:Props) {
+  const {latest,restartCount}=useDeviceStatus(snapshot,device);
+  return <>
+    {onCancelWait&&<button type="button" className="secondary-btn" disabled={busy} onClick={onCancelWait}>取消等待</button>}
+    <ConnectionAssistant key={restartCount} device={device} status={snapshot?.engine_ready?latest:null}
+      hint={onCancelWait?'正在等待原手柄重连。换了连接模式？请先取消等待，再选择新接口。':device?undefined:devices.length?'选择要使用的实体手柄。':connectionHint}
+      onOpen={onOpen} onObserve={onObserve} busy={busy}/>
+  </>;
+}
+export function FirstRun(props:Props) {
+  const {step,devices,device,profile,profiles,recommended,busy,error,ready,manual,
+    onDevice,onProfile,onBack,onNext,onSkip,onScan,canScan}=props;
+  const connected=!!props.snapshot?.engine_ready&&!!device&&devices.some(item=>item.path===device.path)&&!props.onCancelWait;
   const incompatible=profile?.profile.gyro.enabled&&!device?.gyro;
   const keyboardMode=profile?.profile.virtual_gamepad==='none';
   const back=step===0?onSkip:onBack;
@@ -39,14 +52,15 @@ export function FirstRun({step,devices,connectionHint,device,profile,profiles,re
     </>}>
     <FirstRunSteps step={step}/>
     <div className={styles.content}>
-      {step===0?<><h3>连接手柄</h3>
-        <p>{devices.length?'选择要使用的实体手柄。':connectionHint}</p>
-        {devices.map(item=><button type="button" key={item.path} className={styles.choice} disabled={busy}
+      {step===0?<>
+        {devices.map(item=><button type="button" key={item.path} className={styles.choice} disabled={busy||!!props.onCancelWait}
           aria-pressed={item.path===device?.path} onClick={()=>onDevice(item.path)}>
-          <StudioIcon name="games"/><strong translate="no">{item.name}</strong>
+          <StudioIcon name="games"/><span><strong translate="no">{item.name}</strong>
+            <small>{item.gyro?'体感可用':'当前模式未检测到体感'} · 设备 #{item.id}</small></span>
           {item.path===device?.path&&<StudioIcon name="check"/>}
         </button>)}
-        <button type="button" className="secondary-btn" disabled={busy} onClick={onScan}>重新扫描</button>
+        <SetupConnection {...props} device={connected?device:null}/>
+        <button type="button" className="secondary-btn" disabled={busy||!canScan} onClick={onScan}>重新扫描</button>
       </>:step===1?<><h3>你想如何使用手柄？</h3>
         {choices.map(choice=>{
           const entry=(choice.id==='gamepad'?profiles.find(item=>item.id==='xbox-passthrough'):undefined)

@@ -12,8 +12,31 @@ export function previewWindow(v:TriggerSettings, hold:number) {
   const start=from+(v.start_delay_ms??0);
   const duration=mode==='on_press'||mode==='on_release'?ms:mode==='short'?hold:
     mode==='long'&&v.sustain===false?10:0;
-  const endBase=duration?start+duration:start>=hold?start+Math.max(1,hold-from):hold;
+  // FlexInput emits a 10 ms pulse if the release edge itself reaches the long threshold.
+  const release=mode==='long'&&hold===ms?hold+10:hold;
+  const endBase=duration?start+duration:start>=release?start+Math.max(1,release-from):release;
   return {start,end:endBase+(v.end_delay_ms??0),skipped,open:!!v.toggle};
+}
+
+type Press = {start:number;end:number};
+
+// Project the nominal edges of PressGate::sample_at / apply_turbo, after OutputDelay.
+// The envelope stays editable even when its last half-cycle is released.
+export function previewPresses(v:TriggerSettings,hold:number,span:number):Press[] {
+  const w=previewWindow(v,hold);
+  const until=w.open?span:Math.min(w.end,span);
+  if(w.skipped || w.start>=until)return [];
+  if(v.turbo_ms==null)return [{start:w.start,end:until}];
+  const period=Math.max(20,v.turbo_ms);
+  const presses:Press[]=[];
+  for(let start=w.start;start<until;start+=period){
+    presses.push({start,end:Math.min(start+period/2,until)});
+  }
+  return presses;
+}
+
+export function pressedIndex(presses:Press[],cursor:number) {
+  return presses.findIndex(p=>p.start<=cursor && cursor<p.end);
 }
 
 export function dragTiming(v:TriggerSettings, hold:number, edge:Edge, delta:number, snap:number[], tolerance:number):TimingPatch {

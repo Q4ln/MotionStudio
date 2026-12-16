@@ -111,7 +111,9 @@
 .curveCalibration > .hint { margin: 0; }
 .responseCurve { margin: 4px 0 0; min-width: 0; }
 .responseCurve figcaption { margin-bottom: 8px; color: var(--text-strong); font-size: 13px; font-weight: 600; }
-.responseCurve svg { display: block; box-sizing: border-box; width: 100%; height: 112px; border: 1px solid var(--panel-border); border-radius: var(--section-radius); background: var(--bg-2); }
+.responseSurface { position: relative; box-sizing: border-box; width: 100%; height: 112px; padding: 2px; border: 1px solid var(--panel-border); border-radius: var(--section-radius); background: var(--bg-2); }
+.responseSurface svg { display: block; width: 100%; height: 100%; }
+.responseSurface .curveHover { inset: 2px; }
 .filterPresets { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; }
 .filterPresets [role=group] { min-width:0; max-width:100%; box-sizing:border-box; }
 .filterPair, .guardGrid {
@@ -130,7 +132,7 @@
 .filterStage > .subGroupTitle, .filterStage .hint, .filterPreview .hint { margin:0; }
 .filterStage > button { justify-self:start; }
 .filterPreview { gap:10px; }
-.filterPreview .responseCurve svg { height:150px; }
+.filterPreview .responseSurface { height:150px; }
 .filterStack [data-setting-label] :global(.studio-toggle-row), .filterGroup [data-setting-label] :global(.studio-toggle-row) { padding-block:0; }
 .guardGrid { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); }
 .guardList { gap:10px; margin-top:10px; }
@@ -226,7 +228,7 @@
 .freeCurve .stickPlotSurface { height: clamp(160px, 20vw, 230px); cursor: default; }
 .selectedPointReadout { margin-inline-start: auto; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .parameterChart .stickPlotSurface { height: clamp(135px, 14vw, 185px); cursor: default; }
-.parameterChart .stickPlotFrame, .freeCurve .stickPlotFrame { grid-template-columns: 40px minmax(0, 1fr); padding-right: 17px; }
+.parameterChart .stickPlotFrame { grid-template-columns: 40px minmax(0, 1fr); padding-right: 17px; }
 .parameterGuide { fill: none; stroke: var(--accent); stroke-dasharray: 2 4; opacity: .32; vector-effect: non-scaling-stroke; }
 .parameterGuide[data-selected=true] { opacity: .7; }
 .parameterLegend { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 7px; }
@@ -239,15 +241,28 @@
 .stickEditor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 235px); gap: 20px; align-items: start; margin-block: 12px 20px; }
 .stickPlot { margin: 0; min-width: 0; }
 .stickPlotCaption { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: 13px; }
+.curveZoom { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--panel-border); border-radius: var(--control-radius); padding: 2px; background: var(--bg-1); }
+.curveZoom button { border: 0; border-radius: calc(var(--control-radius) - 2px); background: transparent; color: var(--text-strong); box-shadow: none; cursor: pointer; min-width: 28px; height: 26px; min-height: 0; padding: 0 6px; font: inherit; font-size: 17px; line-height: 1; }
+.curveZoom button:last-child { font-size: 12px; padding-inline: 8px; }
+.curveZoom button:hover:enabled { color: var(--accent); background: var(--bg-2); }
+.curveZoom button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.curveZoom button:disabled { cursor: default; opacity: .45; }
+.curveZoom output { min-width: 32px; color: var(--text-mid); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .stickAxisTitle, .stickXAxis, .stickYAxis { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.stickPlotFrame { display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto 23px; padding: 9px 14px 0 0; }
+.stickPlotFrame { display: grid; grid-template-columns: 50px minmax(0, 1fr); grid-template-rows: auto 23px; padding: 9px 22px 0 0; }
 .stickYAxis, .stickXAxis { position: relative; }
 .stickYAxis span { position: absolute; right: 9px; transform: translateY(50%); }
 .stickXAxis { grid-column: 2; }
 .stickXAxis span { position: absolute; top: 7px; transform: translateX(-50%); }
 .stickPlotFrame + .stickAxisTitle { margin-left: 20px; text-align: center; }
 .stickPlotSurface { position: relative; height: clamp(175px, 23vw, 270px); background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--panel-border); touch-action: none; user-select: none; cursor: crosshair; }
-.stickPlotSurface svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stickPlotSurface svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.stickPlot[data-zoomed=true] .stickPlotSurface[data-dragging=false] { cursor: grab; }
+.curveHover { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.curveHover i { position: absolute; color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.curveHover i:first-child { top: 0; bottom: 0; border-left: 1px dashed; }
+.curveHover i + i { left: 0; right: 0; border-top: 1px dashed; }
+.curveHover b { position: absolute; width: 8px; height: 8px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-2); }
 .stickPlotSurface .stickPlotPoint { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 32px; height: 32px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; cursor: grab; touch-action: none; }
 .stickPlotPoint::before { content: ''; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: var(--bg-2); transition: transform .1s ease, background-color .1s ease; }
 .stickPlotSurface .stickPlotPoint[data-fixed=true] { cursor: pointer; }
@@ -256,6 +271,8 @@
 .bezierTangents { fill: none; stroke: var(--text-muted); stroke-width: 1.25px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .stickPlotPoint:hover::before, .stickPlotPoint[aria-pressed=true]::before { background: var(--accent); box-shadow: 0 0 0 3px var(--bg-2), 0 0 0 4px var(--accent); }
 .stickPlotPoint[aria-pressed=true] { z-index: 1; }
+.stickPlotSurface .stickPlotPoint:focus-visible { outline: none; }
+.stickPlotPoint:focus-visible::before { outline: 1px dashed var(--accent); outline-offset: 6px; }
 .stickPlotSurface[data-dragging=true], .stickPlotSurface[data-dragging=true] .stickPlotPoint { cursor: grabbing; }
 .stickPlotValue { --offset-x: -50%; --offset-y: calc(-100% - 13px); position: absolute; z-index: 2; transform: translate(var(--offset-x), var(--offset-y)); pointer-events: none; white-space: nowrap; padding: 3px 7px; color: var(--text-strong); background: var(--bg-2); border: 1px solid var(--accent); border-radius: var(--control-radius); font-size: 12px; font-variant-numeric: tabular-nums; }
 .stickPlotValue[data-edge=left] { --offset-x: 0%; }

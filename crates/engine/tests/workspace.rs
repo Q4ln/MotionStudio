@@ -10,6 +10,44 @@ use std::{
 struct Sandbox(PathBuf);
 
 #[test]
+fn first_language_choice_survives_restart_before_onboarding_finishes() {
+    use motion_core::storage::Language;
+    for language in [Language::ZhCn, Language::En] {
+        let tmp = Sandbox::new();
+        let store = Store::open(tmp.0.clone()).unwrap();
+        assert!(store.settings().unwrap().language_selection_pending);
+        let mut settings = Store::open(tmp.0.clone()).unwrap().settings().unwrap();
+        assert!(settings.language_selection_pending);
+        settings.language = language;
+        settings.language_selection_pending = false;
+        store.save_settings(&settings).unwrap();
+
+        let reopened = Store::open(tmp.0.clone()).unwrap().settings().unwrap();
+        assert_eq!(reopened.language, language);
+        assert!(!reopened.language_selection_pending && reopened.onboarding_pending);
+        // The original backup predates selection. Restoring it must not
+        // reintroduce either first-run prompt.
+        let restored = store.restore_settings().unwrap();
+        assert!(!restored.language_selection_pending && !restored.onboarding_pending);
+        assert!(!store.settings().unwrap().language_selection_pending);
+    }
+}
+
+#[test]
+fn old_workspaces_do_not_prompt_for_language_on_upgrade() {
+    use motion_core::storage::Language;
+    let tmp = Sandbox::new();
+    std::fs::create_dir_all(&tmp.0).unwrap();
+    std::fs::write(
+        tmp.0.join("settings.json"),
+        r#"{"version":1,"language":"en","onboarding_pending":true}"#,
+    ).unwrap();
+    let settings = Store::open(tmp.0.clone()).unwrap().settings().unwrap();
+    assert_eq!(settings.language, Language::En);
+    assert!(!settings.language_selection_pending && settings.onboarding_pending);
+}
+
+#[test]
 fn interrupted_game_import_discards_only_uncommitted_profiles() {
     use motion_core::{game_library::Game, storage::{game_import_profile_ids, Settings}};
     let tmp = Sandbox::new();

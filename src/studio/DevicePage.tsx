@@ -1,4 +1,5 @@
 import {ControllerInfo} from './ControllerInfo';
+import {ConnectionAssistant,type OpenConnectionTool} from './ConnectionAssistant';
 import {SegmentedControl} from './SegmentedControl';
 import {t} from '../i18n';
 import type {Metric} from './performance';
@@ -13,7 +14,9 @@ import { StudioIcon } from './StudioIcon';
 import styles from './DevicePage.module.css';
 import motionStyles from './MotionControls.module.css';
 
-export default function DevicePage({ onExport, close, center, snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings, labEnabled, onLab }: {
+export default function DevicePage({ onExport, close, center, snapshot, devicePath, device, active, busy, canObserve, canSelect, canScan, calibration, revealCalibration, onSelect, onObserve, onStop, onScan, onSettings, onOpen, onFeedback, labEnabled, onLab }: {
+  onOpen:OpenConnectionTool;
+  onFeedback?:()=>void;
   onExport: () => void;
   close: ReactNode;
   center?: () => void;
@@ -44,9 +47,11 @@ export default function DevicePage({ onExport, close, center, snapshot, devicePa
   const physical = devices.filter(entry => isInputDevice(entry) && entry.gamepad);
   const inaccessible = physical.filter(entry => entry.open_error);
 
-  type View = 'live' | 'calibration' | 'diagnostics';
-  const [selected,setView] = useState<View>(revealCalibration ? 'calibration' : 'live');
-  const view = selected==='calibration' && !calibration ? 'live' : selected;
+  const usable=device?.gamepad&&device.path&&!device.open_error&&isInputDevice(device)&&latest?.state!=='waiting' ? device : null;
+  type View = 'live' | 'calibration' | 'diagnostics' | 'assistant';
+  const [selected,setView] = useState<View>(revealCalibration ? 'calibration' : usable?'live':'assistant');
+  const requested = selected==='calibration' && !calibration ? 'live' : selected;
+  const view = requested==='live'&&!usable?'assistant':requested;
   useEffect(()=>{
     if(revealCalibration) setView('calibration');
   },[revealCalibration]);
@@ -77,7 +82,7 @@ export default function DevicePage({ onExport, close, center, snapshot, devicePa
             <StudioIcon name="controllerStatus" size={20}/>
             <span>
               <strong translate="no">{entry.name}</strong>
-              <small>{entry.gyro?'体感可用':'无体感'} · {entry.buttons.length} 键 · 设备 #{entry.id}</small>
+              <small>{entry.gyro?'体感可用':'当前模式未检测到体感'} · {entry.buttons.length} 键 · 设备 #{entry.id}</small>
               {current && status?.device && <ControllerInfo status={status}/>}
             </span>
             {current && <StudioIcon name="check" size={16}/>}
@@ -100,7 +105,8 @@ export default function DevicePage({ onExport, close, center, snapshot, devicePa
     <div ref={workspace} className={styles.workspace}>
       <div className={styles.toolbar}>
         <SegmentedControl value={view} aria-label="设备输入">
-          <button type="button" aria-pressed={view==='live'} onClick={()=>setView('live')}>实时输入</button>
+          <button type="button" aria-pressed={view==='live'} disabled={!usable} onClick={()=>setView('live')}>实时输入</button>
+          <button type="button" aria-pressed={view==='assistant'} onClick={()=>setView('assistant')}>连接助手</button>
           {calibration && <button type="button" aria-pressed={view==='calibration'} onClick={()=>setView('calibration')}>设备校准</button>}
           <button type="button" aria-pressed={view==='diagnostics'} onClick={()=>setView('diagnostics')}>输入诊断</button>
         </SegmentedControl>
@@ -110,7 +116,7 @@ export default function DevicePage({ onExport, close, center, snapshot, devicePa
             ? <button type="button" className={mapping ? 'danger-btn' : 'secondary-btn'} disabled={busy} onClick={onStop}>
               <StudioIcon name="stop" size={16} />{stopLabel}
             </button>
-            : <button type="button" className="primary-btn" disabled={!canObserve || busy} onClick={onObserve}>开始观察输入</button>}
+            : usable&&<button type="button" className="primary-btn" disabled={!canObserve || busy || latest?.ui_navigation} onClick={onObserve}>开始观察输入</button>}
           {close}
         </div>
       </div>
@@ -126,14 +132,14 @@ export default function DevicePage({ onExport, close, center, snapshot, devicePa
           ? <button type="button" className="secondary-btn" onClick={onSettings}>组件管理</button>
           : <button type="button" className="secondary-btn" onClick={()=>inspect()}>输入诊断</button>}
       </div>}
-      {view==='live' && (device
-        ? <DeviceMonitor key={device.path + ':' + restartCount} device={device} status={status}
-            summary={<PerformanceSummary data={data} inspect={inspect}/>}/>
-        : <div className={styles.empty}>
-            <StudioIcon name="controllerStatus" size={48}/>
-            <strong>{choices.length?'未选择手柄':'等待设备连接。'}</strong>
-            <p>{choices.length?'选择手柄接口':controllerConnectionHint(devices)}</p>
-          </div>)}
+      {view==='live' && usable&&<DeviceMonitor key={usable.path + ':' + restartCount} device={usable} status={status}
+        summary={<PerformanceSummary data={data} inspect={inspect}/>}/>}
+      {view==='assistant'&&<div className={styles.assistant}>
+        <ConnectionAssistant key={restartCount} device={usable} busy={busy} status={snapshot?.engine_ready?latest:null} onOpen={onOpen} onFeedback={onFeedback}
+          hint={usable?undefined:latest?.state==='waiting'?'正在等待原手柄重连。换了连接模式？请先取消等待，再选择新接口。':
+            choices.some(item=>!item.open_error)?'请选择要使用的手柄，或查看其他连接方式。':
+            inaccessible.length?'请检查上方的读取错误。':controllerConnectionHint(devices)}/>
+      </div>}
       {calibration && <div hidden={view!=='calibration'} className={styles.calibration}>{calibration}</div>}
       {view==='diagnostics' && <section className={styles.inspector}>
         <PerformancePanel data={data} selected={metric} select={selectMetric}/>

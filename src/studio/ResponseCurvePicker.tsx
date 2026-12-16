@@ -1,5 +1,7 @@
 import type {ReactNode} from 'react';
-import {ioBezierSvgPath, type CurveChoiceId} from '../response-curve';
+import {ioBezierSvgPath, sampleMonotoneBezier, type CurveChoiceId} from '../response-curve';
+import {CurveReadout} from './CurveReadout';
+import {plotNumber} from './CurvePlot';
 import {t} from '../i18n';
 import type {ResponsePoint} from '../types';
 import {BezierCurveEditor} from './BezierCurveEditor';
@@ -78,6 +80,7 @@ export function IoCurvePreview({
             <path className={styles.curveReference} d="M0 100 L100 0"/>
             <path className={styles.curveProcessed} data-series="processed" d={path}/>
           </svg>
+          <CurveReadout sample={x=>sampleMonotoneBezier(ioBezier,x)} format={(x,y)=>plotNumber(x*100)+'% → '+plotNumber(y*100)+'%'}/>
         </div>
         <div className={styles.ioPreviewXAxis} aria-hidden="true">
           <span>0%</span>

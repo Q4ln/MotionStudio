@@ -41,9 +41,7 @@
   border-bottom:1px solid var(--panel-border); max-width:none;
 }
 .toolbar .connectionActions { margin-inline-start:auto; padding:0; align-items:center; }
-.empty { display:grid; justify-items:center; align-content:center; min-height:45vh; color:var(--text-muted); gap:12px; text-align:center; }
-.empty strong { font-size:16px; color:var(--text-strong); }
-.empty p { margin:0; }
+.workspace > .assistant { max-width:760px; padding:var(--gutter); background:var(--bg-2); border-radius:16px; border:1px solid var(--panel-border); }
 .monitor,.inspector,.calibration {
   border-radius:16px; border:1px solid var(--panel-border); padding:var(--gutter);
   background:var(--bg-2); min-width:0;

@@ -1,0 +1,12 @@
+.check { width:100%; min-width:0; color:var(--text-mid); font-size:13px; line-height:1.5; }
+.list,.list dd,.check p { margin:0; }
+.list > div,.list dd,.list span,.actions,.actions button { display:flex; align-items:center; flex-wrap:wrap; gap:5px 14px; }
+.list > div,.actions { justify-content:space-between; padding-block:8px; }
+.list > div { border-bottom:1px solid var(--panel-border); }
+.list dt { font-weight:600; color:var(--text-strong); }
+.list span,.actions button { gap:5px; }
+.list span[data-seen=true] { color:var(--toast-success-text); font-weight:600; }
+.check button { min-height:30px; padding:5px 9px; font-size:12px; border-radius:var(--control-radius); }
+.actions:last-child { padding-bottom:0; }
+.actions:last-child button { margin-inline-start:auto; color:var(--accent); }
+.prompt { padding-block:8px; color:var(--text-strong); }

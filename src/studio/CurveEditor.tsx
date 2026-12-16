@@ -1,5 +1,7 @@
 import {useState} from 'react';
 import {t} from '../i18n';
+import {samplePiecewiseCurve} from '../response-curve';
+import {entireCurve,gapMidpoint} from './curve-viewport';
 import type {ResponsePoint} from '../types';
 import {CurvePlot, plotNumber} from './CurvePlot';
 import {CurvePointField} from './CurvePointField';
@@ -52,7 +54,8 @@ export function CurveEditor({points, onChange, kind, sampled}: {
     const p: ResponsePoint = [x, clamp(tick(y,stepY),0,maxY)];
     return {points:[...items.slice(0,index),p,...items.slice(index)],index};
   }
-  const plot = useCurveHandles({points, range:[width,height], move, insert, fixed, removable, onChange});
+  const plot = useCurveHandles({points, range:[width,height], move, insert, fixed, removable, onChange,zoomable:true,
+    keyStep:(_,fine,zoom)=>[Math.max(stepX,width*(fine ? 0.001 : 0.01)/zoom),Math.max(stepY,height*(fine ? 0.001 : 0.01)/zoom)]});
   const {selected, visible, dragging, range:[viewX,viewY]} = plot;
   const chosen = visible[selected];
   const coordinate = (p: ResponsePoint) => display(p[0])+(normalized?'%':' °/s')+' → '+display(p[1])+(normalized?'%':'×');
@@ -61,19 +64,12 @@ export function CurveEditor({points, onChange, kind, sampled}: {
     .map(([x,y])=>[x/viewX*100,(1-y/viewY)*100].join(',')).join(' ');
 
   function add() {
-    // Include the flat tails of curves with movable endpoints.
-    const candidates: ResponsePoint[] = [[0,points[0][1]], ...points, [width,points[points.length-1][1]]];
-    let gap = 0;
-    for (let i=1; i<candidates.length-1; i++) {
-      if (candidates[i+1][0]-candidates[i][0] > candidates[gap+1][0]-candidates[gap][0]) gap=i;
-    }
-    const [a,b] = candidates.slice(gap,gap+2);
-    const mid = (a[0]+b[0])/2;
-    const y = sampled?.find(p=>p[0]===mid)?.[1] ?? (a[1]+b[1])/2;
+    const mid = gapMidpoint(plot.view,points.map(p=>p[0]),width);
+    const y = samplePiecewiseCurve(sampled??points,mid);
     const added = insert(points,mid,y);
     if (added.index>=0) {
       if (added.points!==points) onChange(added.points);
-      plot.selectAndFocus(added.index);
+      plot.selectAndFocus(added.index,added.points);
     }
   }
   function exact(axis: 0 | 1, text: string) {
@@ -84,16 +80,18 @@ export function CurveEditor({points, onChange, kind, sampled}: {
     if (points[selected][axis]===v) return;
     const next: ResponsePoint = [...points[selected]];
     next[axis] = v;
+    plot.revealPoint(next);
     onChange(points.map((p,i)=>i===selected ? next : p));
   }
   return <div className={styles.freeCurve}>
     <div className={styles.stickCurveActions}>
       <button type="button" className="secondary-btn" onClick={add} disabled={dragging || points.length>=limit}>添加控制点</button>
       <button type="button" className="ghost-btn" disabled={dragging || !removable(selected,visible)} onClick={()=>plot.remove(selected)}>删除选中点</button>
-      {!normalized && <button type="button" className="ghost-btn" disabled={dragging} onClick={()=>setFull(!full)}>{full?'适应当前曲线':'显示全范围'}</button>}
+      {!normalized && <button type="button" className="ghost-btn" disabled={dragging} onClick={()=>{plot.setView(entireCurve);setFull(!full);}}>{full?'适应当前曲线':'显示全范围'}</button>}
     </div>
     <CurvePlot plot={plot} title={kind==='pad'?'摇杆响应曲线':kind==='stick'?'摇杆鼠标响应曲线':normalized?'动作响应曲线':'自定义加速曲线'} xLabel={xLabel} yLabel={yLabel}
       fixed={i=>fixed(i,visible)}
+      sample={x=>samplePiecewiseCurve(sampled&&visible===points?sampled:visible,x)} readout={(x,y)=>coordinate([x,y])}
       formatX={display} formatY={display} label={i=>t(`控制点 ${i+1}`)+' · '+coordinate(visible[i])}
       valueText={i=>coordinate(visible[i])} hint="点击图中空白处添加点，拖动点调整曲线。选中后可用方向键微调。">
       <path className={styles.curveReference} d={normalized?'M0 100L100 0':`M0 ${100-100/viewY}H100`}/>

@@ -1,4 +1,5 @@
 import {t} from '../i18n';
+import {samplePiecewiseCurve} from '../response-curve';
 import type {ResponsePoint} from '../types';
 import {CurvePlot, plotNumber} from './CurvePlot';
 import {useCurveHandles, type PlotRange} from './useCurveHandles';
@@ -6,14 +7,27 @@ import {useCurvePreview} from './useCurvePreview';
 import styles from './MotionControls.module.css';
 
 export type CurveSample = [x: number, reference: number, output: number];
+export type CurveUnits = readonly [input: string, output: string];
+
+// Read the processed series from the same samples used to render the polyline.
+export function previewValues(samples: CurveSample[] | undefined, [input, output]: CurveUnits) {
+  const points = samples?.map(([x,,y]): ResponsePoint => [x,y]);
+  const sample = (x: number) => {
+    if (!points?.length || x < points[0][0] || x > points[points.length-1][0]) return undefined;
+    return samplePiecewiseCurve(points,x);
+  };
+  const readout = (x: number, y: number) => plotNumber(x)+input+' → '+plotNumber(y)+output;
+  return {sample, readout};
+}
+
 export type CurveParameter<K extends string> = {
   key: K; label: string; axis: 'x' | 'y'; value: number; min: number; max: number; step: number; unit: string;
   // Convert a configured parameter to the position of its guide in plot units.
   offset?: number; factor?: number; guideHeight?: number;
 };
 
-export function ParameterCurve<K extends string>({title, xLabel, yLabel, samples, controls, minimum=[1,1], onChange, preview}: {
-  title: string; xLabel: string; yLabel: string; samples?: CurveSample[]; controls: CurveParameter<K>[];
+export function ParameterCurve<K extends string>({title, xLabel, yLabel, units, samples, controls, minimum=[1,1], onChange, preview}: {
+  title: string; xLabel: string; yLabel: string; units: CurveUnits; samples?: CurveSample[]; controls: CurveParameter<K>[];
   minimum?: PlotRange; onChange: (key: K, value: number) => void; preview: (key: K, value: number) => Promise<CurveSample[]>;
 }) {
   const axisValue = (p: CurveParameter<K>) => (p.offset??0) + (p.factor??1)*p.value;
@@ -63,6 +77,7 @@ export function ParameterCurve<K extends string>({title, xLabel, yLabel, samples
   const label = (i: number) => t(controls[i].label)+' '+plotNumber(valueAt(visible[i],i))+controls[i].unit;
   return <div className={styles.parameterChart}>
     <CurvePlot plot={plot} parameters title={title} xLabel={xLabel} yLabel={yLabel}
+      {...previewValues(displayed,units)}
       label={label} valueText={label} hint="拖动图上的标记调整参数，选中后可用方向键微调。">
       <polyline className={styles.curveReference} data-series="reference" points={line(1)}/>
       <polyline className={styles.curveProcessed} data-series="processed" points={line(2)}/>

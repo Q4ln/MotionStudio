@@ -3,7 +3,8 @@ import {memo, useId} from 'react';
 import {useLanguage} from '../i18n';
 import type {Gyro} from '../types';
 import {nativeSmoothing, usesJsmAim} from '../motion-presets';
-import {ParameterCurve, type CurveParameter, type CurveSample as Point} from './ParameterCurve';
+import {ParameterCurve, previewValues, type CurveParameter, type CurveSample as Point, type CurveUnits} from './ParameterCurve';
+import {CurveReadout} from './CurveReadout';
 import {useCurvePreview} from './useCurvePreview';
 import styles from './MotionControls.module.css';
 
@@ -78,11 +79,11 @@ function parameter<K extends string>(key: K, label: string, value: number, min: 
   return {key,label,value,min,max,step,unit,axis};
 }
 const charts = {
-  smoothing:['平滑响应曲线','时间（ms）','角速度（°/s）'],
-  idle:['低速抑制曲线','输入转速（°/s）','稳态输出转速（°/s）'],
-  recovery:['输出恢复曲线','时间（ms）','输出比例（%）'],
-  snap:['角度吸附曲线','输入方向角（°）','输出方向角（°）'],
-  brake:['减速刹车曲线','10 ms 内转速减少量（°/s）','速度保留（%）'],
+  smoothing:['平滑响应曲线','时间（ms）','角速度（°/s）',[' ms',' °/s']],
+  idle:['低速抑制曲线','输入转速（°/s）','稳态输出转速（°/s）',[' °/s',' °/s']],
+  recovery:['输出恢复曲线','时间（ms）','输出比例（%）',[' ms','%']],
+  snap:['角度吸附曲线','输入方向角（°）','输出方向角（°）',['°','°']],
+  brake:['减速刹车曲线','10 ms 内转速减少量（°/s）','速度保留（%）',[' °/s','%']],
 } as const;
 export function StabilityCurve({kind, curves, gyro, deviceNoise, onChange}: {
   kind: keyof typeof charts; curves?: StabilityPreview; gyro: Gyro; deviceNoise?: number; onChange: (key: StabilityKey, value: number)=>void;
@@ -122,10 +123,10 @@ export function StabilityCurve({kind, curves, gyro, deviceNoise, onChange}: {
         {...parameter('brake_strength','减速刹车强度',m.brake_strength,0,1,0.01,'','y'),offset:100,factor:-100});
       break;
   }
-  const [title,xLabel,yLabel] = charts[kind];
-  if (!controls.length) return <ResponseCurve title={title} xLabel={xLabel} yLabel={yLabel} points={curves?.[kind]}/>;
+  const [title,xLabel,yLabel,units] = charts[kind];
+  if (!controls.length) return <ResponseCurve title={title} xLabel={xLabel} yLabel={yLabel} units={units} points={curves?.[kind]}/>;
   const domain = {smoothing:[400,110],idle:[5,5],recovery:[160,100],snap:[90,90],brake:[20,100]} as const;
-  return <ParameterCurve title={title} xLabel={xLabel} yLabel={yLabel} controls={controls} samples={curves?.[kind]} minimum={domain[kind]}
+  return <ParameterCurve title={title} xLabel={xLabel} yLabel={yLabel} units={units} controls={controls} samples={curves?.[kind]} minimum={domain[kind]}
     onChange={onChange} preview={async (key,v)=>{
       const args = stabilityArgs(withStabilityValue(gyro,key,v),deviceNoise);
       return (await invoke<StabilityPreview>('preview_motion_stability',args))[kind];
@@ -143,7 +144,7 @@ export function FlickReleaseCurve({duration, onChange}: {duration: number; onCha
   };
   return <>
     <div className={styles.curveLegend}><span>匀速参考</span><span>当前释放曲线</span></div>
-    <ParameterCurve title="拨动转角释放" xLabel="时间（ms）" yLabel="已完成转角（%）"
+    <ParameterCurve title="拨动转角释放" xLabel="时间（ms）" yLabel="已完成转角（%）" units={[' ms','%']}
       controls={[{...parameter('duration','180° 基准释放时间',duration,0,2000,1,' ms'),guideHeight:100}]}
       minimum={[endTime,100]} samples={timed(duration)}
       onChange={(_,v)=>onChange(v)} preview={async (_,v)=>timed(v)}/>
@@ -175,38 +176,46 @@ export function AccelerationCurve({acceleration:a, jsm, onChange}: {
   controls.push(parameter('fast_multiplier','快速转动倍率',a.fast_multiplier,1,4,0.05,'×','y'));
   return <>
     <div className={styles.curveLegend}><span>参考线</span><span>当前设置</span></div>
-    <ParameterCurve title="加速倍率预览" xLabel="输入转速（°/s）" yLabel="倍率" controls={controls}
+    <ParameterCurve title="加速倍率预览" xLabel="输入转速（°/s）" yLabel="倍率" units={[' °/s','×']} controls={controls}
       minimum={[Math.max(200,a.full_dps*1.2),4]} samples={failed?undefined:reply?.data} onChange={onChange}
       preview={(key,value)=>read({...a,[key]:value})}/>
     {failed && <p role="status" className="studio-muted">曲线暂未更新，请检查当前参数。</p>}
   </>;
 }
 
-export const ResponseCurve = memo(function ResponseCurve({ title, points, xLabel, yLabel }: {
+export const ResponseCurve = memo(function ResponseCurve({ title, points, xLabel, yLabel, units }: {
   title: string;
   points?: Point[];
+  units: CurveUnits;
   xLabel: string;
   yLabel: string;
 }) {
   useLanguage();
   const captionId = useId();
-  const xMax = points?.at(-1)?.[0] ?? 1;
+  const xMax = points?.at(-1)?.[0] || 1;
+  const {sample,readout} = previewValues(points,units);
   const yMax = Math.max(1, ...(points ?? []).map(([, reference, processed]) => Math.max(reference, processed)));
   const line = (series: 1 | 2) => points?.map(point =>
-    `${(2 + point[0] / xMax * 316).toFixed(2)},${(110 - point[series] / yMax * 108).toFixed(2)}`
+    `${point[0] / xMax * 100},${100 - point[series] / yMax * 100}`
   ).join(' ');
   const tick = (value: number) => points ? Number(value.toFixed(2)) : '—';
 
   return <figure className={styles.responseCurve}>
     <figcaption id={captionId}>{title}</figcaption>
     <div className={styles.curveAxis}><span>{yLabel}</span><span>{tick(yMax)}</span></div>
-    <svg viewBox="0 0 320 112" preserveAspectRatio="none" role="img" aria-labelledby={captionId}>
-      <path className={styles.curveGrid} d="M80 0V112 M160 0V112 M240 0V112 M0 28H320 M0 56H320 M0 84H320"/>
-      {points && <>
-        <polyline data-series="processed" className={styles.curveProcessed} points={line(2)} />
-        <polyline data-series="reference" className={styles.curveReference} points={line(1)} />
-      </>}
-    </svg>
+    <div className={styles.responseSurface}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-labelledby={captionId}>
+        <path className={styles.curveGrid} d="M25 0V100 M50 0V100 M75 0V100 M0 25H100 M0 50H100 M0 75H100"/>
+        {points && <>
+          <polyline data-series="processed" className={styles.curveProcessed} points={line(2)} />
+          <polyline data-series="reference" className={styles.curveReference} points={line(1)} />
+        </>}
+      </svg>
+      {!!points?.length && <CurveReadout sample={x=>{
+        const y=sample(x*xMax);
+        return y==null?undefined:y/yMax;
+      }} format={(x,y)=>readout(x*xMax,y*yMax)}/>}
+    </div>
     <div className={styles.curveAxis}><span>0</span><span>{xLabel}</span><span>{tick(xMax)}</span></div>
   </figure>;
 });

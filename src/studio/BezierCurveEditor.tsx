@@ -2,6 +2,8 @@ import {invoke} from '@tauri-apps/api/core';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {bezierFromKnots, bounds, fixedAnchor, moveBezier, removeBezier, type BezierDomain} from '../bezier';
 import {t} from '../i18n';
+import {sampleMonotoneBezier} from '../response-curve';
+import {entireCurve,gapMidpoint} from './curve-viewport';
 import type {ResponsePoint} from '../types';
 import {CurvePlot, plotNumber} from './CurvePlot';
 import {CurvePointField} from './CurvePointField';
@@ -77,18 +79,18 @@ export function BezierCurveEditor({domain,points,onChange,virtualStick,title:cus
   const fixed=(i: number,p: ResponsePoint[])=>fixedAnchor(domain,i,p);
   const removable=(i: number,p: ResponsePoint[])=>i>0 && i<p.length-1 && i%3===0;
   const plot=useCurveHandles({
-    points,range,fixed,removable,onChange,
+    points,range,fixed,removable,onChange,zoomable:true,
     move:(p,i,x,y)=>moveBezier(p,i,x,y,domain),
     removePoint:(p,i)=>removeBezier(p,i,domain),
     onEmptyDoubleClick:x=>void add(x),
   });
   const {visible,selected,dragging,range:[width,height]}=plot;
   const first=Math.min(selected-selected%3,visible.length-4);
-  const last=visible.length-1;
   const [defaultTitle,defaultXLabel,defaultYLabel]=virtualStick?['摇杆响应曲线','摇杆推杆量（%）','虚拟摇杆输出（%）']:axes[domain];
   const title=customTitle??defaultTitle, xLabel=customXLabel??defaultXLabel, yLabel=customYLabel??defaultYLabel;
   const format=(v: number)=>plotNumber(v*scale);
-  const coordinate=(i: number)=>format(visible[i][0])+(normalized?'%':' °/s')+' → '+format(visible[i][1])+(normalized?'%':'×');
+  const readout=(x:number,y:number)=>format(x)+(normalized?'%':' °/s')+' → '+format(y)+(normalized?'%':'×');
+  const coordinate=(i: number)=>readout(...visible[i]);
   const pointName=(i: number)=>i%3===0?t(`锚点 ${i/3+1}`):t(i%3===1?'起始手柄':'结束手柄');
   const xy=(i: number)=>[100*visible[i][0]/width,100*(1-visible[i][1]/height)].join(' ');
   let path='M0 '+(100*(1-visible[0][1]/height))+' L'+xy(0);
@@ -97,6 +99,11 @@ export function BezierCurveEditor({domain,points,onChange,virtualStick,title:cus
   const probeKey=domain==='game'?JSON.stringify([visible,target]):undefined;
   const probe=useCurvePreview(probeKey,()=>invoke<number>('preview_bezier_travel',{points:visible,targetPercent:target}));
 
+  function addInView() {
+    const x=plot.view.zoom===1 ? (points[first][0]+points[first+3][0])/2
+      : gapMidpoint(plot.view,points.filter((_,i)=>i%3===0).map(p=>p[0]),width);
+    void add(x);
+  }
   async function add(rawX: number) {
     if (!canAdd || dragging || pending) return;
     const x=Math.fround(Math.min(maxX,Math.max(0,rawX)));
@@ -106,7 +113,7 @@ export function BezierCurveEditor({domain,points,onChange,virtualStick,title:cus
       const [next,index]=await invoke<[ResponsePoint[],number]>('split_bezier_curve',{points,travel:x,domain});
       if (token!==request.current) return;
       onChange(next);
-      plot.selectAndFocus(index);
+      plot.selectAndFocus(index,next);
     } catch (e) {
       if (token===request.current) setError(String(e));
     } finally { if (token===request.current) setPending(false); }
@@ -117,26 +124,28 @@ export function BezierCurveEditor({domain,points,onChange,virtualStick,title:cus
     const [x,y]=points[selected];
     const next=moveBezier(points,selected,axis===0?v:x,axis===1?v:y,domain);
     if (Math.fround(next[selected][axis])!==Math.fround(v)) return '所选坐标超出了相邻锚点允许的范围。';
-    if (next!==points) onChange(next);
+    if (next!==points) {plot.revealPoint(next[selected]);onChange(next);}
   }
   function resetLinear() {
     const next = domain === 'acceleration'
       ? bezierFromKnots([[0, 1], [100, 1]])
       : bezierFromKnots([[0, 0], [1, 1]]);
     onChange(next);
-    plot.selectAndFocus(0);
+    plot.setView(entireCurve);
+    plot.selectAndFocus(0,next);
   }
   return <fieldset className={styles.bezierEditor} disabled={pending}>
     <div className={styles.freeCurve}>
       <div className={styles.stickCurveActions}>
         <button type="button" className="secondary-btn" disabled={dragging || !canAdd}
-          onClick={()=>void add((points[first][0]+points[first+3][0])/2)}>＋ 添加锚点</button>
+          onClick={addInView}>＋ 添加锚点</button>
         <button type="button" className="ghost-btn" disabled={dragging || !removable(selected,visible)} onClick={()=>plot.remove(selected)}>删除选中点</button>
         <button type="button" className="ghost-btn" disabled={dragging} onClick={resetLinear}>重置直线</button>
-        {!normalized && <button type="button" className="ghost-btn" disabled={dragging} onClick={()=>setFull(!full)}>{full?'适应当前曲线':'显示全范围'}</button>}
+        {!normalized && <button type="button" className="ghost-btn" disabled={dragging} onClick={()=>{plot.setView(entireCurve);setFull(!full);}}>{full?'适应当前曲线':'显示全范围'}</button>}
         <span className={styles.selectedPointReadout} aria-live="polite">{pointName(selected)} · {coordinate(selected)}</span>
       </div>
       <CurvePlot plot={plot} title={title} xLabel={xLabel} yLabel={yLabel} formatX={format} formatY={format}
+        sample={x=>sampleMonotoneBezier(visible,x)} readout={readout}
         label={i=>pointName(i)+' · '+coordinate(i)} valueText={coordinate} fixed={i=>fixed(i,visible)}
         showPoint={i=>i%3===0 || i===first+1 || i===first+2} tangent={i=>i%3!==0}
         hint="拖动圆点改数值，拖动菱形调弧度；双击空白处或点「＋ 添加锚点」新增控制点，按 Delete 删除选中点。">

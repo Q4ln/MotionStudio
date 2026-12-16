@@ -489,16 +489,18 @@ test('timing stays with a digital pad binding when it becomes a grouped action',
   assert.equal(p.actions[0].end_delay_ms,144);
 });
 
-test('command timing preview and bar edits preserve independent release times', async () => {
-  const bundle=await build({
-    absWorkingDir:fileURLToPath(new URL('../',import.meta.url)),
-    entryPoints:['src/studio/command-timing.ts'],bundle:true,write:false,format:'esm',platform:'node',
-    plugins:[{name:'timing',setup(b){
-      b.onResolve({filter:/\/i18n$/},()=>({path:'i18n',namespace:'test'}));
-      b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const t = value => value;'}));
-    }}],
-  });
-  const {previewWindow,dragTiming}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const timingBundle=await build({
+  absWorkingDir:fileURLToPath(new URL('../',import.meta.url)),
+  entryPoints:['src/studio/command-timing.ts'],bundle:true,write:false,format:'esm',platform:'node',
+  plugins:[{name:'timing',setup(b){
+    b.onResolve({filter:/\/i18n$/},()=>({path:'i18n',namespace:'test'}));
+    b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const t = value => value;'}));
+  }}],
+});
+const {previewWindow,dragTiming,previewPresses,pressedIndex}=await import(
+  'data:text/javascript;base64,'+Buffer.from(timingBundle.outputFiles[0].text).toString('base64'));
+
+test('command timing preview and bar edits preserve independent release times', () => {
   const v={start_delay_ms:50,end_delay_ms:144};
   assert.deepEqual(previewWindow(v,200),{start:50,end:344,skipped:false,open:false});
   assert.equal(previewWindow(v,20).end,214);
@@ -509,4 +511,66 @@ test('command timing preview and bar edits preserve independent release times', 
   assert.deepEqual(dragTiming(v,200,'start',52,[100],3),{start_delay_ms:100});
   assert.deepEqual(dragTiming(v,200,'end',2000,[],0),{end_delay_ms:1000});
   assert.deepEqual(dragTiming({...v,trigger:'on_press'},200,'move',20,[],0),{start_delay_ms:70,end_delay_ms:144});
+});
+
+test('turbo rows keep their own phase and finish the delayed final press', () => {
+  const first={trigger:'down',turbo_ms:300};
+  const second={...first,start_delay_ms:50,end_delay_ms:50};
+  assert.deepEqual(previewPresses(first,1000,1250),[
+    {start:0,end:150},{start:300,end:450},{start:600,end:750},{start:900,end:1000},
+  ]);
+  assert.deepEqual(previewPresses(second,1000,1250),[
+    {start:50,end:200},{start:350,end:500},{start:650,end:800},{start:950,end:1050},
+  ]);
+  const presses=previewPresses(second,320,500);
+  assert.deepEqual(presses,[{start:50,end:200},{start:350,end:370}]);
+  assert.deepEqual([49,50,199,200,320,349,350,369,370,500].map(ms=>pressedIndex(presses,ms)),
+    [-1,0,0,-1,-1,-1,1,1,-1,-1]);
+  assert.deepEqual(previewPresses({...second,end_delay_ms:0},320,500),[{start:50,end:200}]);
+  assert.deepEqual(previewPresses(second,20,500),[{start:50,end:120}]);
+});
+
+test('the release delay extends the gate without restarting turbo or adding an edge at its end', () => {
+  const v={turbo_ms:100,end_delay_ms:125};
+  assert.deepEqual(previewPresses(v,75,500),[{start:0,end:50},{start:100,end:150}]);
+  assert.deepEqual(previewPresses({...v,turbo_ms:null},75,500),[{start:0,end:200}]);
+  assert.deepEqual(previewPresses({...v,toggle:true,start_delay_ms:30},75,240),[
+    {start:30,end:80},{start:130,end:180},{start:230,end:240},
+  ]);
+});
+
+test('timing preview applies turbo only inside a recognized gesture or fixed pulse', () => {
+  const v={trigger_ms:130,start_delay_ms:20,turbo_ms:100};
+  assert.deepEqual(previewPresses({...v,trigger:'on_press'},10,500),[{start:20,end:70},{start:120,end:150}]);
+  assert.deepEqual(previewPresses({...v,trigger:'on_release'},80,500),[{start:100,end:150},{start:200,end:230}]);
+  assert.deepEqual(previewPresses({...v,trigger:'long',sustain:false},400,500),[{start:150,end:160}]);
+  assert.deepEqual(previewPresses({...v,trigger:'short'},120,500),[{start:140,end:190},{start:240,end:260}]);
+  assert.deepEqual(previewPresses({...v,trigger:'short'},150,500),[]);
+  assert.deepEqual(previewPresses({...v,trigger:'long',toggle:true},110,500),[]);
+  assert.equal(pressedIndex([],0),-1);
+});
+
+test('a sustained long press released at its threshold produces the engine pulse', () => {
+  const v={trigger:'long',trigger_ms:250,sustain:true,turbo_ms:100};
+  assert.deepEqual(previewPresses(v,249,500),[]);
+  assert.deepEqual(previewPresses(v,250,500),[{start:250,end:260}]);
+  assert.deepEqual(previewPresses({...v,start_delay_ms:5},250,500),[{start:255,end:260}]);
+  assert.deepEqual(previewPresses({...v,start_delay_ms:20},250,500),[{start:270,end:280}]);
+  assert.deepEqual(previewPresses(v,375,500),[{start:250,end:300},{start:350,end:375}]);
+});
+
+test('dragging a delayed double press keeps its phase relative to the second press and clips at the visible span', () => {
+  const v={trigger:'double',turbo_ms:100,start_delay_ms:20};
+  const moved={...v,...dragTiming(v,300,'move',50,[],0)};
+  assert.deepEqual(previewPresses(moved,300,60),[]);
+  assert.deepEqual(previewPresses(moved,300,200),[{start:70,end:120},{start:170,end:200}]);
+  assert.deepEqual(previewPresses(moved,300,500),[{start:70,end:120},{start:170,end:220},{start:270,end:320}]);
+});
+
+test('turbo respects the minimum period and keeps fractional release boundaries', () => {
+  assert.deepEqual(previewPresses({turbo_ms:1},25,500),[{start:0,end:10},{start:20,end:25}]);
+  const odd=previewPresses({turbo_ms:101},202,500);
+  assert.deepEqual(odd,[{start:0,end:50.5},{start:101,end:151.5}]);
+  assert.equal(pressedIndex(odd,50.49),0);
+  assert.equal(pressedIndex(odd,50.5),-1);
 });

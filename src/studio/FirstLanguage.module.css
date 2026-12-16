@@ -1,0 +1,26 @@
+.opening {
+  display:flex;align-items:center;place-content:center;gap:9px;flex-wrap:wrap;
+  min-height:100vh;color:var(--accent);font-size:14px;font-weight:600;
+}
+.opening span {color:var(--text-muted);font-weight:400;}
+.dialog {
+  width:min(432px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:26px;
+  color:var(--text-strong);background:var(--bg-2);border:1px solid var(--panel-border);
+  border-radius:var(--dialog-radius);box-shadow:var(--dialog-shadow);
+}
+.dialog::backdrop {background:var(--dialog-backdrop);}
+.dialog header {display:flex;align-items:center;gap:9px;color:var(--accent);font-size:14px;font-weight:600;}
+.dialog h2 {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;font-size:20px;line-height:1.45;margin:18px 0;}
+.dialog h2 span:last-child {font-size:16px;color:var(--text-mid);font-weight:500;}
+.choices {display:grid;gap:9px;}
+.choices button {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:13px 16px;
+  border:1px solid var(--panel-border);border-radius:var(--control-radius);background:var(--bg-1);
+  font:inherit;font-weight:600;color:var(--text-strong);cursor:pointer;
+}
+.choices svg {color:var(--accent);}
+.choices button:is(:enabled:hover,:focus-visible) {background:color-mix(in srgb,var(--accent) 9%,var(--bg-2));border-color:var(--accent);}
+.choices button:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+.choices button:disabled {opacity:.65;cursor:wait;}
+.dialog footer,.error {margin:18px 0 0;display:grid;gap:3px;color:var(--text-muted);font-size:12px;line-height:1.5;}
+.error {color:var(--danger-text);overflow-wrap:anywhere;}

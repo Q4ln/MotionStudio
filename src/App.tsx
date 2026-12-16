@@ -16,6 +16,7 @@ import { StudioAlert } from './studio/StudioAlert';
 import { CurrentController, DeviceOverlay } from './studio/CurrentController';
 import { useDevelopmentSupport } from './studio/useDevelopmentSupport';
 import { FirstRun } from './studio/FirstRun';
+import { FirstLanguage, WorkspaceOpening } from './studio/FirstLanguage';
 import { ReleaseNotesDialog, hasSeenReleaseNotes, markReleaseNotesSeen } from './studio/ReleaseNotesDialog';
 import { GameProfilesPage } from './studio/GameProfilesPage';
 import { BatchBindings, addedDraftActions, emptyBatchProgress, type BatchProgress, type BatchScope, type BindingWindowState } from './studio/BatchBindings';
@@ -42,7 +43,7 @@ import type {ComponentKind,ComponentRemoval,GameEdit,LibraryGame,LinearityTest} 
 import { Dialog,gamepadNames } from './studio/Controls';
 import {isSensorOutput,sensorOutputLabel} from './sensor-passthrough';
 import {gamepadControlLabel,maxGamepadBindings,virtualGamepadControls} from './studio/GamepadBindingEditor';
-import {controllerConnectionHint,isHidMaestro,isInputDevice} from './controller-discovery';
+import {controllerConnectionHint,isHidMaestro,isInputDevice,setupControllers,suggestedDevicePath} from './controller-discovery';
 import {controllerModel} from './studio/controller-layout';
 import {ActionEditor} from './studio/ActionEditor';
 import {modifierOutputs} from './keyboard';
@@ -52,7 +53,7 @@ import {GamepadNavigation} from './studio/GamepadNavigation';
 import {PadInputCaptureContext, type PadPickerRequest} from './studio/PadInputPicker';
 import {actionUsers,editingProfile,updateLayer,restoreLayerSetting} from './layers';
 import type {SettingRequest} from './studio/settings-catalog';
-import {useLanguage,setLanguage,getLanguage,t} from './i18n';
+import {useLanguage,setLanguage,getLanguage,t,type Language} from './i18n';
 import { chordParts,inputLabel,outputLabel,replaceKeyMouseOutput, type Action, type Entry, type Profile, type Settings, type Snapshot, type Workspace } from './types';
 import { outerRingNeutral, padBindingCandidates, padInputNeutral, heldPadInputs, recordedSticks, type GamepadBindingRecording } from './pad-capture';
 import dialogStyles from './studio/CreateProfileDialog.module.css';
@@ -100,13 +101,6 @@ function componentSettings(settings:Settings,path:string) {
   return settings.hide_targets?.[path.toLowerCase()]==='off'?{...settings,auto_hide:false}:settings;
 }
 
-function suggestedDevicePath(devices: Snapshot['devices']) {
-  const physical = devices.filter(device => isInputDevice(device) && device.origin === 'physical' && device.path && device.gamepad && !device.open_error);
-  if (physical.length === 1) return physical[0].path;
-  const gyro = physical.filter(device => device.gyro);
-  return gyro.length === 1 ? gyro[0].path : '';
-}
-
 function batchScope(entry: Entry, layerId: string): BatchScope {
   const actions = editingProfile(entry.profile,layerId).actions;
   const total = (entry.profile.layers??[]).reduce((count,layer)=>count+layer.actions.length,entry.profile.actions.length);
@@ -149,6 +143,7 @@ export default function App() {
   const [hideChoice,setHideChoice]=useState('');
   const [guideOpen,setGuideOpen] = useState(false);
   const [guidePath,setGuidePath]=useState('');
+  const guidePreview=useRef<{path:string;resume?:()=>Promise<void>}>();
   const [guideProfile,setGuideProfile]=useState('');
   const controllerCard=useRef<HTMLButtonElement>(null);
   const [devicesOpen,setDevicesOpen]=useState(false);
@@ -180,8 +175,9 @@ export default function App() {
   const [componentSetupOpen,setComponentSetupOpen]=useState(false);
   const [setupStep,setSetupStep]=useState(0);
   const [setupError,setSetupError]=useState('');
+  const chooseLanguage=!!workspace?.settings.language_selection_pending;
   const firstRun=!!workspace?.settings.onboarding_pending;
-  const wizardOpen=firstRun||guideOpen;
+  const wizardOpen=chooseLanguage||firstRun||guideOpen;
   const [componentRestarts,setComponentRestarts]=useState<ComponentKind[]>([]);
   const [componentProgress,setComponentProgress]=useState<ComponentProgress|null>(null);
   const [repairingHidHide,setRepairingHidHide]=useState(false);
@@ -253,7 +249,7 @@ export default function App() {
       setComponentResult({message:`已卸载 ${componentNames[kind]}`,error:false});
     }
   },[componentResult,components]);
-  const studioUpdate = useStudioUpdate(native, workspace?.settings);
+  const studioUpdate = useStudioUpdate(native, chooseLanguage ? undefined : workspace?.settings);
   const pluginManager=usePluginManager(native,studioUpdate.source);
   const checkedPluginSource=useRef<string>();
   const checkPlugins=native&&studioUpdate.auto&&workspace?.settings.overlay_enabled&&workspace.settings.notifications?.plugins;
@@ -319,8 +315,10 @@ export default function App() {
   const profile = useMemo(() => baseProfile && editingProfile(baseProfile, editingLayer), [baseProfile, editingLayer]);
   const device = snapshot?.devices.find(entry => entry.path === devicePath) ??
     (status?.device?.path === devicePath ? status.device : null);
-  const setupDevices=(snapshot?.devices??[]).filter(item=>item.origin==='physical'&&item.gamepad&&item.path&&!item.open_error);
-  const setupDevice=guideOpen?setupDevices.find(item=>item.path===(guidePath||devicePath))??(!guidePath?setupDevices[0]:null):device;
+  const setupDevices=setupControllers(snapshot?.devices);
+  const setupPath=guideOpen ? guidePath||devicePath : devicePath;
+  const setupDevice=setupDevices.find(item=>item.path===setupPath)??
+    (guideOpen&&!guidePath&&setupDevices.length===1?setupDevices[0]:undefined);
   const xboxId=entries.some(item=>item.id==='xbox-passthrough')?'xbox-passthrough':'gamepad';
   const recommended=setupDevice?.gyro&&controllerModel(setupDevice)==='dualSense'?'dualsense':xboxId;
   const setupEntry=guideOpen?entries.find(item=>item.id===(guideProfile||recommended)):draft;
@@ -375,7 +373,7 @@ export default function App() {
   },[notify,desktopSaveNotice]);
   const refresh = useCallback(async (selectId?: string) => {
     const data = await invoke<Workspace>('workspace');
-    if(data.settings.language)setLanguage(data.settings.language);
+    if(data.settings.language&&!data.settings.language_selection_pending)setLanguage(data.settings.language);
     workspaceEpoch.current++;
     snapshotEpoch.current++;
     setWorkspace(data);
@@ -534,12 +532,12 @@ export default function App() {
     });
   },[native,snapshot,workspace?.settings,draft?.id,devicePath]);
   useEffect(()=>{
-    if(devicesOpen || startupHandled.current || !native || !snapshot?.engine_ready || !status)return;
+    if(chooseLanguage || devicesOpen || startupHandled.current || !native || !snapshot?.engine_ready || !status)return;
     if(status.state !== 'idle'){startupHandled.current=true;return;}
     if(!draft || !device?.gamepad || device.origin !== 'physical' || device.open_error || busy || inFlight.current)return;
     startupHandled.current=true;
     void run(()=>startMapping(false,false));
-  },[devicesOpen,native,draft?.id,device,devicePath,snapshot?.engine_ready,status?.state,busy,run]);
+  },[chooseLanguage,devicesOpen,native,draft?.id,device,devicePath,snapshot?.engine_ready,status?.state,busy,run]);
 
   // One attempt per selected device per opening. A manual stop must stay stopped.
   const previewPath=useRef('');
@@ -605,11 +603,12 @@ export default function App() {
   }, [native, notify, revision, runningProfile]);
 
   useEffect(()=>{
+    if(!device?.gamepad||device.open_error||!isInputDevice(device)||devicesOpen)return;
     if(!native||!workspace||!configFiles.ready||incomingFile||wizardOpen||!setupPlan.blocking.length||componentPrompted.current||active||busy||captureActive||creating||editor||batch||importingJsm||sharedImport||deleting||recordingKey||componentSetupOpen)return;
     if(document.querySelector('dialog[open]'))return;
     componentPrompted.current=true;
     setComponentSetupOpen(true);
-  },[native,workspace,configFiles.ready,incomingFile,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,recordingKey,componentSetupOpen]);
+  },[native,workspace,configFiles.ready,incomingFile,wizardOpen,setupPlan,active,busy,captureActive,creating,editor,batch,importingJsm,sharedImport,deleting,recordingKey,componentSetupOpen,devicesOpen,device?.path,device?.gamepad,device?.open_error]);
 
   const update = useCallback((change: (profile: Profile) => void) => {
     if(measuringRef.current)return;
@@ -922,8 +921,13 @@ export default function App() {
     const path=selection?.path??devicePath;
     const candidates = selection?.entry ? setupDevices : snapshot?.devices;
     const input = selection ? candidates?.find(item =>
-      item.path===path && item.gamepad && !item.open_error && item.origin!=='virtual') : device;
+      item.path===path && item.gamepad && !item.open_error && isInputDevice(item)) : device;
     if(selection&&!input)throw new Error('手柄已断开，请重新连接或返回选择手柄。');
+    if(!path||!input?.gamepad||input.open_error||!isInputDevice(input)){
+      if(wizardOpen)setSetupStep(0);
+      else navigate('controllerStatus');
+      return false;
+    }
     const settingsBefore=workspace?.settings;
     const temporaryGameProfile = gameSelection && gameSelection[1]!==settingsBefore?.selected_profile;
     const useDeviceProfile = !temporaryGameProfile && (selection ? !selection.entry : !manualProfileSelection.current);
@@ -950,14 +954,8 @@ export default function App() {
       }
     }
     if (emit && hasUnboundActions(entry.profile)) throw new Error('请先给待绑定的动作设置手柄输入。');
-    if (!path) {
-      navigate('controllerStatus');
-      notify('请先选择一个手柄接口', true);
-      return false;
-    }
-    if (input?.origin === 'virtual') throw new Error('请选择实体手柄作为输入');
     const configured = emit || switching ? entry.profile : saved?.profile ?? entry.profile;
-    if (emit && configured.gyro.enabled && input && !input.gyro) {
+    if (emit && configured.gyro.enabled && !input.gyro) {
       throw new Error('当前接口没有体感，请在「设备输入」选择支持体感的接口，或关闭配置的体感。');
     }
     if(emit&&native&&settingsBefore?.auto_hide){
@@ -1254,6 +1252,11 @@ export default function App() {
     setWorkspace(current => current && { ...current, settings });
   }
 
+  async function saveLanguage(language: Language) {
+    await changeSettings({language, language_selection_pending:false});
+    setLanguage(language);
+  }
+
   function saveWindowKey(action:StudioAction, shortcut:typeof studioKeys[StudioAction]) {
     const next = {...studioKeys,[action]:shortcut};
     try {
@@ -1411,18 +1414,30 @@ export default function App() {
     setGuideOpen(true);
   }
   async function finishSetup() {
-    if(guideOpen){setGuideOpen(false);setSetupError('');return;}
+    if(guideOpen){
+      const preview=guidePreview.current;
+      if(preview){
+        const current=await syncEngineSnapshot();
+        if(current.status.state==='observing'&&current.status.device?.path===preview.path&&!current.status.ui_navigation){
+          await invoke('engine_action',{action:'pause_observation'});
+          await syncEngineSnapshot();
+        }
+        guidePreview.current=undefined;
+        await preview.resume?.();
+      }
+      setGuideOpen(false);setSetupError('');return;
+    }
     closeComponentSetup();
     await changeSettings({onboarding_pending:false});
   }
   function chooseSetupDevice(path:string) {
     if(guideOpen){setGuidePath(path);setGuideProfile('');setSetupError('');return;}
-    if(path===devicePath&&status?.device?.path===path)return;
+    if(!canSelectDevice||status?.ui_navigation||(path===devicePath&&status?.device?.path===path&&observing))return;
     const next=setupDevices.find(item=>item.path===path);
     if(!next)return;
     const preferred=workspace?.settings.device_profiles?.[path.toLowerCase()]??
       (next.gyro&&controllerModel(next)==='dualSense'?'dualsense':'gamepad');
-    const entry=entries.find(item=>item.id===preferred);
+    const entry=entries.find(item=>item.id===preferred)??entries.find(item=>item.id===xboxId);
     if(!entry)return;
     wizardAction(async()=>{
       startupHandled.current=true;
@@ -1430,6 +1445,23 @@ export default function App() {
       setDevicePath(path);setDraft(structuredClone(entry));
       setWorkspace(current=>current&&{...current,settings});
       await syncEngineSnapshot();
+    });
+  }
+  // Reopening Quick Start must not persist a different device or change the draft.
+  function observeSetupDevice(path:string){
+    if(!guideOpen){chooseSetupDevice(path);return;}
+    if(!setupEntry||!setupDevices.some(item=>item.path===path)||!canSelectDevice||status?.ui_navigation)return;
+    wizardAction(async()=>{
+      const resume=await pauseObservation(error=>{throw error;});
+      const original=guidePreview.current?guidePreview.current.resume:resume;
+      try {
+        await invoke('start_mapping',{id:setupEntry.id,devicePath:path,emit:false,remember:false,resumeObservation:true});
+        guidePreview.current={path,resume:original};
+        await syncEngineSnapshot();
+      }catch(error){
+        await resume?.();
+        throw error;
+      }
     });
   }
   function advanceSetup() {
@@ -1445,7 +1477,10 @@ export default function App() {
       if(setupStep===3){
         if(guideOpen&&dirty)throw new Error('请先保存当前配置的修改，再从向导启动映射。');
         if(!setupEntry||!setupDevice)return;
-        if(await startMapping(true,true,guideOpen?{entry:setupEntry,path:setupDevice.path}:undefined))await finishSetup();
+        if(await startMapping(true,true,guideOpen?{entry:setupEntry,path:setupDevice.path}:undefined)){
+          guidePreview.current=undefined;
+          await finishSetup();
+        }
         return;
       }
       setSetupStep(setupStep+1);
@@ -1799,6 +1834,10 @@ export default function App() {
     && status.output_gamepad?.connected && status.output_gamepad.target === profile?.virtual_gamepad;
   const filterStatus = status?.profile_id === profileId ? status?.motion?.filters : undefined;
 
+  if (native && !workspace && !notice) return <WorkspaceOpening/>;
+  if (chooseLanguage) return <FirstLanguage busy={busy} error={setupError}
+    onChoose={language=>wizardAction(()=>saveLanguage(language))}/>;
+
   return <PadInputCaptureContext.Provider value={padCapture}>
     <StudioShell userPins={users.items.filter(i=>i.pinned&&i.enabled).map(i=>i.manifest)} activeUser={currentUser?.manifest.id} openUser={openUser} pinned={pluginManager.pinned} studioKeys={studioKeys} stopFunction={uiBindings.stop_function} page={page} support={support} gameTab={gameTab} onNavigate={navigate} onGameTab={tab=>navigate('games',tab)}
       faulted={faulted}
@@ -1856,7 +1895,7 @@ export default function App() {
       language={workspace?.settings.language??getLanguage()} languageDisabled={busy||!workspace||!!capture}
       uiMode={uiMode} onUiMode={changeUiMode}
       updateVersion={studioUpdate.release?.version}
-      onLanguage={language=>void run(async()=>{await changeSettings({language});setLanguage(language);})}
+      onLanguage={language=>void run(()=>saveLanguage(language))}
       onSave={() => { if (dirty && !locked && !captureActive) void run(saveDraft); }}
       onApply={() => { if (!locked && !captureActive && canApply) void run(applyProfile); }}
       onDiscard={() => { if (saved) { setDraft(structuredClone(saved)); cancelCapture(); } }}>
@@ -1937,7 +1976,8 @@ export default function App() {
         <DevicePage close={close} onExport={()=>void run(exportDiagnostics)} center={sonyDevice?()=>openCenter('lights'):undefined} snapshot={snapshot} devicePath={devicePath} device={device} active={active} revealCalibration={revealDeviceCalibration}
         labEnabled={labEnabled} onLab={()=>navigate(labEnabled?'lab':'plugins')}
         busy={busy} canObserve={canObserve} canSelect={canSelectDevice} canScan={canScanDevices}
-        onSelect={selectDevice} onObserve={() => void run(() => startMapping(false))}
+        onSelect={selectDevice} onObserve={() => void run(() => startMapping(false))} onOpen={openLocation}
+        onFeedback={profile&&profile.virtual_gamepad!=='none'&&!editingLayer?()=>navigate('games','feedback'):undefined}
         calibration={device?.gyro && workspace && <DeviceCalibration key={device.path} device={device} status={status}
           sensor={workspace.settings.motion_calibrations[devicePath]} canCalibrate={canCalibrate}
           calibrating={calibrating&&status?.device?.path===devicePath} blocked={calibrationBlocked}
@@ -2043,11 +2083,14 @@ export default function App() {
     </StudioShell>
 
     {wizardOpen&&setupStep!==2&&<FirstRun key={setupStep} step={setupStep} devices={setupDevices} device={setupDevice}
-      connectionHint={controllerConnectionHint(snapshot?.devices)}
+      connectionHint={controllerConnectionHint(snapshot?.devices)} snapshot={snapshot} canScan={canScanDevices}
+      onOpen={kind=>wizardAction(()=>invoke('open_location',{kind}))}
+      onCancelWait={status?.state==='waiting'?stop:undefined}
+      onObserve={setupDevice&&canSelectDevice&&!status?.ui_navigation?()=>observeSetupDevice(setupDevice.path):undefined}
       profiles={entries} profile={setupEntry??undefined} recommended={recommended} busy={busy} manual={guideOpen}
       error={setupError} ready={wizardPlan.checked&&!wizardPlan.blocking.length&&!wizardReboot&&!checkingComponents}
       onDevice={chooseSetupDevice} onProfile={entry=>{setSetupError('');if(guideOpen)setGuideProfile(entry.id);else selectProfile(entry);}}
-      onScan={()=>wizardAction(()=>invoke('engine_action',{action:'scan'}))}
+      onScan={()=>{setSetupError('');void scanDevices().catch(error=>setSetupError(String(error)));}}
       onNext={advanceSetup} onBack={()=>{setSetupError('');setSetupStep(setupStep-1);}}
       onSkip={()=>wizardAction(async()=>{
         const openGameActions = setupStep===3 && setupEntry?.profile.virtual_gamepad==='none';

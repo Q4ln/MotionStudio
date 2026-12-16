@@ -39,6 +39,10 @@ pub struct Settings {
     pub ui_bindings: crate::navigation::UiBindings,
     pub version: u32,
     pub onboarding_pending: bool,
+    // Only a freshly seeded workspace needs this prompt. Older settings have
+    // already established their language, even if onboarding was interrupted.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub language_selection_pending: bool,
     pub selected_profile: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub device_profiles: BTreeMap<String, String>,
@@ -92,6 +96,7 @@ impl Default for Settings {
             version: 1,
             ui_bindings: Default::default(),
             onboarding_pending: false,
+            language_selection_pending: false,
             selected_profile: "gyro".into(),
             device_profiles: BTreeMap::new(),
             games: Vec::new(),
@@ -269,6 +274,7 @@ impl Store {
                 store.save_settings(&Settings {
                     selected_profile: "gamepad".into(),
                     onboarding_pending: true,
+                    language_selection_pending: true,
                     ..Settings::default()
                 })?;
             }
@@ -447,8 +453,9 @@ impl Store {
         let text = read_small(&self.root.join("settings.json.bak"))?;
         let mut settings: Settings = serde_json::from_str(&text)?;
         settings.validate()?;
-        let was_pending = settings.onboarding_pending;
+        let was_pending = settings.onboarding_pending || settings.language_selection_pending;
         settings.onboarding_pending = false;
+        settings.language_selection_pending = false;
         let bytes = if self.reconcile_game_files(&mut settings)? || was_pending {
             serde_json::to_vec_pretty(&settings)?
         } else {

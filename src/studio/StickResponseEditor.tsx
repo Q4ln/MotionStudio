@@ -1,6 +1,8 @@
 import {invoke} from '@tauri-apps/api/core';
 import {useEffect, useId, useRef, useState} from 'react';
 import type {StickResponsePoint} from '../types';
+import {samplePiecewiseCurve} from '../response-curve';
+import {entireCurve,gapMidpoint} from './curve-viewport';
 import {curveRows, insertCurvePoint, linearStickResponse, maxStickResponsePoints, moveCurvePoint, parseCurveRows, parseCurveText} from '../stick-response';
 import {CurvePointField} from './CurvePointField';
 import {useCurveHandles} from './useCurveHandles';
@@ -34,7 +36,7 @@ function PasteCurve({points, onSave, onClose}: {
     <p className={styles.hint}>每行填「推杆量, 游戏转速」，可选第三列填到下一点的指数。支持逗号、空格或制表符，直接粘贴 0–100 或 0–1 的表格都行。</p>
     <textarea ref={textarea} aria-label="曲线数据" className={styles.stickCurveText} spellCheck={false}
       value={text} onChange={e=>setText(e.currentTarget.value)}/>
-    {parsed.points && <ResponseCurve title="游戏摇杆曲线" points={preview?.data?.[0]} xLabel="右摇杆推杆量（%）" yLabel="游戏转速（%）"/>}
+    {parsed.points && <ResponseCurve title="游戏摇杆曲线" points={preview?.data?.[0]} xLabel="右摇杆推杆量（%）" yLabel="游戏转速（%）" units={['%','%']}/>}
     {preview && !preview.data && <p className={styles.hint} role="status">曲线暂未更新，请检查当前参数。</p>}
   </Dialog>;
 }
@@ -47,7 +49,8 @@ export function StickResponseEditor({points = linearStickResponse, onChange}: {
   const targetId = useId();
   const isEndpoint = (i: number, items: StickResponsePoint[]) => i === 0 || i === items.length-1;
   const plot = useCurveHandles({
-    points, range:[1,1], move:moveCurvePoint, insert:insertCurvePoint, onChange,
+    points, range:[1,1], move:moveCurvePoint, insert:insertCurvePoint, onChange,zoomable:true,
+    keyStep:(_,fine,zoom)=>{const step=fine?0.001:Math.max(0.001,0.01/zoom);return [step,step];},
     fixed:isEndpoint, removable:(i, items)=>!isEndpoint(i, items), initialSelection:points.length>2 ? 1 : 0,
   });
   const {visible, dragging, selected, selectAndFocus} = plot;
@@ -57,17 +60,12 @@ export function StickResponseEditor({points = linearStickResponse, onChange}: {
 
   function addPoint() {
     if (points.length >= maxStickResponsePoints) return;
-    let gap = 0;
-    for (let i = 1; i < points.length-1; i++) {
-      if (points[i+1][0] - points[i][0] > points[gap+1][0] - points[gap][0]) gap = i;
-    }
-    const [left, right] = [points[gap], points[gap+1]];
-    const x = (left[0] + right[0]) / 2;
+    const x = gapMidpoint(plot.view,points.map(p=>p[0]));
     // The engine samples the midpoint of every curved interval for its preview.
     const mid = preview?.data?.[0].find(([travel])=>Math.abs(travel - x*100) < 0.00001);
-    const y = mid ? mid[2] / 100 : (left[1] + right[1]) / 2;
+    const y = mid ? mid[2] / 100 : samplePiecewiseCurve(points,x);
     const added = insertCurvePoint(points, x, y);
-    if (added.index >= 0) { onChange(added.points); selectAndFocus(added.index); }
+    if (added.index >= 0) { onChange(added.points); selectAndFocus(added.index,added.points); }
   }
   function editValue(axis: number, text: string) {
     const rows = curveRows(points);
@@ -76,6 +74,7 @@ export function StickResponseEditor({points = linearStickResponse, onChange}: {
     if (!parsed.points) return parsed.error;
     const updated = [...points];
     updated[selected] = parsed.points[selected];
+    plot.revealPoint(updated[selected]);
     onChange(updated);
   }
   return <SettingField label="游戏曲线点">
@@ -102,7 +101,7 @@ export function StickResponseEditor({points = linearStickResponse, onChange}: {
       </div>
     </div>
     {paste && <PasteCurve points={points} onClose={()=>setPaste(false)} onSave={next=>{
-      onChange(next); setPaste(false); selectAndFocus(next.length>2 ? 1 : 0);
+      onChange(next); setPaste(false); plot.setView(entireCurve); selectAndFocus(next.length>2 ? 1 : 0,next);
     }}/>}
   </SettingField>;
 }

@@ -1,0 +1,7 @@
+{
+  "曲线编辑与手柄连接": "Curve editing and controller setup",
+  "按住 Ctrl 滚动滚轮，最多放大 32 倍。拖动空白处平移，悬停查看输入和输出。": "Hold Ctrl and scroll to zoom up to 32×. Drag empty space to pan and hover to inspect input and output.",
+  "点击手柄卡片打开连接助手，按型号查看连接步骤并测试背键。": "Open the controller card for model-specific connection steps and rear button tests.",
+  "指令编排的时间轴和播放预览现在会显示连发的每次按下与松开。": "The command timeline and playback preview now show each turbo press and release.",
+  "首次启动时可先选择简体中文或 English，升级后沿用原有语言。": "Choose English or Simplified Chinese before first-time setup. Updates keep your language."
+}

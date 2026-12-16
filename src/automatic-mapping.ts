@@ -1,5 +1,5 @@
 import type {Snapshot,Settings} from './types';
-import {isInputDevice} from './controller-discovery';
+import {setupControllers} from './controller-discovery';
 
 // One decision per physical arrival. A new engine establishes a baseline only.
 export class MappingArrivals {
@@ -9,7 +9,7 @@ export class MappingArrivals {
   consider(snapshot:Snapshot,selected:string,settings:Settings,blocked:boolean) {
     if(!snapshot.engine_ready || snapshot.devices_ready===false)return;
     const {status,devices,restart_count}=snapshot;
-    const pads=devices.filter(d=>isInputDevice(d)&&d.origin==='physical'&&d.gamepad&&d.path&&!d.open_error);
+    const pads=setupControllers(devices);
     const previous=this.paths;
     const restarted=restart_count!==this.restart;
     this.restart=restart_count;

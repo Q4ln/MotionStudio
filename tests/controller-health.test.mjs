@@ -21,6 +21,25 @@ test('no invented gyro or output readings during observation',()=>{
   assert.equal(sample({...s,state:'waiting'}),null);
   assert.equal(sample({...s,state:'running',emitting:true}).output,30);
 });
+
+test('setup only suggests usable physical pads and lets users resolve ambiguous choices',async()=>{
+  const mod=await build({entryPoints:['src/controller-discovery.ts'],write:false,format:'esm',bundle:true});
+  const {setupControllers,suggestedDevicePath,controllerConnectionHint,isInputDevice}=await import('data:text/javascript;base64,'+Buffer.from(mod.outputFiles[0].contents).toString('base64'));
+  const pad={name:'Xbox Controller',origin:'physical',gamepad:true,path:'first'};
+  const other={...pad,path:'second'};
+  const unknown={...pad,origin:'unknown'};
+  const invalid=[unknown,{...pad,name:'HIDMaestro XInput Companion'},{...pad,origin:'virtual'},
+    {...pad,path:''},{...pad,open_error:'busy'},{...pad,gamepad:false}];
+  assert.deepEqual(setupControllers(invalid),[]);
+  assert.equal(isInputDevice(unknown),true);
+  assert.match(controllerConnectionHint([unknown]),/手动选择/);
+  assert.match(controllerConnectionHint([{...pad,open_error:'busy'}]),/无法读取/);
+  assert.match(controllerConnectionHint([{...pad,gamepad:false}]),/joy.cpl/);
+  assert.equal(suggestedDevicePath([pad,...invalid]),'first');
+  assert.equal(suggestedDevicePath([pad,other]),'');
+  assert.equal(suggestedDevicePath([pad,{...other,gyro:true}]),'second');
+  assert.equal(suggestedDevicePath([{...pad,gyro:true},{...other,gyro:true}]),'');
+});
 test('one minute history rejects repeated snapshots and resets when the clock restarts',()=>{
   let points=[];
   for(let i=1;i<74;i++)points=history(points,{time:1000*i});

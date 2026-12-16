@@ -298,7 +298,10 @@ export function ControlCommandList({
       {timing && timedEntries.length>0 && <CommandTimingDialog input={inputName(activeInput)}
         locked={locked} canAdd={canAdd&&!wholeStick} onClose={()=>setTiming(false)}
         rows={timedEntries.map(entry=>({
-          id:entry.id,input:inputName(entry.value.input),value:entry.value,
+          id:entry.id,input:inputName(entry.value.input),
+          // LayerActivation observes the command lifetime without turbo modulation.
+          value:entry.kind==='binding'&&entry.value.output.split('+').every(token=>token.trim().startsWith('layer:'))
+            ? {...entry.value,turbo_ms:null} : entry.value,
           label:entry.kind==='binding'?actionOutputLabel(entry.value.output,profile.virtual_gamepad,profile.layers,entry.value.cycle)
             .replaceAll(t('虚拟手柄')+' · ',''):
             gamepadControlLabel(entry.value.output,profile.virtual_gamepad),

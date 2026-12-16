@@ -791,7 +791,7 @@ export function StabilitySettings({profile,update,onOpenDevice,deviceNoise}:Prop
             <p className={styles.hint}>预览展示手柄放稳后，约 6° 的倾斜偏差会多快被拉正。</p>
           </div>
         </div>
-          <ResponseCurve title="倾斜误差曲线" points={curves?.drift} xLabel="时间（ms）" yLabel="倾斜误差（°）"/>
+          <ResponseCurve title="倾斜误差曲线" points={curves?.drift} xLabel="时间（ms）" yLabel="倾斜误差（°）" units={[' ms','°']}/>
       </div>
     </SettingSection>}
   </div>;

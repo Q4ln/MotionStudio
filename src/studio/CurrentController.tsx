@@ -36,7 +36,7 @@ export function CurrentController({card,snapshot,devicePath,blocked,onDevices,se
   const connected = ready && !waiting && !!current && !current.open_error;
   const state = !ready ? '引擎未就绪' : reconnecting ? '等待重连' : waiting ? '等待连接' : current?.open_error ? '无法读取'
     : connected ? '已连接' : devices.length ? '未选择手柄' : hasPhysicalRawInput(snapshot?.devices) ? '未识别手柄' : '未连接';
-  const name = (reconnecting && last.current?.name) || current?.name || t(!ready ? '当前手柄' : devices.length ? '选择手柄' : '检测手柄');
+  const name = (reconnecting && last.current?.name) || current?.name || t(!ready ? '当前手柄' : devices.length ? '选择手柄' : '连接手柄');
   const percent=live?status?.power?.percent:null;
   const link=live?status?.power?.connection:null;
   const power=live?status?.power:null;
@@ -58,9 +58,10 @@ export function CurrentController({card,snapshot,devicePath,blocked,onDevices,se
         <span>{t(state)}</span>{battery}
       </span>
       <strong translate="no">{name}</strong>
+      {ready&&!connected&&!devices.length&&!waiting&&<small>USB · 蓝牙 · 无线接收器</small>}
       {live && status && <ControllerInfo status={status}/>}
       <span className={styles.action}>
-        <StudioIcon name="controllerStatus" size={18}/>{t('查看输入')}
+        <StudioIcon name="controllerStatus" size={18}/>{t(connected?'查看输入':devices.length||waiting?'连接助手':'查看连接方法')}
         <svg className={styles.chevron} aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
           <path d="M2 8h11m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>

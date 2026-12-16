@@ -1,5 +1,37 @@
 # Studio interaction over FlexInput
 
+## Curve inspection and local zoom
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` exposes biased point sampling in
+`crates/engine/src/eval/curves.rs::sample_curve`. It has no editor viewport or
+screen-space hit testing. Studio projects the existing plot into a local view
+in `src/studio/curve-viewport.ts` and uses the existing `src/response-curve.ts`
+samplers or native preview samples for hover values. Cubic edits still use
+`crates/engine/src/bezier.rs::split` and runtime sampling stays in `bezier::sample`.
+View state is transient. There are no changes to profiles, input or output processing.
+
+## Controller setup and input verification
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` exposes device capabilities in
+`crates/devices/src/sdl_raw.rs::SdlBackend::event_devices` and timestamped input in
+`crates/devices/src/raw.rs::{RawDevice,RawEvent}`. The host already exposes these
+through discovery and the observation status in `crates/host/src/runtime.rs`.
+Studio reads that status and its input serial to mark optional checks for the
+current session. A rear-button check reports the input Windows exposed during
+the requested press. Hardware identity, mode and onboard mapping cannot be
+inferred from a compatibility name or a repeated face button. The local model
+guide is a manual lookup only. No changes to device providers or sample clocks.
+
+## Turbo timing preview
+
+FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, `crates/engine/src/eval/activation.rs`,
+owns runtime timing in `PressGate::sample_at` and `apply_turbo`. These consume live
+clock ticks and expose no future edge list to the WebView. Studio's
+`src/studio/command-timing.ts` projects the nominal 50% duty cycle after the existing
+output delay, clipping it at release or the preview horizon. The chart and player
+share these intervals. Layer-only commands follow `engine/layer_actions.rs`, which
+observes the unmodulated gate. No vendor or output path changes.
+
 ## Switch Pro batched sensor timing
 
 Pinned FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be` uses
@@ -946,3 +978,16 @@ curves and free gain curves share the same serialized gain points. Legacy profil
 use the stored scales and anchor positions to infer the editor. Studio's
 `crates/engine/src/engine/jsm.rs` continues to sample the original gain points.
 The metadata does not affect evaluation. No vendor changes.
+
+## Stillwater (止澜) optional Filter Lab package
+
+Reviewed FlexInput `c69f53ad3bca4ed34ef5f2d63509addaa7c767be`, in
+`crates/engine/src/eval/modules/jsm/`. `motion.rs` and `aim.rs::project_motion`
+provide the screen rates. `cc.rs` provides Decay, OneEuro and a speed-based
+Brake. These do not measure repeated changes of direction or limit rebound
+suppression by the angle travelled back along a recent sweep. The optional
+`examples/filters/stillwater.rhai` script adds those two gain controls at
+`before_builtin` using the existing per-sample interval. Its importable copy
+is `examples/filters/stillwater.msfilter`. The existing `aim.rs::gyro_sample`,
+mouse integration and `pad.rs::Pad::tick_with_response` retain sensitivity,
+calibration and output routing. No vendor or default profile changes.

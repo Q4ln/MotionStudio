@@ -291,7 +291,7 @@ fn drift(enabled: bool) -> Vec<Point> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::motion_config::Smoothing;
+    use crate::motion_config::{MotionMode, Smoothing};
 
     #[test]
     fn snap_preview_only_straightens_the_selected_direction() {
@@ -311,8 +311,21 @@ mod tests {
     }
 
     #[test]
+    fn pointer_preview_respects_disabled_smoothing_and_omits_steering_stages() {
+        let mut gyro = Gyro::default();
+        gyro.motion.mode = MotionMode::Pointer;
+        gyro.jsm_response.smoothing_enabled = Some(false);
+        let curves = preview(&gyro, None).unwrap();
+        assert!(curves.smoothing.iter().any(|p| p[1] > 100.));
+        // JSM converts the synthetic speed to a displacement and back to °/s.
+        assert!(curves.smoothing.iter().all(|p| (p[1] - p[2]).abs() < 0.001));
+        assert!(curves.recovery.is_empty() && curves.drift.is_empty());
+    }
+
+    #[test]
     fn previews_follow_the_selected_stages_and_keep_the_reference() {
         let mut gyro = Gyro::default();
+        gyro.motion.mode = MotionMode::Steering;
         let baseline = preview(&gyro, None).unwrap();
         assert_eq!(baseline.noise_floor, 0.25);
         assert!(!baseline.measured_noise);

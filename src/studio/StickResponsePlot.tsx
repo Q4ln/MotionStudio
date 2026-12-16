@@ -1,7 +1,8 @@
 import {invoke} from '@tauri-apps/api/core';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {StickResponsePoint} from '../types';
-import {CurvePlot} from './CurvePlot';
+import {samplePiecewiseCurve} from '../response-curve';
+import {CurvePlot,plotNumber} from './CurvePlot';
 import type {useCurveHandles} from './useCurveHandles';
 import styles from './MotionControls.module.css';
 
@@ -57,7 +58,8 @@ export function StickResponsePlot({plot}: {plot: ReturnType<typeof useCurveHandl
   }).join(''), [points, shapes]);
   return <>
     <CurvePlot plot={plot} title="游戏摇杆曲线" xLabel="右摇杆推杆量（%）" yLabel="游戏转速（%）"
-      formatX={v=>String(percent(v))} formatY={v=>String(percent(v))}
+      formatX={v=>plotNumber(v*100)} formatY={v=>plotNumber(v*100)}
+      sample={x=>samplePiecewiseCurve(points,x)} readout={(x,y)=>plotNumber(x*100)+'% → '+plotNumber(y*100)+'%'}
       label={i=>`控制点 ${i+1}，推杆 ${percent(points[i][0])}%，转速 ${percent(points[i][1])}%`}
       valueText={i=>`${percent(points[i][0])}% → ${percent(points[i][1])}%`}
       fixed={i=>i===0 || i===points.length-1}

@@ -1,7 +1,7 @@
 import {Dialog} from './Controls';
 import styles from './ReleaseNotesDialog.module.css';
 
-export const RELEASE_NOTES_VERSION = '0.28.1';
+export const RELEASE_NOTES_VERSION = '0.29.0';
 const RELEASE_NOTES_STORAGE_KEY = 'motion-studio-seen-release-notes';
 
 export function hasSeenReleaseNotes(): boolean {
@@ -35,11 +35,12 @@ export function ReleaseNotesDialog({onClose}: {onClose: () => void}) {
     >
       <div className={styles.content}>
         <section className={styles.highlights} aria-label="体验升级亮点">
-          <h3>修复 NS 模式下的体感卡顿</h3>
+          <h3>曲线编辑与手柄连接</h3>
           <ul>
-            <li>修复同一份报文中的多条体感采样被误判为时间戳异常的问题。</li>
-            <li>识别到 Switch Pro 批量上报后，自动按传感器时间逐条处理。无需修改已有配置。</li>
-            <li>在「陀螺仪采样」中可查看自动处理提示和通过时钟检查的频率。</li>
+            <li>按住 Ctrl 滚动滚轮，最多放大 32 倍。拖动空白处平移，悬停查看输入和输出。</li>
+            <li>点击手柄卡片打开连接助手，按型号查看连接步骤并测试背键。</li>
+            <li>指令编排的时间轴和播放预览现在会显示连发的每次按下与松开。</li>
+            <li>首次启动时可先选择简体中文或 English，升级后沿用原有语言。</li>
           </ul>
         </section>
       </div>

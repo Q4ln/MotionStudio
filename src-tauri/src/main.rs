@@ -1120,6 +1120,7 @@ async fn open_location(state: State<'_, AppState>, kind: String) -> Result<(), S
         }
         "releases" => open::that("https://github.com/hotuns/MotionStudio/releases").map_err(text),
         "usbip" => open::that("https://github.com/vadimgrn/usbip-win2#readme").map_err(text),
+        "bluetooth" => open::that("ms-settings:bluetooth").map_err(text),
         "hidhide" | "gamepads" => components::open_tool(&kind),
         _ => Err("未知位置".into()),
     })

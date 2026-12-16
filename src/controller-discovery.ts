@@ -8,6 +8,17 @@ export function isInputDevice(d:Device) {
   return d.origin!=='virtual' && !isHidMaestro(d);
 }
 
+export function setupControllers(devices:readonly Device[] = []) {
+  return devices.filter(d=>isInputDevice(d)&&d.origin==='physical'&&d.gamepad&&d.path&&!d.open_error);
+}
+
+export function suggestedDevicePath(devices:readonly Device[]) {
+  const physical=setupControllers(devices);
+  if(physical.length===1)return physical[0].path;
+  const gyro=physical.filter(d=>d.gyro);
+  return gyro.length===1?gyro[0].path:'';
+}
+
 export function hasPhysicalRawInput(devices: readonly Device[] = []) {
   return devices.some(d => isInputDevice(d) && d.origin === 'physical' && !d.gamepad);
 }
