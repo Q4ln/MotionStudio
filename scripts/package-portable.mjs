@@ -11,7 +11,7 @@ const build=resolve(root,process.env.CARGO_TARGET_DIR||'target','release');
 const sha=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const directories=['resources','drivers','licenses'];
 const retiredDriver=/^(?:ViGEmBus.*|USBip-.*)\.exe$/i;
-const documents=['LICENSE','README.md','THIRD_PARTY_NOTICES.md'];
+const documents=['LICENSE','README.md','THIRD_PARTY_NOTICES.md','motion-studio-cli.ps1'];
 export const portableEntries=['Motion Studio.exe','StudioRuntime.exe','portable.flag',...directories,...documents,'docs','examples'];
 
 export function stagePortable(version,output){
@@ -56,7 +56,7 @@ export function stagePortable(version,output){
   for(const file of documents)copyFileSync(resolve(root,file),resolve(output,file));
   cpSync(resolve(root,'examples'),resolve(output,'examples'),{recursive:true});
   mkdirSync(resolve(output,'docs'));
-  for(const name of ['game-detection','cursor-switching','bindings','game-angle-calibration','controller-shortcuts','jsm-import','peripheral-feedback-and-touch','software-updates','plugins','custom-motion-filters','configuration-overlay','lab-preview']){
+  for(const name of ['agent-automation','game-detection','cursor-switching','bindings','game-angle-calibration','controller-shortcuts','jsm-import','peripheral-feedback-and-touch','software-updates','plugins','custom-motion-filters','configuration-overlay','lab-preview']){
     copyFileSync(resolve(root,'docs',name+'.md'),resolve(output,'docs',name+'.md'));
   }
 }

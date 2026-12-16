@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod automation;
 mod binding_window;
 mod client;
 mod component_removal;
@@ -62,7 +63,7 @@ pub struct AppState {
     pub overlay_plugin: controller_overlay::PluginRuntime,
     pub game_calibration: game_calibration::CalibrationWindow,
 }
-fn text(error: impl std::fmt::Display) -> String {
+pub(crate) fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 async fn background<T: Send + 'static>(
@@ -72,7 +73,7 @@ async fn background<T: Send + 'static>(
         .await
         .map_err(text)?
 }
-fn active(state: &AppState) -> bool {
+pub(crate) fn active(state: &AppState) -> bool {
     let snapshot = state.client.snapshot.lock().unwrap();
     if snapshot.status.ui_navigation {
         return false;
@@ -89,7 +90,7 @@ fn active(state: &AppState) -> bool {
     )
 }
 
-fn record_profile_use(state: &AppState, id: Option<&str>, device_path: Option<String>) -> Result<Settings, String> {
+pub(crate) fn record_profile_use(state: &AppState, id: Option<&str>, device_path: Option<String>) -> Result<Settings, String> {
     state.history.lock().map_err(text)?.clear();
     state.switch_input_revision.fetch_add(1, std::sync::atomic::Ordering::Release);
     let mut current = state.settings.lock().map_err(text)?;
@@ -199,10 +200,10 @@ fn snapshot(state: State<'_, AppState>) -> client::Snapshot {
     state.client.snapshot.lock().unwrap().clone()
 }
 #[derive(Serialize)]
-struct SaveResult {
-    entry: ProfileEntry,
-    applied: bool,
-    warning: Option<String>,
+pub(crate) struct SaveResult {
+    pub(crate) entry: ProfileEntry,
+    pub(crate) applied: bool,
+    pub(crate) warning: Option<String>,
 }
 #[tauri::command]
 async fn save_profile(
@@ -223,7 +224,7 @@ async fn save_profile(
     })
     .await
 }
-fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResult, String> {
+pub(crate) fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResult, String> {
     {
         let snapshot = state.client.snapshot.lock().map_err(text)?;
         if snapshot.status.binding_capture {
@@ -264,6 +265,36 @@ fn save_profile_locked(state: &AppState, entry: ProfileEntry) -> Result<SaveResu
         warning: warning.or_else(||archive_error.map(|e|format!("History unavailable: {e}"))),
     })
 }
+pub(crate) fn build_template_profile(state: &AppState, name: &str, template: &str) -> Result<Profile, String> {
+    let source = match template {
+        "gyro" => include_str!("../../examples/gyro-mouse.toml"),
+        "keyboard" => include_str!("../../examples/keyboard-mouse.toml"),
+        "shooter" => include_str!("../../examples/shooter.toml"),
+        "adventure" => include_str!("../../examples/adventure.toml"),
+        "gamepad" => include_str!("../../examples/native-gamepad.toml"),
+        "dualsense" => include_str!("../../examples/dualsense-passthrough.toml"),
+        "gyro-gamepad" => include_str!("../../examples/gyro-gamepad.toml"),
+        "cursor" => include_str!("../../examples/cursor.toml"),
+        "blank" => include_str!("../../examples/blank.toml"),
+        _ => return Err("未知配置模板".into()),
+    };
+    let mut profile = motion_core::storage::parse_profile(source).map_err(text)?;
+    if matches!(template, "shooter" | "adventure")
+        && state.settings.lock().map_err(text)?.language == motion_core::storage::Language::En
+    {
+        let labels: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/locales/en-game-recording.json"))
+                .map_err(text)?;
+        for action in &mut profile.actions {
+            if let Some(name) = labels[&action.name].as_str() {
+                action.name = name.into();
+            }
+        }
+    }
+    profile.name = name.trim().into();
+    Ok(profile)
+}
+
 #[tauri::command]
 async fn create_profile(
     state: State<'_, AppState>,
@@ -275,32 +306,7 @@ async fn create_profile(
     let state = state.inner().clone();
     background(move || {
         let _lock = state.operations.lock().map_err(text)?;
-        let source = match template.as_str() {
-            "gyro" => include_str!("../../examples/gyro-mouse.toml"),
-            "keyboard" => include_str!("../../examples/keyboard-mouse.toml"),
-            "shooter" => include_str!("../../examples/shooter.toml"),
-            "adventure" => include_str!("../../examples/adventure.toml"),
-            "gamepad" => include_str!("../../examples/native-gamepad.toml"),
-            "dualsense" => include_str!("../../examples/dualsense-passthrough.toml"),
-            "gyro-gamepad" => include_str!("../../examples/gyro-gamepad.toml"),
-            "cursor" => include_str!("../../examples/cursor.toml"),
-            "blank" => include_str!("../../examples/blank.toml"),
-            _ => return Err("未知配置模板".into()),
-        };
-        let mut profile = motion_core::storage::parse_profile(source).map_err(text)?;
-        if matches!(template.as_str(), "shooter" | "adventure")
-            && state.settings.lock().map_err(text)?.language == motion_core::storage::Language::En
-        {
-            let labels: serde_json::Value =
-                serde_json::from_str(include_str!("../../src/locales/en-game-recording.json"))
-                    .map_err(text)?;
-            for action in &mut profile.actions {
-                if let Some(name) = labels[&action.name].as_str() {
-                    action.name = name.into();
-                }
-            }
-        }
-        profile.name = name.trim().into();
+        let profile = build_template_profile(&state, &name, &template)?;
         game_library::insert_profile(&state, profile, game_id, new_game_name)
     })
     .await
@@ -331,7 +337,7 @@ async fn import_jsm(
     .await
 }
 
-fn save_imported_jsm(state: &AppState, profile: Profile, game_id: Option<String>, new_game_name: Option<String>) -> Result<ProfileEntry, String> {
+pub(crate) fn save_imported_jsm(state: &AppState, profile: Profile, game_id: Option<String>, new_game_name: Option<String>) -> Result<ProfileEntry, String> {
     // Validate the complete program before touching a live mapping session.
     motion_core::engine::Engine::new(profile.clone()).map_err(text)?;
     let emitting = {
@@ -398,61 +404,65 @@ async fn save_action_map_png(window: tauri::WebviewWindow, filename: String, png
         Ok(true)
     }).await
 }
+pub(crate) fn delete_profile_locked(state: &AppState, id: &str) -> Result<(), String> {
+    if active(state)
+        && state
+            .client
+            .snapshot
+            .lock()
+            .unwrap()
+            .status
+            .profile_id
+            .as_deref()
+            == Some(id)
+    {
+        return Err("请先停止或切换配置，再删除正在使用的配置".into());
+    }
+    let path = state.store.profile_path(id).map_err(text)?;
+    let mut current = state.settings.lock().map_err(text)?;
+    let mut settings = current.clone();
+    settings.forget_profile(id);
+    if current.selected_profile == id {
+        let (remaining, _) = state.store.list().map_err(text)?;
+        if !remaining.iter().any(|entry| entry.id == settings.selected_profile) {
+            let owner = current.games.iter().find(|game| game.contains(id));
+            let candidates = || remaining.iter().filter(|entry| entry.id != id);
+            settings.selected_profile = candidates().find(|entry| owner.is_some_and(|game| game.contains(&entry.id)))
+                .or_else(|| candidates().next()).map(|entry| entry.id.clone()).unwrap_or_default();
+        }
+    }
+    state.store.save_settings(&settings).map_err(text)?;
+    // First make every index reference safe. Even an interruption here can
+    // only leave a recoverable, unassigned profile file.
+    if let Err(error) = state.store.delete(id) {
+        if path.exists() {
+            if let Err(rollback) = state.store.save_settings(&current) {
+                *current = settings;
+                state.history.lock().unwrap().clear();
+                return Err(format!("{error} ({rollback})"));
+            }
+        } else {
+            *current = settings;
+            state.history.lock().unwrap().clear();
+        }
+        return Err(text(error));
+    }
+    *current = settings;
+    let mut snapshot = state.client.snapshot.lock().map_err(text)?;
+    if snapshot.game_selection.as_ref().is_some_and(|(_, profile)| profile == id) {
+        snapshot.game_selection = None;
+    }
+    drop(snapshot);
+    state.history.lock().unwrap().clear();
+    Ok(())
+}
+
 #[tauri::command]
 async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let state = state.inner().clone();
     background(move || {
         let _lock = state.operations.lock().map_err(text)?;
-        if active(&state)
-            && state
-                .client
-                .snapshot
-                .lock()
-                .unwrap()
-                .status
-                .profile_id
-                .as_deref()
-                == Some(&id)
-        {
-            return Err("请先停止或切换配置，再删除正在使用的配置".into());
-        }
-        let path = state.store.profile_path(&id).map_err(text)?;
-        let mut current = state.settings.lock().map_err(text)?;
-        let mut settings = current.clone();
-        settings.forget_profile(&id);
-        if current.selected_profile == id {
-            let (remaining, _) = state.store.list().map_err(text)?;
-            if !remaining.iter().any(|entry| entry.id == settings.selected_profile) {
-                let owner = current.games.iter().find(|game| game.contains(&id));
-                let candidates = || remaining.iter().filter(|entry| entry.id != id);
-                settings.selected_profile = candidates().find(|entry| owner.is_some_and(|game| game.contains(&entry.id)))
-                    .or_else(|| candidates().next()).map(|entry| entry.id.clone()).unwrap_or_default();
-            }
-        }
-        state.store.save_settings(&settings).map_err(text)?;
-        // First make every index reference safe. Even an interruption here can
-        // only leave a recoverable, unassigned profile file.
-        if let Err(error) = state.store.delete(&id) {
-            if path.exists() {
-                if let Err(rollback) = state.store.save_settings(&current) {
-                    *current = settings;
-                    state.history.lock().unwrap().clear();
-                    return Err(format!("{error} ({rollback})"));
-                }
-            } else {
-                *current = settings;
-                state.history.lock().unwrap().clear();
-            }
-            return Err(text(error));
-        }
-        *current = settings;
-        let mut snapshot = state.client.snapshot.lock().map_err(text)?;
-        if snapshot.game_selection.as_ref().is_some_and(|(_, profile)| profile == &id) {
-            snapshot.game_selection = None;
-        }
-        drop(snapshot);
-        state.history.lock().unwrap().clear();
-        Ok(())
+        delete_profile_locked(&state, &id)
     })
     .await
 }
@@ -592,7 +602,7 @@ async fn start_mapping(
 }
 
 // Callers hold operations and have already checked the input selection.
-fn start_entry(state: &AppState, entry: ProfileEntry, settings: &Settings, path: &str, emit: bool) -> Result<(), String> {
+pub(crate) fn start_entry(state: &AppState, entry: ProfileEntry, settings: &Settings, path: &str, emit: bool) -> Result<(), String> {
     let hide_target = settings.hide_targets.get(&path.to_lowercase()).cloned();
     state.client.request(Command::Start {
         config: Box::new(RunConfig {
@@ -1152,8 +1162,13 @@ fn main() {
         return;
     }
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        tray::notify_running_instance();
-        if let Some(path) = config_open::launch_file() {
+        let launch_file = config_open::launch_file();
+        let tray_only = launch_file.is_none()
+            && std::env::args_os().skip(1).any(|arg| arg == "--tray");
+        if !tray_only {
+            tray::notify_running_instance();
+        }
+        if let Some(path) = launch_file {
             config_open::forward(&path);
         }
         unsafe {
@@ -1248,6 +1263,17 @@ fn main() {
             app.manage(state.clone());
             app.manage(binding_window::BindingWindows::default());
             app.manage(quick::Editing::default());
+            match automation::AutomationServer::start(
+                state.clone(),
+                app.state::<distribution::Layout>().inner().clone(),
+            ) {
+                Ok(server) => {
+                    app.manage(server);
+                }
+                Err(error) => {
+                    client.log(format!("Automation API unavailable: {error}"));
+                }
+            }
             if let Err(error) = client.spawn() {
                 client.log(error.clone());
                 client.snapshot.lock().unwrap().status.message = error;
@@ -1400,6 +1426,9 @@ fn main() {
         .expect("Motion Studio startup failed");
     let exit_code = app.run_return(|app, event| {
         if let tauri::RunEvent::Exit = event {
+            if let Some(server) = app.try_state::<automation::AutomationServer>() {
+                server.stop();
+            }
             app.state::<obs_overlay::RecordingSource>().stop();
             app.state::<AppState>().overlay.shutdown();
             app.state::<AppState>().client.shutdown();

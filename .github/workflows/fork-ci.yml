@@ -1,0 +1,97 @@
+name: Fork CI & Portable Build
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Verify vendored resources and i18n catalogs
+        run: |
+          npm run verify:resources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run verify:i18n
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build dev engine and frontend assets
+        run: |
+          npm run engine:dev
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Clippy lint check
+        run: cargo clippy --locked -p motion-core -p motion-engine -p motion-studio --no-deps -- -D warnings
+
+      - name: Run Rust test suite
+        run: npm test
+
+      - name: Run Node IPC and release/packaging tests
+        run: |
+          npm run test:ipc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run PowerShell automation CLI tests
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/automation-cli.test.ps1
+
+      - name: Build Windows portable package
+        run: |
+          npx tauri build --ci --no-bundle -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/package-portable.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify portable ZIP contents
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = Get-ChildItem -LiteralPath artifacts -Filter 'MotionStudio-*-windows-x64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Portable ZIP artifact was not produced.' }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName })
+            foreach ($required in @('Motion Studio.exe', 'StudioRuntime.exe', 'portable.flag', 'motion-studio-cli.ps1', 'docs/agent-automation.md')) {
+              if ($names -notcontains $required) {
+                throw "Portable ZIP missing required entry: $required"
+              }
+            }
+            Write-Host "Verified $($zip.Name) ($($names.Count) entries)."
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Upload portable Windows x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotionStudio-portable-windows-x64
+          path: |
+            artifacts/MotionStudio-*-windows-x64.zip
+            artifacts/*.msplugin
+            motion-studio-cli.ps1
+          if-no-files-found: error
